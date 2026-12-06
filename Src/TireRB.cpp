@@ -33,7 +33,7 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 
 
 	m_Radius = GetPrivateProfileFloat(PartName, "RADIUS", FileName);
-	//float width = GetPrivateProfileFloat(PartName, "WIDTH", FileName);
+	m_Width = GetPrivateProfileFloat(PartName, "WIDTH", FileName);
 	m_Mass = GetPrivateProfileFloat(PartName, "MASS", FileName);
 
 	Init(Vector3(0.0f, 0.0f, 0.0f), Quaternion::Identity());
@@ -46,7 +46,7 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 	m_BrushStaticFrictionRatio = GetPrivateProfileFloat(PartName, "STATIC_FRICTION", FileName);
 	m_BrushDynamicFrictionRatio = GetPrivateProfileFloat(PartName, "DYNAMIC_FRICTION", FileName);
 
-	m_BrushSpringRatio = GetPrivateProfileVector3(PartName, "SPRING_RATIO", FileName);;
+	m_BrushSpringRatio = GetPrivateProfileVector3(PartName, "SPRING_RATIO", FileName) / static_cast<float>(BRUSH_ROW_COUNT);
 
 	m_BrushDamping = 1000.0f;
 	m_BrushDampingMax = 5000.0f;
@@ -62,17 +62,21 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 void TireRB::InitBursh()
 {
 
-	for (int i = 0; i < BRUSH_COUNT; i++)
+	const float rowWidth = m_Width / BRUSH_ROW_COUNT;
+	for (int row = 0; row < BRUSH_ROW_COUNT; row++)
 	{
-		Vector3 bp;
-		bp.X = 0.0f;
-		bp.Y = sinf(-i * 2.0f * PI / BRUSH_COUNT) * m_Radius;
-		bp.Z = cosf(i * 2.0f * PI / BRUSH_COUNT) * m_Radius;
-		m_Brush[i].Position = bp;
-
-		m_Brush[i].HitPosition = Vector3(0.0f, 0.0f, 0.0f);
-		m_Brush[i].Displacement = Vector3(0.0f, 0.0f, 0.0f);
-		m_Brush[i].Hit = false;
+		// Place each row at the center of its share of the tread width.
+		const float x = (row - (BRUSH_ROW_COUNT - 1) * 0.5f) * rowWidth;
+		for (int i = 0; i < BRUSHES_PER_ROW; i++)
+		{
+			const float angle = i * 2.0f * PI / BRUSHES_PER_ROW;
+			TIRE_BRUSH& brush = m_Brush[row * BRUSHES_PER_ROW + i];
+			brush.Position = Vector3(x, sinf(-angle) * m_Radius, cosf(angle) * m_Radius);
+			brush.Hit = false;
+			brush.HitPosition = Vector3(0.0f, 0.0f, 0.0f);
+			brush.Displacement = Vector3(0.0f, 0.0f, 0.0f);
+			brush.dx = 0.0f;
+		}
 	}
 
 }
@@ -87,11 +91,9 @@ void TireRB::Update(float dt)
 
 
 
-	Vector3 facePosition;
-	Vector3 faceNormal;
+	const Model* road = field->GetModel();
 	Vector3 hitPosition;
 	Vector3 hitNormal;
-	bool hit{};
 
 
 	m_Srip = 0.0f;
@@ -126,23 +128,19 @@ void TireRB::Update(float dt)
 		Vector3 position = GetPosition();
 		Vector3 tireRight = matrix.Right();
 
-		//Vector3 dir = Vector3::Cross(matrix.Right(), m_BodyRB->GetMatrix().Front());
-		//dir.Normalize();
-
-
-		//hit = field->RayHitCheck(position, dir * m_Radius * 1.0f, &facePosition, &faceNormal);
-
-		//if (hit && faceNormal.Y > 0.5f)
+		for (int row = 0; row < BRUSH_ROW_COUNT; ++row)
 		{
-			for (TIRE_BRUSH& brush : m_Brush)
+			TIRE_BRUSH* const brushes = m_Brush + row * BRUSHES_PER_ROW;
+			const Vector3 rowCenter = position + tireRight * brushes[0].Position.X;
+			road->PrepareRayCandidates(rowCenter, m_Radius, m_RayCandidates);
+			for (int i = 0; i < BRUSHES_PER_ROW; ++i)
 			{
-				Vector3 bp = Vector3::TransformCoord(matrix, brush.Position);
-				Vector3 vtb = bp - position;
+				TIRE_BRUSH& brush = brushes[i];
+				if (m_RayCandidates.empty() && !brush.Hit)
+					continue;
 
-				//hit = RayHitCheck(facePosition, faceNormal, position, vtb, &hitPosition, &hitNormal);
-				hit = field->RayHitCheck(position, vtb, &hitPosition, &hitNormal);
-
-				if (hit)
+				const Vector3 bp = Vector3::TransformCoord(matrix, brush.Position);
+				if (Model::RayHitCheck(rowCenter, bp - rowCenter, m_RayCandidates, &hitPosition, &hitNormal))
 				{
 					if (!brush.Hit)
 					{
@@ -182,11 +180,12 @@ void TireRB::Update(float dt)
 					Vector3 fh = fx + fz;
 					float fhl = fh.Length();
 
-					float fyl = fy.Length();	
-					if (fyl > 1000.0f)
+					constexpr float brushNormalForceLimit = 1000.0f / BRUSH_ROW_COUNT;
+					float fyl = fy.Length();
+					if (fyl > brushNormalForceLimit)
 					{
 						fy /= fyl;
-						fyl = 1000.0f;
+						fyl = brushNormalForceLimit;
 						fy *= fyl;
 					}
 					
@@ -200,7 +199,7 @@ void TireRB::Update(float dt)
 						Vector3 srip = (fxd - fx) / m_BrushSpringRatio.X + (fzd - fz) / m_BrushSpringRatio.Z;
 						brush.HitPosition += srip;
 
-						m_Srip += srip.Length();
+						m_Srip += srip.Length() / BRUSH_ROW_COUNT;
 					}
 
 					AddForceWorld(hitPosition, fy + fh/* + rfv*/, ddt);
@@ -215,18 +214,7 @@ void TireRB::Update(float dt)
 			}
 
 
-		}/*
-		else
-		{
-
-			for (TIRE_BRUSH& brush : m_Brush)
-			{
-				brush.Hit = false;
-				brush.HitPosition = Vector3(0.0f, 0.0f, 0.0f);
-				brush.Displacement = Vector3(0.0f, 0.0f, 0.0f);
-			}
-
-		}*/
+		}
 
 
 		UpdatePositionRotation(ddt);
@@ -239,18 +227,132 @@ void TireRB::Update(float dt)
 
 void TireRB::DrawDebug(const char* DebugName)
 {
-	ImGui::Begin(DebugName);
+	if (ImGui::Begin(DebugName))
 	{
-		char buf[32];
-		sprintf(buf, "Srip %.3f", m_Srip);
-		ImGui::ProgressBar(m_Srip * 5.0f, ImVec2(0, 15), buf);
+		ImGui::Text("Accumulated slip: %.1f mm", m_Srip * 1000.0f);
+		ImGui::TextUnformatted("Tread: -X to +X, left to right");
 
-		for (TIRE_BRUSH& brush : m_Brush)
+		float contactY = 0.0f;
+		float contactZ = 0.0f;
+		bool contactSamples[BRUSHES_PER_ROW]{};
+		int contactCount = 0;
+		for (int i = 0; i < BRUSH_ROW_COUNT * BRUSHES_PER_ROW; ++i)
 		{
-			if (!brush.Hit)
-				continue;
+			const TIRE_BRUSH& brush = m_Brush[i];
+			if (brush.Hit)
+			{
+				contactY += brush.Position.Y;
+				contactZ += brush.Position.Z;
+				contactSamples[i % BRUSHES_PER_ROW] = true;
+				++contactCount;
+			}
+		}
+		if (contactCount == 0)
+		{
+			ImGui::TextUnformatted("No contact");
+			ImGui::End();
+			return;
+		}
+		const bool hasContactCenter = fabsf(contactY) + fabsf(contactZ) > 1.0e-6f;
+		if (!hasContactCenter)
+		{
+			Matrix44 wheel = GetMatrix();
+			contactY = -wheel.Up().Y;
+			contactZ = -wheel.Front().Y;
+		}
+		constexpr int centerRow = BRUSHES_PER_ROW / 2;
+		const float angle = atan2f(-contactY, contactZ);
+		const int centerSample = static_cast<int>(floorf(angle * BRUSHES_PER_ROW / (2.0f * PI)));
+		ImGui::TextUnformatted(hasContactCenter ? "Outlined row: contact center" : "Outlined row: bottom of tire");
 
-			ImGui::ProgressBar(brush.dx * 50.0f + 0.5f, ImVec2(0, 5), "");
+		const int firstSample = centerSample - centerRow + BRUSHES_PER_ROW;
+		const auto sampleAtRow = [firstSample](int row)
+		{
+			return (firstSample + row) % BRUSHES_PER_ROW;
+		};
+		constexpr int contextRows = 2;
+		int firstVisibleRow = centerRow;
+		int lastVisibleRow = centerRow;
+		for (int row = 0; row < BRUSHES_PER_ROW; ++row)
+		{
+			if (contactSamples[sampleAtRow(row)])
+			{
+				firstVisibleRow = min(firstVisibleRow, row);
+				lastVisibleRow = max(lastVisibleRow, row);
+			}
+		}
+		firstVisibleRow = max(0, firstVisibleRow - contextRows);
+		lastVisibleRow = min(BRUSHES_PER_ROW - 1, lastVisibleRow + contextRows);
+		const int visibleRows = lastVisibleRow - firstVisibleRow + 1;
+
+		const ImVec4 negativeColor(0.25f, 0.60f, 1.0f, 1.0f);
+		const ImVec4 positiveColor(1.0f, 0.55f, 0.20f, 1.0f);
+		const ImVec4 neutralColor(0.75f, 0.75f, 0.75f, 1.0f);
+		ImGui::TextColored(negativeColor, "-10 mm");
+		ImGui::SameLine();
+		ImGui::TextColored(neutralColor, "0");
+		ImGui::SameLine();
+		ImGui::TextColored(positiveColor, "+10 mm");
+		ImGui::SameLine();
+		ImGui::TextDisabled("Dark: no contact");
+
+		// Scale both axes equally so the grid follows the physical brush spacing.
+		const float treadSpacing = m_Width / BRUSH_ROW_COUNT;
+		const float arcSpacing = 2.0f * PI * m_Radius / BRUSHES_PER_ROW;
+		const float heightToWidth = treadSpacing > 0.0f && arcSpacing > 0.0f
+			? arcSpacing / treadSpacing : 1.0f;
+		const float preferredWidth = ImGui::GetTextLineHeight() * 16.0f;
+		const float gridWidth = max(1.0f, min(preferredWidth, ImGui::GetContentRegionAvail().x));
+		const float cellWidth = gridWidth / BRUSH_ROW_COUNT;
+		const float cellHeight = cellWidth * heightToWidth;
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImGui::Dummy(ImVec2(gridWidth, cellHeight * visibleRows));
+
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		for (int row = 0; row < visibleRows; row++)
+		{
+			const int sample = sampleAtRow(firstVisibleRow + row);
+			for (int column = 0; column < BRUSH_ROW_COUNT; column++)
+			{
+				const TIRE_BRUSH& brush = m_Brush[column * BRUSHES_PER_ROW + sample];
+				ImU32 color = IM_COL32(42, 42, 42, 255);
+				if (brush.Hit)
+				{
+					const ImVec4& limitColor = brush.dx < 0.0f ? negativeColor : positiveColor;
+					const float amount = min(fabsf(brush.dx) / 0.01f, 1.0f);
+					const ImVec4 contactColor(
+						neutralColor.x + (limitColor.x - neutralColor.x) * amount,
+						neutralColor.y + (limitColor.y - neutralColor.y) * amount,
+						neutralColor.z + (limitColor.z - neutralColor.z) * amount, 1.0f);
+					color = ImGui::ColorConvertFloat4ToU32(contactColor);
+				}
+				constexpr float cellInset = 0.025f;
+				const ImVec2 topLeft(origin.x + (column + cellInset) * cellWidth, origin.y + (row + cellInset) * cellHeight);
+				const ImVec2 bottomRight(origin.x + (column + 1.0f - cellInset) * cellWidth, origin.y + (row + 1.0f - cellInset) * cellHeight);
+				drawList->AddRectFilled(topLeft, bottomRight, color);
+			}
+		}
+
+		const float centerY = origin.y + (centerRow - firstVisibleRow) * cellHeight;
+		drawList->AddRect(ImVec2(origin.x, centerY), ImVec2(origin.x + gridWidth, centerY + cellHeight),
+			IM_COL32(255, 255, 255, 200));
+
+		if (ImGui::IsItemHovered())
+		{
+			const ImVec2 mouse = ImGui::GetMousePos();
+			const int row = static_cast<int>((mouse.y - origin.y) / cellHeight);
+			const int column = static_cast<int>((mouse.x - origin.x) / cellWidth);
+			if (row >= 0 && row < visibleRows && column >= 0 && column < BRUSH_ROW_COUNT)
+			{
+				const TIRE_BRUSH& brush = m_Brush[column * BRUSHES_PER_ROW + sampleAtRow(firstVisibleRow + row)];
+				ImGui::BeginTooltip();
+				ImGui::Text("Tread offset: %+.1f mm", brush.Position.X * 1000.0f);
+				if (brush.Hit)
+					ImGui::Text("Lateral displacement: %+.2f mm", brush.dx * 1000.0f);
+				else
+					ImGui::TextUnformatted("No contact");
+				ImGui::EndTooltip();
+			}
 		}
 	}
 	ImGui::End();

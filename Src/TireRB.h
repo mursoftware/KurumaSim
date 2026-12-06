@@ -24,14 +24,17 @@ private:
 
 	RigidBody*	m_BodyRB{};
 	float		m_Radius{};
+	float		m_Width{};
 
 	Vector3		m_DrawPosition{};
 	Quaternion	m_DrawRotation{};
 	Vector3		m_OldDrawPosition{};
 	Quaternion	m_OldDrawRotation{};
 
-	static const int	BRUSH_COUNT = 100;
-	TIRE_BRUSH	m_Brush[BRUSH_COUNT];
+	static const int	BRUSHES_PER_ROW = 100;
+	static const int	BRUSH_ROW_COUNT = 5;
+	TIRE_BRUSH	m_Brush[BRUSH_ROW_COUNT * BRUSHES_PER_ROW];
+	std::vector<COLLISION_RAY_CANDIDATE> m_RayCandidates;
 
 	float		m_Srip{};
 

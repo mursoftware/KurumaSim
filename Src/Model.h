@@ -68,6 +68,12 @@ struct COLLISION_FACE
 	Vector3			Normal;
 };
 
+struct COLLISION_RAY_CANDIDATE
+{
+	const COLLISION_FACE* Face;
+	float PlaneDistance;
+};
+
 
 
 
@@ -106,6 +112,9 @@ private:
 
 	std::vector<Vector3>			m_PositionList;
 
+	template <class Visitor>
+	bool VisitCollisionFaces(Vector3 position, const Visitor& visit) const;
+
 
 
 	void LoadObj( const char *FileName, MODEL *Model );
@@ -130,6 +139,9 @@ public:
 
 
 	bool RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);
+	void PrepareRayCandidates(Vector3 position, float radius, std::vector<COLLISION_RAY_CANDIDATE>& candidates) const;
+	static bool RayHitCheck(Vector3 position, Vector3 direction, const std::vector<COLLISION_RAY_CANDIDATE>& candidates,
+		Vector3* hitPosition, Vector3* hitNormal);
 
 
 	std::vector<Vector3>* GetPositionList() { return &m_PositionList; }

@@ -1070,18 +1070,16 @@ void Model::LoadMaterial( const char *FileName, MODEL_SUBSET_MATERIAL **Material
 
 
 
-bool Model::RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal)
+template <class Visitor>
+bool Model::VisitCollisionFaces(Vector3 position, const Visitor& visit) const
 {
-	if (!m_Loaded)
+	if (!m_Loaded || !m_CollisionFace)
 		return false;
 
 
 	int px = (int)((position.X - m_BBMinX) / (m_BBMaxX - m_BBMinX) * m_CollisionDevideX);
 	int pz = (int)((position.Z - m_BBMinZ) / (m_BBMaxZ - m_BBMinZ) * m_CollisionDevideZ);
 
-
-	float mint = 1.0f;
-	bool hit = false;
 
 	for (int x = px - 1; x < px + 2; x++)
 	{
@@ -1093,69 +1091,84 @@ bool Model::RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPositio
 			if (z < 0 || m_CollisionDevideZ <= z)
 				continue;
 
-			int size = (int)m_CollisionFace[z + x * m_CollisionDevideZ].size();
-
-			for (int i = 0; i < size; i++)
-			{
-				COLLISION_FACE* face = &m_CollisionFace[z + x * m_CollisionDevideZ][i];
-
-				Vector3 vp0;
-				float dnp, dnd, t;
-
-				vp0 = face->Position[0] - position;
-				dnp = Vector3::Dot(face->Normal, vp0);
-				dnd = Vector3::Dot(face->Normal, direction);
-
-				if (dnd >= 0.0f)
-					continue;
-
-				t = dnp / dnd;
-
-				if (t < 0.0f || 1.0f < t)
-					continue;
-
-
-				Vector3 hp;
-
-				hp = position + direction * t;
-
-
-				Vector3 vph, vpl, c0, c1, c2;
-
-				vph = hp - face->Position[0];
-				vpl = face->Position[1] - face->Position[0];
-				c2 = Vector3::Cross(vpl, vph);
-
-				if (Vector3::Dot(face->Normal, c2) < 0.0f)
-					continue;
-
-
-				vph = hp - face->Position[1];
-				vpl = face->Position[2] - face->Position[1];
-				c0 = Vector3::Cross(vpl, vph);
-
-				if (Vector3::Dot(face->Normal, c0) < 0.0f)
-					continue;
-
-
-				vph = hp - face->Position[2];
-				vpl = face->Position[0] - face->Position[2];
-				c1 = Vector3::Cross(vpl, vph);
-
-				if (Vector3::Dot(face->Normal, c1) < 0.0f)
-					continue;
-
-
-				*hitPosition = hp;
-				*hitNormal = face->Normal;
-				hit = true;
-
-				return true;
-			}
+			for (const COLLISION_FACE& face : m_CollisionFace[z + x * m_CollisionDevideZ])
+				if (visit(face))
+					return true;
 		}
 	}
 
 
+	return false;
+}
+
+static bool IntersectCollisionFace(const COLLISION_FACE& face, float planeDistance,
+	Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal)
+{
+	const float denominator = Vector3::Dot(face.Normal, direction);
+	if (denominator >= 0.0f)
+		return false;
+
+	const float t = planeDistance / denominator;
+	if (t < 0.0f || t > 1.0f)
+		return false;
+
+	const Vector3 point = position + direction * t;
+	for (int i = 0; i < 3; ++i)
+	{
+		const Vector3 edge = face.Position[(i + 1) % 3] - face.Position[i];
+		if (Vector3::Dot(face.Normal, Vector3::Cross(edge, point - face.Position[i])) < 0.0f)
+			return false;
+	}
+
+	*hitPosition = point;
+	*hitNormal = face.Normal;
+	return true;
+}
+
+bool Model::RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal)
+{
+	return VisitCollisionFaces(position, [&](const COLLISION_FACE& face)
+	{
+		const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
+		return IntersectCollisionFace(face, distance, position, direction, hitPosition, hitNormal);
+	});
+}
+
+void Model::PrepareRayCandidates(Vector3 position, float radius, std::vector<COLLISION_RAY_CANDIDATE>& candidates) const
+{
+	candidates.clear();
+	// Pad the bounds to account for rounding when constructing the ray endpoints.
+	const float extent = radius + 0.001f;
+	const Vector3 lower = position - Vector3(extent, extent, extent);
+	const Vector3 upper = position + Vector3(extent, extent, extent);
+	VisitCollisionFaces(position, [&](const COLLISION_FACE& face)
+	{
+		const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
+		if (distance > 0.0f || distance < -extent)
+			return false;
+
+		const Vector3& a = face.Position[0];
+		const Vector3& b = face.Position[1];
+		const Vector3& c = face.Position[2];
+		if ((a.X < lower.X && b.X < lower.X && c.X < lower.X)
+			|| (a.X > upper.X && b.X > upper.X && c.X > upper.X)
+			|| (a.Y < lower.Y && b.Y < lower.Y && c.Y < lower.Y)
+			|| (a.Y > upper.Y && b.Y > upper.Y && c.Y > upper.Y)
+			|| (a.Z < lower.Z && b.Z < lower.Z && c.Z < lower.Z)
+			|| (a.Z > upper.Z && b.Z > upper.Z && c.Z > upper.Z))
+			return false;
+
+		candidates.push_back({ &face, distance });
+		return false;
+	});
+}
+
+bool Model::RayHitCheck(Vector3 position, Vector3 direction, const std::vector<COLLISION_RAY_CANDIDATE>& candidates,
+	Vector3* hitPosition, Vector3* hitNormal)
+{
+	for (const COLLISION_RAY_CANDIDATE& candidate : candidates)
+		if (IntersectCollisionFace(*candidate.Face, candidate.PlaneDistance, position, direction, hitPosition, hitNormal))
+			return true;
 	return false;
 }
 
