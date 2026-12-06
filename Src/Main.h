@@ -4,3 +4,4 @@
 
 
 HWND GetWindow();
+void RequestRestart();

@@ -3,6 +3,7 @@
 #include "Main.h"
 #include "GameManager.h"
 
+#include <atomic>
 
 
 
@@ -17,12 +18,37 @@ HWND        g_Window{};
 bool        g_FullWindow{};
 int         g_WindowWidth{};
 int         g_WindowHeight{};
+static std::atomic<bool> g_RestartRequested{false};
 
 HWND GetWindow()
 {
     return g_Window;
 }
 
+void RequestRestart()
+{
+    g_RestartRequested.store(true);
+}
+
+static bool RestartApplication()
+{
+    std::wstring executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, &executable[0], static_cast<DWORD>(executable.size()));
+    if (length == 0 || length >= executable.size())
+        return false;
+
+    std::wstring commandLine = GetCommandLineW();
+    STARTUPINFOW startupInfo{};
+    startupInfo.cb = sizeof(startupInfo);
+    PROCESS_INFORMATION processInfo{};
+    if (!CreateProcessW(executable.c_str(), &commandLine[0], nullptr, nullptr, FALSE, 0,
+        nullptr, nullptr, &startupInfo, &processInfo))
+        return false;
+
+    CloseHandle(processInfo.hThread);
+    CloseHandle(processInfo.hProcess);
+    return true;
+}
 
 LRESULT CALLBACK    WndProc(HWND, UINT, WPARAM, LPARAM);
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -106,7 +132,7 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
         LONGLONG lastTime = qpc.QuadPart;
 
 
-        while (true)
+        while (!g_RestartRequested.load())
         {
 
             MSG msg{};
@@ -143,6 +169,18 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
     }
 
 
+
+    if (g_RestartRequested.load())
+    {
+        if (IsWindow(g_Window))
+            DestroyWindow(g_Window);
+        if (!RestartApplication())
+        {
+            MessageBoxW(nullptr, L"The GPU setting was saved. Start KurumaSimulator again to apply it.",
+                L"KurumaSimulator could not restart", MB_OK | MB_ICONERROR);
+            return 1;
+        }
+    }
 
     return 0;
 }

@@ -346,6 +346,9 @@ private:
 
 
 	int									m_GpuIndex{};
+	std::vector<std::pair<int, std::string>>	m_GpuOptions;
+	int									m_SelectedGpuOption{};
+	bool								m_GpuSettingSaveFailed{};
 	bool								m_WindowMode{};
 	int									m_SSBufferWidth{};
 	int									m_SSBufferHeight{};
@@ -372,7 +375,6 @@ private:
 
 
 	ComPtr<IDXGIFactory4>				m_Factory;
-	ComPtr<IDXGIAdapter3>				m_Adapter;
 	ComPtr<ID3D12Device>				m_Device;
 	ComPtr<ID3D12CommandQueue>			m_CommandQueue;
 	ComPtr<ID3D12Fence>					m_Fence;

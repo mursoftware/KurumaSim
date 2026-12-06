@@ -9,6 +9,8 @@
 
 
 #include <intrin.h>
+#include <dxgi1_6.h>
+#include <stdexcept>
 #include <Camera.h>
 #include <GameManager.h>
 
@@ -71,7 +73,7 @@ void RenderManager::Initialize()
 		path = ".\\Setting.ini";
 
 
-		m_GpuIndex = GetPrivateProfileInt("RENDER", "GPU_INDEX", 0, path.c_str());
+		m_GpuIndex = static_cast<int>(GetPrivateProfileInt("RENDER", "GPU_INDEX", -1, path.c_str()));
 
 		m_WindowMode = GetPrivateProfileInt("RENDER", "WINDOW_MODE", 0, path.c_str());
 
@@ -198,17 +200,66 @@ void RenderManager::Initialize()
 	{
 		UINT flag{};
 		hr = CreateDXGIFactory2(flag, IID_PPV_ARGS(&m_Factory));
-		assert(SUCCEEDED(hr));
+		if (FAILED(hr))
+			throw std::runtime_error("Failed to create the DXGI factory.");
 
-		hr = m_Factory->EnumAdapters(m_GpuIndex, (IDXGIAdapter**)m_Adapter.GetAddressOf());
-		assert(SUCCEEDED(hr));
+		auto tryCreateDevice = [this](IDXGIAdapter1* adapter, bool allowSoftware)
+		{
+			DXGI_ADAPTER_DESC1 desc{};
+			if (FAILED(adapter->GetDesc1(&desc)) ||
+				(!allowSoftware && (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)))
+				return false;
 
-		DXGI_ADAPTER_DESC desc;
-		m_Adapter->GetDesc(&desc);
-		m_GpuName = ConvertWStringToString(desc.Description);
+			if (FAILED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_1,
+				IID_PPV_ARGS(m_Device.ReleaseAndGetAddressOf()))))
+				return false;
 
-		hr = D3D12CreateDevice(m_Adapter.Get(), D3D_FEATURE_LEVEL_11_1, IID_PPV_ARGS(&m_Device));
-		assert(SUCCEEDED(hr));
+			m_GpuName = ConvertWStringToString(desc.Description);
+			return true;
+		};
+
+		ComPtr<IDXGIAdapter1> adapter;
+		bool deviceCreated = m_GpuIndex >= 0 &&
+			SUCCEEDED(m_Factory->EnumAdapters1(static_cast<UINT>(m_GpuIndex), &adapter)) &&
+			tryCreateDevice(adapter.Get(), true);
+
+		if (!deviceCreated)
+		{
+			ComPtr<IDXGIFactory6> factory6;
+			m_Factory.As(&factory6);
+			for (UINT index = 0; ; ++index)
+			{
+				if (factory6)
+					hr = factory6->EnumAdapterByGpuPreference(index, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+						IID_PPV_ARGS(adapter.ReleaseAndGetAddressOf()));
+				else
+					hr = m_Factory->EnumAdapters1(index, adapter.ReleaseAndGetAddressOf());
+
+				if (FAILED(hr))
+					break;
+				deviceCreated = tryCreateDevice(adapter.Get(), false);
+				if (deviceCreated)
+					break;
+			}
+		}
+
+		if (!deviceCreated)
+			throw std::runtime_error("No compatible Direct3D 12 GPU was found.");
+
+		m_GpuOptions.emplace_back(-1, "Automatic (high performance)");
+		for (UINT index = 0; SUCCEEDED(m_Factory->EnumAdapters1(index, adapter.ReleaseAndGetAddressOf())); ++index)
+		{
+			DXGI_ADAPTER_DESC1 desc{};
+			if (FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ||
+				FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_1, __uuidof(ID3D12Device), nullptr)))
+				continue;
+
+			const int gpuIndex = static_cast<int>(index);
+			if (gpuIndex == m_GpuIndex)
+				m_SelectedGpuOption = static_cast<int>(m_GpuOptions.size());
+			m_GpuOptions.emplace_back(gpuIndex,
+				std::to_string(gpuIndex) + ": " + ConvertWStringToString(desc.Description));
+		}
 	}
 
 
@@ -1869,7 +1920,30 @@ void RenderManager::DrawUI(bool Debug)
 			ImGui::Begin("Renderer");
 
 			ImGui::Text(m_CpuName.c_str());
-			ImGui::Text(m_GpuName.c_str());
+			ImGui::Text("Active GPU: %s", m_GpuName.c_str());
+
+			ImGui::Combo("GPU", &m_SelectedGpuOption,
+				[](void* data, int index, const char** label)
+				{
+					const auto& options = *static_cast<const std::vector<std::pair<int, std::string>>*>(data);
+					*label = options[index].second.c_str();
+					return true;
+				}, &m_GpuOptions, static_cast<int>(m_GpuOptions.size()));
+
+			const int selectedGpu = m_GpuOptions[m_SelectedGpuOption].first;
+			if (selectedGpu != m_GpuIndex && ImGui::Button("Apply and Restart"))
+			{
+				const std::string value = std::to_string(selectedGpu);
+				m_GpuSettingSaveFailed = !WritePrivateProfileStringA("RENDER", "GPU_INDEX",
+					value.c_str(), ".\\Setting.ini");
+				if (!m_GpuSettingSaveFailed)
+				{
+					m_GpuIndex = selectedGpu;
+					RequestRestart();
+				}
+			}
+			if (m_GpuSettingSaveFailed)
+				ImGui::TextUnformatted("Could not save the GPU setting to Setting.ini.");
 
 			ImGui::NewLine();
 
