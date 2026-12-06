@@ -13,7 +13,7 @@ void RigidBody::Init(Vector3 Position, Quaternion Rotation)
 	m_Velocity = Vector3(0.0f, 0.0f, 0.0f);
 
 	m_Rotation = Rotation;
-	m_OldRotation = Rotation;
+	m_IntegratedRotation = Rotation;
 	m_AngularVelocity = Vector3(0.0f, 0.0f, 0.0f);
 
 }
@@ -78,12 +78,13 @@ void RigidBody::AddTorqueWorld(Vector3 Torque, float dt)
 
 void RigidBody::AddTorqueWorld(Vector3 Position, Vector3 Torque, float dt)
 {
-	Vector3 r = Position - m_Position;
+	const Vector3 offset = Position - m_Position;
 
 	Matrix44 mtx = GetMatrix();
 	Matrix44 im = Matrix44::Inverse(mtx);
 	Vector3 lt = Vector3::TransformNormal(im, Torque);
 
+	const Vector3 r = Vector3::TransformNormal(im, offset);
 	float r2 = r.LengthSq();
 	Vector3 inertia = m_Inertia;
 	inertia.X += m_Mass * (r2 - r.X * r.X);
@@ -134,7 +135,7 @@ void RigidBody::RotateAxisWorld(Vector3 Axis)
 void RigidBody::StorePositionRotation()
 {
 	m_OldPosition = m_Position;
-	m_OldRotation = m_Rotation;
+	m_IntegratedRotation = m_Rotation;
 }
 
 
@@ -144,16 +145,19 @@ void RigidBody::UpdatePositionRotation(float dt)
 
 	if (!m_Lock)
 	{
+		const float step = dt / 10.0f;
 		for (int i = 0; i < 10; i++)
 		{
-			Vector3 d = Vector3::Cross(m_AngularVelocity, m_AngularVelocity * m_Inertia);
-			m_AngularVelocity += -d / m_Inertia * (dt / 10.0f);
+			const Vector3 momentum = m_AngularVelocity * m_Inertia;
+			const Vector3 midVelocity = m_AngularVelocity
+				- Vector3::Cross(m_AngularVelocity, momentum) / m_Inertia * (step * 0.5f);
+			m_AngularVelocity -= Vector3::Cross(midVelocity, midVelocity * m_Inertia) / m_Inertia * step;
+			const Quaternion dr = Quaternion::RotationAxis(midVelocity * step);
+			m_Rotation = Quaternion::Multiply(m_Rotation, dr);
 		}
-
-		Quaternion dr = Quaternion::RotationAxis(m_AngularVelocity * dt);
-		m_Rotation = Quaternion::Multiply(m_Rotation, dr);
 		m_Rotation.Normalize();
 	}
+	m_IntegratedRotation = m_Rotation;
 }
 
 
@@ -167,18 +171,22 @@ void RigidBody::CalcVelocity(float dt, Vector3* Force, Vector3* Torque)
 
 
 
-	Quaternion iq = m_OldRotation;
-	iq.Inverse();
-	Quaternion dr = Quaternion::Multiply(iq, m_Rotation);
-	Vector3 angularVelocity = Vector3::RotationQuaternion(dr) / dt;
-
-	Vector3 d = Vector3::Cross(angularVelocity, angularVelocity * m_Inertia);
-	Vector3 torque = (angularVelocity - m_AngularVelocity) / dt * m_Inertia -d;
-
-	Matrix44 rotMatrix = Matrix44::RotationQuaternion(m_Rotation);
-	*Torque = Vector3::TransformNormal(rotMatrix, torque);
-
-	m_AngularVelocity = angularVelocity;
+	// Only the rotation imposed after integration contributes a constraint torque.
+	Quaternion inverseIntegrated = m_IntegratedRotation;
+	inverseIntegrated.Inverse();
+	Quaternion correction = Quaternion::Multiply(inverseIntegrated, m_Rotation);
+	if (correction.W < 0.0f)
+		correction = -correction;
+	const Vector3 axis(correction.X, correction.Y, correction.Z);
+	const float length = axis.Length();
+	Vector3 deltaVelocity(0.0f, 0.0f, 0.0f);
+	if (length > 0.0f)
+		deltaVelocity = axis * (2.0f * atan2f(length, correction.W) / (length * dt));
+	const Vector3 velocityChange = m_Lock ? deltaVelocity - m_AngularVelocity : deltaVelocity;
+	m_AngularVelocity += velocityChange;
+	const Vector3 localTorque = velocityChange * m_Inertia / dt;
+	*Torque = Vector3::TransformNormal(Matrix44::RotationQuaternion(m_Rotation), localTorque);
+	m_IntegratedRotation = m_Rotation;
 
 
 }

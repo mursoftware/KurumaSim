@@ -6,7 +6,7 @@
 #include "RigidBody.h"
 #include "Car.h"
 #include "GameScene.h"
-//#include "Field.h"
+#include "Field.h"
 #include "CarCamera.h"
 #include "SmokeManager.h"
 //#include "Enemy.h"
@@ -100,21 +100,16 @@ Car::Car()
 
 
 	{
-		Vector3 position = Vector3(0.0f, 0.0f, 0.0f);
 
-		m_BodyRB.Init(position, Quaternion::Identity());
 
-		m_TireFLRB.Init(position, Quaternion::Identity());
 		m_TireFLRB.SetBodyRB(&m_BodyRB);
 
-		m_TireFRRB.Init(position, Quaternion::Identity());
 		m_TireFRRB.SetBodyRB(&m_BodyRB);
 
-		m_TireRLRB.Init(position, Quaternion::Identity());
 		m_TireRLRB.SetBodyRB(&m_BodyRB);
 
-		m_TireRRRB.Init(position, Quaternion::Identity());
 		m_TireRRRB.SetBodyRB(&m_BodyRB);
+		InitPositionRotation(Vector3(0.0f, 0.0f, 0.0f), 0.0f);
 	}
 
 
@@ -159,13 +154,38 @@ Car::~Car()
 
 }
 
-void Car::InitPositionRotation(Vector3 Position, float Rotation)
+void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 {
-	m_BodyRB.Init(Position, Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f)));
-	m_TireFLRB.Init(Position, Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f)));
-	m_TireFRRB.Init(Position, Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f)));
-	m_TireRLRB.Init(Position, Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f)));
-	m_TireRRRB.Init(Position, Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f)));
+	const Quaternion rotation = Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f));
+	auto initPose = [&](Vector3 position)
+	{
+		m_BodyRB.Init(position, rotation);
+		m_SuspensionFL.InitTirePose();
+		m_SuspensionFR.InitTirePose();
+		m_SuspensionRL.InitTirePose();
+		m_SuspensionRR.InitTirePose();
+	};
+	initPose(Position);
+
+	TireRB* const tires[] = { &m_TireFLRB, &m_TireFRRB, &m_TireRLRB, &m_TireRRRB };
+	if (Ground)
+	{
+		float lift = 0.0f;
+		for (TireRB* tire : tires)
+		{
+			const Vector3 center = tire->GetPosition();
+			const float radius = tire->GetRadius();
+			Vector3 hit, normal;
+			if (Ground->RayHitCheck(center + Vector3(0.0f, radius, 0.0f),
+				Vector3(0.0f, -2.0f * radius, 0.0f), &hit, &normal) && normal.Y > 0.5f)
+				lift = max(lift, hit.Y + radius - center.Y);
+		}
+		if (lift > 0.0f)
+			initPose(Position + Vector3(0.0f, lift, 0.0f));
+	}
+	for (TireRB* tire : tires)
+		tire->InitBursh();
+	m_Frame = 0;
 }
 
 
@@ -388,6 +408,9 @@ void Car::Update( bool Control, bool Input, float dt )
 	m_Throttle += (throttle - m_Throttle) * 0.03f;
 
 
+	const bool settling = m_Frame < 60;
+	const bool bodyHeld = m_JackUp || settling;
+
 	//drive train
 	{
 
@@ -395,7 +418,7 @@ void Car::Update( bool Control, bool Input, float dt )
 		m_Engine.Update(dt);
 
 		m_Clutch.SetClutchRatio(m_Transmission.GetGearRatio());
-		m_Clutch.SetClutch(m_ClutchRatio);
+		m_Clutch.SetClutch(settling ? 0.0f : m_ClutchRatio);
 		m_Clutch.Update(dt);
 
 		m_Transmission.Update(dt);
@@ -419,20 +442,13 @@ void Car::Update( bool Control, bool Input, float dt )
 		m_TireRRRB.AddForceWorld(g*m_TireRRRB.GetMass(), dt);
 	}
 
-	//m_JackUp = true;
-
-	if (m_JackUp || m_Frame < 60)
-	{
-		m_Brake = 1.0f;
-	}
-
-
 	//brake
 	{
-		m_BrakeFL.SetRatio(m_Brake);
-		m_BrakeFR.SetRatio(m_Brake);
-		m_BrakeRL.SetRatio(m_Brake);
-		m_BrakeRR.SetRatio(m_Brake);
+		const float brake = bodyHeld ? 1.0f : m_Brake;
+		m_BrakeFL.SetRatio(brake);
+		m_BrakeFR.SetRatio(brake);
+		m_BrakeRL.SetRatio(brake);
+		m_BrakeRR.SetRatio(brake);
 
 		m_BrakeFL.Update(dt);
 		m_BrakeFR.Update(dt);
@@ -467,17 +483,8 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-	//body update
-	{
-		if (m_JackUp || m_Frame < 60)
-		{
-
-		}
-		else
-		{
-			m_BodyRB.Update(dt);
-		}
-	}
+	if (!bodyHeld)
+		m_BodyRB.Update(dt);
 
 	m_Frame++;
 
@@ -508,7 +515,8 @@ void Car::Update( bool Control, bool Input, float dt )
 		Matrix44 matrix;
 		matrix = m_BodyRB.GetMatrix();
 
-		m_BodyRB.CalcVelocity(dt, &force, &torque);
+		if (!bodyHeld)
+			m_BodyRB.CalcVelocity(dt, &force, &torque);
 
 
 		m_TireFLRB.CalcVelocity(dt, &force, &torque);
@@ -547,6 +555,8 @@ void Car::Update( bool Control, bool Input, float dt )
 		m_BodyRB.AddTorqueWorld(m_TireRRRB.GetPosition(), -torqueR, dt);
 
 	}
+	if (bodyHeld)
+		m_BodyRB.Init(m_BodyRB.GetPosition(), m_BodyRB.GetRotation());
 
 
 

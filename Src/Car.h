@@ -117,7 +117,7 @@ class Car : public GameObject
 		Car();
 		~Car();
 
-		void InitPositionRotation(Vector3 Position, float Rotation);
+		void InitPositionRotation(Vector3 Position, float Rotation, class Field* Ground = nullptr);
 
 		void Update( bool Control, bool Input, float dt );
 		void PreDraw() override;

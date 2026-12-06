@@ -28,27 +28,19 @@ void Clutch::Update(float dt)
 	float clutchMaxTorque = m_ClutchMaxTorque * m_Clutch;
 	float clutchRotationSpeed = m_InputAngularSpeed1 - m_OutputAngularSpeed1;
 	float speed = (m_ClutchRotationSpeed + clutchRotationSpeed) * 0.5f;
-	m_ClutchRotationSpeedIntegration += speed * dt;
 
-
-	if (m_ClutchRatio == 0.0f)
-		m_OutputTorque1 = speed * 0.0f;
+	if (m_ClutchRatio == 0.0f || clutchMaxTorque <= 0.0f)
+	{
+		m_OutputTorque1 = 0.0f;
+		m_ClutchRotationSpeedIntegration = 0.0f;
+	}
 	else
-		m_OutputTorque1 = speed * 300.0f / fabs(m_ClutchRatio);
-
-	if (m_OutputTorque1 > clutchMaxTorque)
 	{
-		m_OutputTorque1 = clutchMaxTorque;
-		m_ClutchRotationSpeedIntegration = 0.0f;
-	}
-	else if (m_OutputTorque1 < -clutchMaxTorque)
-	{
-		m_OutputTorque1 = -clutchMaxTorque;
-		m_ClutchRotationSpeedIntegration = 0.0f;
-	}
-	else if(m_ClutchRatio != 0.0f)
-	{
-		m_OutputTorque1 += m_ClutchRotationSpeedIntegration * 1000.0f;
+		m_ClutchRotationSpeedIntegration += speed * dt;
+		const float torque = speed * 300.0f / fabs(m_ClutchRatio) + m_ClutchRotationSpeedIntegration * 1000.0f;
+		m_OutputTorque1 = max(-clutchMaxTorque, min(torque, clutchMaxTorque));
+		if (m_OutputTorque1 != torque)
+			m_ClutchRotationSpeedIntegration = 0.0f;
 	}
 	
 

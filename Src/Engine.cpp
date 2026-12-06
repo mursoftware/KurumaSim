@@ -60,10 +60,10 @@ void Engine::Update(float dt)
 
 
 	//Torque Map -> Torque
-	int emi = (int)(rpm / 500.0f);
-	emi = max(0, min(emi, 20));
-
-	float et = m_TorqueMap[emi] + (m_TorqueMap[emi + 1] - m_TorqueMap[emi]) * (rpm / 500.0f - emi);
+	constexpr int lastSample = sizeof(m_TorqueMap) / sizeof(m_TorqueMap[0]) - 1;
+	const float sample = max(0.0f, min(rpm / 500.0f, static_cast<float>(lastSample)));
+	const int lower = min(static_cast<int>(sample), lastSample - 1);
+	const float et = m_TorqueMap[lower] + (m_TorqueMap[lower + 1] - m_TorqueMap[lower]) * (sample - lower);
 
 	float mt = 0.0f;
 	if (m_OutputAngularSpeed1 > 100.0f)

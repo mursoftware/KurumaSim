@@ -13,7 +13,7 @@ protected:
 	float			m_Mass{};			//(kg)
 
 	Quaternion		m_Rotation;			//(rad)
-	Quaternion		m_OldRotation;		//(rad)
+	Quaternion		m_IntegratedRotation;		//(rad)
 	Vector3			m_AngularVelocity;	//(rad/s) LocalSpace
 	Vector3			m_Inertia;			//(kgm2)
 

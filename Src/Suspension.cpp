@@ -30,7 +30,10 @@ void Suspension::Load(const char * FileName, const char * PartName, float ScaleX
 	m_StrutLength = GetPrivateProfileFloat(PartName, "STRUT_LENGTH", FileName);
 	m_SpringNaturalLength = GetPrivateProfileFloat(PartName, "SPRING_NATURAL_LENGTH", FileName);
 
-	m_Stroke = GetPrivateProfileFloat(PartName, "STROKE", FileName);
+	char stroke[32]{};
+	GetPrivateProfileString(PartName, "STROKE", "0.25", stroke, sizeof(stroke), FileName);
+	const float configuredStroke = strtof(stroke, nullptr);
+	m_Stroke = configuredStroke > 0.0f && std::isfinite(configuredStroke) ? configuredStroke : 0.25f;
 	m_SpringRatio = GetPrivateProfileFloat(PartName, "SPRING_RATIO", FileName);
 	m_DampingRatioExt = GetPrivateProfileFloat(PartName, "DAMPING_EXT", FileName);
 	m_DampingRatioRet = GetPrivateProfileFloat(PartName, "DAMPING_RET", FileName);
@@ -47,9 +50,37 @@ void Suspension::Load(const char * FileName, const char * PartName, float ScaleX
 
 
 
-	m_SpringLength = 1.0f;
+	m_SpringLength = 0.0f;
 	m_SteeringAngle = 0.0f;
 
+}
+
+float Suspension::ClampSpringLength(float length) const
+{
+	// Keep the existing 40/60 split between extension and compression.
+	return max(-m_Stroke * 0.6f, min(length, m_Stroke * 0.4f));
+}
+
+void Suspension::InitTirePose()
+{
+	Matrix44 bodyMatrix = m_Body->GetMatrix();
+	const Vector3 upperMount = Vector3::TransformCoord(bodyMatrix, m_UpperMountOffset);
+	const Vector3 outerArm = Vector3::TransformCoord(bodyMatrix, m_LowerMountOffset)
+		+ bodyMatrix.Right() * (m_LowerArmLength * m_ScaleX);
+	Vector3 strutDirection = outerArm - upperMount;
+	strutDirection.Normalize();
+	const Vector3 axle = outerArm - strutDirection * m_StrutLength;
+	m_SteeringAngle = 0.0f;
+	m_Tire->Init(axle + bodyMatrix.Right() * (m_TireAxisLength * m_ScaleX), m_Body->GetRotation());
+	// Settle the coupled position and orientation before calculating any velocities.
+	for (int i = 0; i < 6; ++i)
+	{
+		UpdateGeometry(0.0f);
+		m_Tire->SetPosition(m_TireAxisBodyPos + m_Tire->GetMatrix().Right() * (m_TireAxisLength * m_ScaleX));
+	}
+	m_Tire->Init(m_Tire->GetPosition(), m_Tire->GetRotation());
+	m_Tire->SetLock(false);
+	m_SpringLength = ClampSpringLength((m_TireAxisBodyPos - m_UpperMountPos).Length() - m_SpringNaturalLength);
 }
 
 void Suspension::Update(float dt)
@@ -73,14 +104,7 @@ void Suspension::Update(float dt)
 	direction.Normalize();
 
 
-	if (springLength > 0.1f)
-	{
-		springLength = 0.1f;
-	}
-	if (springLength < -0.15f)
-	{
-		springLength = -0.15f;
-	}
+	springLength = ClampSpringLength(springLength);
 
 	float speed = (springLength - m_SpringLength) / dt;
 
@@ -130,15 +154,11 @@ void Suspension::UpdateGeometry(float dt)
 	dir = m_TireAxisBodyPos - m_UpperMountPos;
 	float springLength = (dir.Length() - m_SpringNaturalLength);
 
-	if (springLength > 0.1f)
+	const float clampedLength = ClampSpringLength(springLength);
+	if (clampedLength != springLength)
 	{
 		dir.Normalize();
-		m_TireAxisBodyPos -= dir * (springLength - 0.1f);
-	}
-	if (springLength < -0.15f)
-	{
-		dir.Normalize();
-		m_TireAxisBodyPos -= dir * (springLength + 0.15f);
+		m_TireAxisBodyPos -= dir * (springLength - clampedLength);
 	}
 
 

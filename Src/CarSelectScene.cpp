@@ -82,7 +82,7 @@ void CarSelectScene::Load()
 	m_Field->Load(0);
 
 	m_Car = AddGameObject<Car>();
-	m_Car->InitPositionRotation(Vector3(0.0f, 0.43f, 0.0f), 0.0f);
+	m_Car->InitPositionRotation(Vector3(0.0f, 0.43f, 0.0f), 0.0f, m_Field);
 	//m_Car->InitPositionRotation(Vector3(0.0f, 0.40f, -100.0f), 0.0f);
 	m_Car->SetSoundEnable(false);
 	m_Car->SetJackUp(true);

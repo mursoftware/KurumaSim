@@ -29,7 +29,7 @@ private:
 	float		m_CamberAngle{};
 	float		m_ToeAngle{};
 
-	float		m_Stroke{};
+	float		m_Stroke{0.25f};
 	float		m_SpringRatio{};	//(N/m)
 	float		m_DampingRatioExt{};//(N/m/s)
 	float		m_DampingRatioRet{};//(N/m/s)
@@ -42,6 +42,8 @@ private:
 
 	Model		m_PointModel;
 
+	float ClampSpringLength(float length) const;
+
 public:
 
 	void SetRigidBody(RigidBody* Body, RigidBody* Tire, Suspension* SuspensionOther)
@@ -51,11 +53,12 @@ public:
 		m_SuspensionOther = SuspensionOther;
 	}
 	void Load(const char* FileName, const char* PartName, float ScaleX);
+	void InitTirePose();
 	void Update(float dt);
 	void UpdateGeometry(float dt);
 	void DrawDebug(const char* DebugName);
 	void PreDraw();
-	void Draw(Camera* DrawCamera);
+	void Draw(class Camera* DrawCamera);
 
 	void SetSteeringAngle(float SteeringAngle) { m_SteeringAngle = SteeringAngle; }
 
