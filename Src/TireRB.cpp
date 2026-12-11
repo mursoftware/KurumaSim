@@ -9,6 +9,7 @@
 #include "Setting.h"
 #include "Camera.h"
 #include "ShadowCamera.h"
+#include <cfloat>
 
 
 
@@ -117,6 +118,9 @@ void TireRB::Update(float dt)
 
 
 	float ddt = dt / 5.0f;
+	constexpr int brushesPerGroup = 10;
+	// Arc length bounds the distance from the middle brush to either end.
+	const float groupRadius = m_Radius * (brushesPerGroup / 2) * (2.0f * PI / BRUSHES_PER_ROW);
 
 	for (int d = 0; d < 5; d++)
 	{
@@ -127,20 +131,38 @@ void TireRB::Update(float dt)
 		Matrix44 matrix = GetMatrix();
 		Vector3 position = GetPosition();
 		Vector3 tireRight = matrix.Right();
+		const float roundoff = 8.0f * FLT_EPSILON * (fabsf(position.X) + fabsf(position.Y)
+			+ fabsf(position.Z) + m_Width + m_Radius + 1.0f);
 
 		for (int row = 0; row < BRUSH_ROW_COUNT; ++row)
 		{
 			TIRE_BRUSH* const brushes = m_Brush + row * BRUSHES_PER_ROW;
 			const Vector3 rowCenter = position + tireRight * brushes[0].Position.X;
 			road->PrepareRayCandidates(rowCenter, m_Radius, m_RayCandidates);
+			bool groupMayHit = false;
 			for (int i = 0; i < BRUSHES_PER_ROW; ++i)
 			{
-				TIRE_BRUSH& brush = brushes[i];
-				if (m_RayCandidates.empty() && !brush.Hit)
-					continue;
+				if (i % brushesPerGroup == 0 && !m_RayCandidates.empty())
+				{
+					const int middle = i + min(brushesPerGroup, BRUSHES_PER_ROW - i) / 2;
+					const Vector3 direction = Vector3::TransformCoord(matrix, brushes[middle].Position) - rowCenter;
+					groupMayHit = false;
+					for (const auto& candidate : m_RayCandidates)
+					{
+						// All rays start in front of the plane. At least one tip must reach it.
+						if (Vector3::Dot(candidate.Face->Normal, direction) <= candidate.PlaneDistance + groupRadius + roundoff)
+						{
+							groupMayHit = true;
+							break;
+						}
+					}
+				}
 
-				const Vector3 bp = Vector3::TransformCoord(matrix, brush.Position);
-				if (Model::RayHitCheck(rowCenter, bp - rowCenter, m_RayCandidates, &hitPosition, &hitNormal))
+				TIRE_BRUSH& brush = brushes[i];
+				Vector3 bp;
+				if (groupMayHit)
+					bp = Vector3::TransformCoord(matrix, brush.Position);
+				if (groupMayHit && Model::RayHitCheck(rowCenter, bp - rowCenter, m_RayCandidates, &hitPosition, &hitNormal))
 				{
 					if (!brush.Hit)
 					{
@@ -205,7 +227,7 @@ void TireRB::Update(float dt)
 					AddForceWorld(hitPosition, fy + fh/* + rfv*/, ddt);
 
 				}
-				else
+				else if (brush.Hit)
 				{
 					brush.Hit = false;
 					brush.HitPosition = Vector3(0.0f, 0.0f, 0.0f);
@@ -229,8 +251,8 @@ void TireRB::DrawDebug(const char* DebugName)
 {
 	if (ImGui::Begin(DebugName))
 	{
-		ImGui::Text("Accumulated slip: %.1f mm", m_Srip * 1000.0f);
-		ImGui::TextUnformatted("Tread: -X to +X, left to right");
+		//ImGui::Text("Accumulated slip: %.1f mm", m_Srip * 1000.0f);
+		//ImGui::TextUnformatted("Tread: -X to +X, left to right");
 
 		float contactY = 0.0f;
 		float contactZ = 0.0f;
@@ -247,12 +269,12 @@ void TireRB::DrawDebug(const char* DebugName)
 				++contactCount;
 			}
 		}
-		if (contactCount == 0)
-		{
-			ImGui::TextUnformatted("No contact");
-			ImGui::End();
-			return;
-		}
+		//if (contactCount == 0)
+		//{
+		//	ImGui::TextUnformatted("No contact");
+		//	ImGui::End();
+		//	return;
+		//}
 		const bool hasContactCenter = fabsf(contactY) + fabsf(contactZ) > 1.0e-6f;
 		if (!hasContactCenter)
 		{
@@ -263,7 +285,7 @@ void TireRB::DrawDebug(const char* DebugName)
 		constexpr int centerRow = BRUSHES_PER_ROW / 2;
 		const float angle = atan2f(-contactY, contactZ);
 		const int centerSample = static_cast<int>(floorf(angle * BRUSHES_PER_ROW / (2.0f * PI)));
-		ImGui::TextUnformatted(hasContactCenter ? "Outlined row: contact center" : "Outlined row: bottom of tire");
+		//ImGui::TextUnformatted(hasContactCenter ? "Outlined row: contact center" : "Outlined row: bottom of tire");
 
 		const int firstSample = centerSample - centerRow + BRUSHES_PER_ROW;
 		const auto sampleAtRow = [firstSample](int row)
@@ -288,20 +310,20 @@ void TireRB::DrawDebug(const char* DebugName)
 		const ImVec4 negativeColor(0.25f, 0.60f, 1.0f, 1.0f);
 		const ImVec4 positiveColor(1.0f, 0.55f, 0.20f, 1.0f);
 		const ImVec4 neutralColor(0.75f, 0.75f, 0.75f, 1.0f);
-		ImGui::TextColored(negativeColor, "-10 mm");
-		ImGui::SameLine();
-		ImGui::TextColored(neutralColor, "0");
-		ImGui::SameLine();
-		ImGui::TextColored(positiveColor, "+10 mm");
-		ImGui::SameLine();
-		ImGui::TextDisabled("Dark: no contact");
+		//ImGui::TextColored(negativeColor, "-10 mm");
+		//ImGui::SameLine();
+		//ImGui::TextColored(neutralColor, "0");
+		//ImGui::SameLine();
+		//ImGui::TextColored(positiveColor, "+10 mm");
+		//ImGui::SameLine();
+		//ImGui::TextDisabled("Dark: no contact");
 
 		// Scale both axes equally so the grid follows the physical brush spacing.
 		const float treadSpacing = m_Width / BRUSH_ROW_COUNT;
 		const float arcSpacing = 2.0f * PI * m_Radius / BRUSHES_PER_ROW;
 		const float heightToWidth = treadSpacing > 0.0f && arcSpacing > 0.0f
 			? arcSpacing / treadSpacing : 1.0f;
-		const float preferredWidth = ImGui::GetTextLineHeight() * 16.0f;
+		const float preferredWidth = ImGui::GetTextLineHeight() * 12.0f;
 		const float gridWidth = max(1.0f, min(preferredWidth, ImGui::GetContentRegionAvail().x));
 		const float cellWidth = gridWidth / BRUSH_ROW_COUNT;
 		const float cellHeight = cellWidth * heightToWidth;
@@ -333,27 +355,27 @@ void TireRB::DrawDebug(const char* DebugName)
 			}
 		}
 
-		const float centerY = origin.y + (centerRow - firstVisibleRow) * cellHeight;
-		drawList->AddRect(ImVec2(origin.x, centerY), ImVec2(origin.x + gridWidth, centerY + cellHeight),
-			IM_COL32(255, 255, 255, 200));
+		//const float centerY = origin.y + (centerRow - firstVisibleRow) * cellHeight;
+		//drawList->AddRect(ImVec2(origin.x, centerY), ImVec2(origin.x + gridWidth, centerY + cellHeight),
+		//	IM_COL32(255, 255, 255, 200));
 
-		if (ImGui::IsItemHovered())
-		{
-			const ImVec2 mouse = ImGui::GetMousePos();
-			const int row = static_cast<int>((mouse.y - origin.y) / cellHeight);
-			const int column = static_cast<int>((mouse.x - origin.x) / cellWidth);
-			if (row >= 0 && row < visibleRows && column >= 0 && column < BRUSH_ROW_COUNT)
-			{
-				const TIRE_BRUSH& brush = m_Brush[column * BRUSHES_PER_ROW + sampleAtRow(firstVisibleRow + row)];
-				ImGui::BeginTooltip();
-				ImGui::Text("Tread offset: %+.1f mm", brush.Position.X * 1000.0f);
-				if (brush.Hit)
-					ImGui::Text("Lateral displacement: %+.2f mm", brush.dx * 1000.0f);
-				else
-					ImGui::TextUnformatted("No contact");
-				ImGui::EndTooltip();
-			}
-		}
+		//if (ImGui::IsItemHovered())
+		//{
+		//	const ImVec2 mouse = ImGui::GetMousePos();
+		//	const int row = static_cast<int>((mouse.y - origin.y) / cellHeight);
+		//	const int column = static_cast<int>((mouse.x - origin.x) / cellWidth);
+		//	if (row >= 0 && row < visibleRows && column >= 0 && column < BRUSH_ROW_COUNT)
+		//	{
+		//		const TIRE_BRUSH& brush = m_Brush[column * BRUSHES_PER_ROW + sampleAtRow(firstVisibleRow + row)];
+		//		ImGui::BeginTooltip();
+		//		ImGui::Text("Tread offset: %+.1f mm", brush.Position.X * 1000.0f);
+		//		if (brush.Hit)
+		//			ImGui::Text("Lateral displacement: %+.2f mm", brush.dx * 1000.0f);
+		//		else
+		//			ImGui::TextUnformatted("No contact");
+		//		ImGui::EndTooltip();
+		//	}
+		//}
 	}
 	ImGui::End();
 }

@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "GameManager.h"
 #include "RenderManager.h"
+#include "DrawCallTimer.h"
 #include "SmokeManager.h"
 #include "Camera.h"
 #include "ShadowCamera.h"
@@ -264,7 +265,7 @@ void SmokeManager::Draw(Camera* DrawCamera)
 
 
 
-		render->GetGraphicsCommandList()->DrawInstanced(4, 1, 0, 0);
+		DrawCallTimer::DrawInstanced(render->GetGraphicsCommandList(), 4, 1, 0, 0);
 	}
 
 }

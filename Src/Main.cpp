@@ -28,6 +28,7 @@ HWND GetWindow()
 void RequestRestart()
 {
     g_RestartRequested.store(true);
+    PostMessage(g_Window, WM_CLOSE, 0, 0);
 }
 
 static bool RestartApplication()
@@ -124,47 +125,12 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
 
 
 
-        LARGE_INTEGER qpf;
-        QueryPerformanceFrequency(&qpf);
-
-        LARGE_INTEGER qpc;
-        QueryPerformanceCounter(&qpc);
-        LONGLONG lastTime = qpc.QuadPart;
-
-
-        while (!g_RestartRequested.load())
+        MSG msg{};
+        while (GetMessage(&msg, nullptr, 0, 0) > 0)
         {
-
-            MSG msg{};
-
-            if (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
-            {
-                if (msg.message == WM_QUIT)
-                {
-                    break;
-                }
-                else
-                {
-                    TranslateMessage(&msg);
-                    DispatchMessage(&msg);
-                }
-            }
-            else
-            {
-
-                QueryPerformanceCounter(&qpc);
-                LONGLONG time = qpc.QuadPart;
-
-                float drawTime = (float)(time - lastTime) / qpf.QuadPart;
-
-                if (drawTime >= 1.0f / 60.0f / 10.0f)
-                {
-                    gameManager.Update();
-
-                    lastTime = time;
-                }
-
-            }
+            InputManager::GetInstance()->CaptureKeyboardState();
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
         }
     }
 

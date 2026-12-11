@@ -24,6 +24,7 @@ InputManager* InputManager::m_Instance{};
 InputManager::InputManager()
 {
 	m_Instance = this;
+	CaptureKeyboardState();
 
 
 #ifdef USE_LOGITECH_STEERING_WHEEL_LIB
@@ -46,10 +47,20 @@ InputManager::~InputManager()
 
 
 
+// GetKeyboardState reads the calling thread's message queue.
+void InputManager::CaptureKeyboardState()
+{
+	std::lock_guard<std::mutex> lock(m_KeyboardMutex);
+	GetKeyboardState(m_MessageKeyState);
+}
+
 void InputManager::Update()
 {
 	memcpy(m_OldKeyState, m_KeyState, 256);
-	(void)GetKeyboardState(m_KeyState);
+	{
+		std::lock_guard<std::mutex> lock(m_KeyboardMutex);
+		memcpy(m_KeyState, m_MessageKeyState, sizeof(m_KeyState));
+	}
 
 
 	m_OldMousePosition = m_MousePosition;

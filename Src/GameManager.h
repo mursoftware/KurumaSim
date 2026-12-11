@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <atomic>
 #include "InputManager.h"
 #include "RenderManager.h"
 #include "SoundManager.h"
@@ -8,14 +10,25 @@
 
 class GameManager
 {
+public:
+	struct UpdateTimeHistory
+	{
+		std::array<float, 180> samples{};
+		std::array<float, 180> inputMs{};
+		int count{};
+		int next{};
+	};
+
 private:
+	UpdateTimeHistory m_UpdateTimes;
+	mutable std::mutex m_UpdateTimeMutex;
 	static GameManager* m_Instance;
 
 	InputManager m_InputManager;
 	RenderManager m_RenderManger;
 	SoundManager m_SoundManager;
 
-	DWORD m_LastTime{};
+
 
 
 
@@ -31,19 +44,30 @@ private:
 
 
 
+	std::thread m_UpdateThread;
 	std::thread m_DrawThread;
 
-	bool m_RunningDraw{};
+	std::atomic<bool> m_RunningUpdate{true};
+	std::atomic<bool> m_RunningDraw{false};
+	std::atomic<float> m_FadeOpacity{0.0f};
 
 	std::mutex m_FileMutex;
 	std::mutex m_UpdateMutex;
 	//std::mutex m_CommandMutex;
-	std::mutex m_DrawMutex;
 
 
-	unsigned long m_FrameIndex{};
+
+	std::atomic<unsigned long> m_FrameIndex{0};
 
 
+
+	void RunUpdate();
+	void Update();
+	void Draw();
+	void UpdateFade();
+	void DrawFade();
+	void StartDraw();
+	void WaitDraw();
 
 public:
 	static GameManager* GetInstance() { return m_Instance; }
@@ -52,14 +76,7 @@ public:
 	~GameManager();
 
 
-	void UpdateFade();
-	void DrawFade();
-
-	void Update();
-	void Draw();
-
-	void StartDraw();
-	void WaitDraw();
+	UpdateTimeHistory GetUpdateTimes() const;
 
 
 
@@ -93,7 +110,6 @@ public:
 	Scene* GetScene() { return m_Scene.get(); }
 	//std::mutex* GetCommandMutex() { return &m_CommandMutex; }
 	std::mutex* GetFileMutex() { return &m_FileMutex; }
-	//std::mutex* GetDrawMutex() { return &m_DrawMutex; }
 
 	unsigned long GetFrameIndex() { return m_FrameIndex; }
 

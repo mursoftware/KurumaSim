@@ -6,6 +6,7 @@
 #include "Pch.h"
 #include "GameManager.h"
 #include "RenderManager.h"
+#include "DrawCallTimer.h"
 #include "MatrixVector.h"
 #include "Model.h"
 
@@ -409,7 +410,7 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 			}
 
 
-			CommandList->DrawIndexedInstanced(m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
+			DrawCallTimer::DrawIndexedInstanced(CommandList, m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
 			RenderManager::GetInstance()->AddIndexCount(m_SubsetArray[i].IndexNum);
 		}
 
@@ -441,7 +442,7 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 			}
 
 
-			CommandList->DrawIndexedInstanced(m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
+			DrawCallTimer::DrawIndexedInstanced(CommandList, m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
 			RenderManager::GetInstance()->AddIndexCount(m_SubsetArray[i].IndexNum);
 		}
 
@@ -507,7 +508,7 @@ void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, M
 
 
 				//CommandList->DrawIndexedInstanced(m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
-				CommandList->DrawInstanced(m_SubsetArray[i].IndexNum, 1, 0, 0);
+				DrawCallTimer::DrawInstanced(CommandList, m_SubsetArray[i].IndexNum, 1, 0, 0);
 				RenderManager::GetInstance()->AddIndexCount(m_SubsetArray[i].IndexNum);
 			}
 
@@ -540,7 +541,7 @@ void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, M
 
 
 				//CommandList->DrawIndexedInstanced(m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
-				CommandList->DrawInstanced(m_SubsetArray[i].IndexNum, 1, 0, 0);
+				DrawCallTimer::DrawInstanced(CommandList, m_SubsetArray[i].IndexNum, 1, 0, 0);
 				RenderManager::GetInstance()->AddIndexCount(m_SubsetArray[i].IndexNum);
 			}
 

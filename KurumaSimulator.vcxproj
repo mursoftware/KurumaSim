@@ -187,6 +187,7 @@
     <ClInclude Include="Src\Meter.h" />
     <ClInclude Include="Src\Model.h" />
     <ClInclude Include="Src\Pch.h" />
+    <ClInclude Include="Src\DrawCallTimer.h" />
     <ClInclude Include="Src\RenderManager.h" />
     <ClInclude Include="Src\RigidBody.h" />
     <ClInclude Include="Src\Scene.h" />

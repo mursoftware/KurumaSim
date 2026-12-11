@@ -391,6 +391,10 @@ private:
 	ComPtr<ID3D12QueryHeap>				m_QueryHeap;
 	ComPtr<ID3D12Resource>				m_QueryBuffer;
 
+	static constexpr int DrawCallHistorySize = 180;
+	float m_DrawCallSamples[DrawCallHistorySize]{};
+	int m_NextDrawCallSample{};
+
 	struct CommandTime
 	{
 		std::string Name;

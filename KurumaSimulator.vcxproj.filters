@@ -145,6 +145,9 @@
     <ClInclude Include="Src\Pch.h">
       <Filter>System</Filter>
     </ClInclude>
+    <ClInclude Include="Src\DrawCallTimer.h">
+      <Filter>System</Filter>
+    </ClInclude>
     <ClInclude Include="Src\RenderManager.h">
       <Filter>System</Filter>
     </ClInclude>

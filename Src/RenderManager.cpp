@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "Main.h"
 #include "RenderManager.h"
+#include "DrawCallTimer.h"
 
 #include "d3dx12.h"
 #include "DDSTextureLoader12.h"
@@ -1984,6 +1985,27 @@ void RenderManager::DrawUI(bool Debug)
 
 
 			{
+				const auto history = GameManager::GetInstance()->GetUpdateTimes();
+				const int capacity = static_cast<int>(history.samples.size());
+				const int latest = (history.next + capacity - 1) % capacity;
+				ImGui::Text("Update %.3f ms", history.samples[latest]);
+				const int oldest = history.count == capacity ? history.next : 0;
+				ImGui::PlotLines("##UpdateTime", history.samples.data(), history.count, oldest,
+					nullptr, 0.0f, 1000.0f / 600.0f, ImVec2(0, 50));
+			}
+
+
+
+			{
+				const int latest = (m_NextDrawCallSample + DrawCallHistorySize - 1) % DrawCallHistorySize;
+				ImGui::Text("DrawCall %.3f ms", m_DrawCallSamples[latest]);
+				ImGui::PlotLines("##DrawCallTime", m_DrawCallSamples, DrawCallHistorySize, m_NextDrawCallSample,
+					nullptr, 0.0f, FLT_MAX, ImVec2(0, 50));
+			}
+
+
+
+			{
 				static float value[180];
 				for (int i = 0; i < 179; i++)
 					value[i] = value[i + 1];
@@ -1997,6 +2019,7 @@ void RenderManager::DrawUI(bool Debug)
 				ImGui::PlotLines("", value, sizeof(value) / sizeof(float), 0, NULL, 0.0f, 50.0f, ImVec2(0, 50));
 
 			}
+
 
 			
 			float total = m_CommandTime[0].Time;
@@ -2099,6 +2122,9 @@ void RenderManager::DrawUI(bool Debug)
 		{
 			ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), m_GraphicsCommandList.Get());
 		}
+
+		m_DrawCallSamples[m_NextDrawCallSample] = DrawCallTimer::FinishFrame();
+		m_NextDrawCallSample = (m_NextDrawCallSample + 1) % DrawCallHistorySize;
 
 
 		SetResourceBarrier(m_GraphicsCommandList.Get(), m_RenderTarget[m_RTIndex].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
@@ -2842,7 +2868,7 @@ void RenderManager::DrawScreen(unsigned int Width, unsigned int Height, float Al
 
 	m_GraphicsCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 
-	m_GraphicsCommandList->DrawInstanced(4, 1, 0, 0);
+	DrawCallTimer::DrawInstanced(m_GraphicsCommandList.Get(), 4, 1, 0, 0);
 }
 
 
@@ -2906,7 +2932,7 @@ void RenderManager::DrawSprite(Vector3 Position, Vector3 Size, Vector3 Rotation,
 	m_GraphicsCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 
 
-	m_GraphicsCommandList->DrawInstanced(4, 1, 0, 0);
+	DrawCallTimer::DrawInstanced(m_GraphicsCommandList.Get(), 4, 1, 0, 0);
 
 }
 

@@ -11,6 +11,8 @@ class InputManager
 private:
 	static InputManager* m_Instance;
 
+	std::mutex m_KeyboardMutex;
+	BYTE m_MessageKeyState[256]{};
 	BYTE m_OldKeyState[256]{};
 	BYTE m_KeyState[256]{};
 
@@ -39,6 +41,7 @@ public:
 	InputManager();
 	~InputManager();
 
+	void CaptureKeyboardState();
 	void Update();
 	void DrawDebug();
 
