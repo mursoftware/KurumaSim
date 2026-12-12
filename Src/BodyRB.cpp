@@ -33,7 +33,7 @@ void BodyRB::Load(const char * FileName, const char * PartName)
 
 		m_Mass = GetPrivateProfileFloat(PartName, "MASS", FileName);
 
-		m_Inertia = GetPrivateProfileVector3(PartName, "INERTIA", FileName) * 2.0f;
+		m_Inertia = GetPrivateProfileVector3(PartName, "INERTIA", FileName);
 
 
 

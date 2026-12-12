@@ -41,7 +41,7 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 	//CalcInertiaCylinderX(mass, width, m_Radius);
 
 	//m_Inertia *= GetPrivateProfileVector3(PartName, "INERTIA_RATIO", FileName);;
-	m_Inertia = GetPrivateProfileVector3(PartName, "INERTIA", FileName) * 2.0f;
+	m_Inertia = GetPrivateProfileVector3(PartName, "INERTIA", FileName);
 
 
 	m_BrushStaticFrictionRatio = GetPrivateProfileFloat(PartName, "STATIC_FRICTION", FileName);
