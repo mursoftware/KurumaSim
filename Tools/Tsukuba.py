@@ -391,7 +391,7 @@ def roads():
             a=side*(width[i]+(rightgap if side>0 else left)[i]-.35)
             billboard('M'+str(n),pos(i,a,2.24),tangent[i],1.82,1)
             box('Steel',pos(i,a,1.45),(.08,1.35,.08),tangent[i])
-    for i in [12,162,245,335,475,562,642,775,847,956,1082,1220,1350,1550,1740,1850,1950]:
+    for i in [12,335,642,956,1350,1850]:
         box('Dark',pos(i,-width[i]-left[i]+.8,5.4),(.25,.25,.25),name='@Camera%04d'%i)
 
 def scenery():

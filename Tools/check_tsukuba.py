@@ -67,7 +67,7 @@ assert abs(length-L)<.2 and np.max(abs(mid[:,1]-height))<.015
 assert np.linalg.norm(mid[-36])<.02
 barriers=np.unique(p[others][:,[0,2]],axis=0)
 clearance=min(np.linalg.norm(barriers-x,axis=1).min() for x in center-center[-36])
-assert clearance>7 and cameras==17
+assert clearance>7 and cameras==6
 assert np.allclose(np.linalg.norm(np.diff(np.vstack([center,center[0]]),axis=0),axis=1),1)
 # Verify the motorcycle split at the same quantization used by the game.
 # Faces are grouped by material, so reconstruct the internal edge pairs.
