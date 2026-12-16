@@ -179,6 +179,11 @@ void Model::LoadThread()
 					{
 						c /= l;
 						collisionFace.Normal = c;
+						for (int edge = 0; edge < 3; ++edge)
+						{
+							const Vector3 edgeVector = collisionFace.Position[(edge + 1) % 3] - collisionFace.Position[edge];
+							collisionFace.EdgePlaneNormal[edge] = Vector3::Cross(c, edgeVector);
+						}
 
 						Vector3 position = (collisionFace.Position[0] + collisionFace.Position[1] + collisionFace.Position[2]) / 3.0f;
 						int x, z;
@@ -1116,8 +1121,7 @@ static bool IntersectCollisionFace(const COLLISION_FACE& face, float planeDistan
 	const Vector3 point = position + direction * t;
 	for (int i = 0; i < 3; ++i)
 	{
-		const Vector3 edge = face.Position[(i + 1) % 3] - face.Position[i];
-		if (Vector3::Dot(face.Normal, Vector3::Cross(edge, point - face.Position[i])) < 0.0f)
+		if (Vector3::Dot(face.EdgePlaneNormal[i], point - face.Position[i]) < 0.0f)
 			return false;
 	}
 

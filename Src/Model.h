@@ -66,6 +66,7 @@ struct COLLISION_FACE
 {
 	Vector3			Position[3];
 	Vector3			Normal;
+	Vector3			EdgePlaneNormal[3];
 };
 
 struct COLLISION_RAY_CANDIDATE
