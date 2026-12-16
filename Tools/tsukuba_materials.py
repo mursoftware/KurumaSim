@@ -1,6 +1,10 @@
 """Build the complete, local TC2000 material set. No external downloads."""
 from pathlib import Path
+import os
+import shutil
 import struct
+import subprocess
+import tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -22,6 +26,26 @@ def dds(name, im):
             if k+1 < levels:
                 im = im.resize(tuple(max(1, n//2) for n in im.size), Image.Resampling.LANCZOS)
     print(name, flush=True)
+
+
+def compress_dds():
+    texconv = shutil.which('texconv')
+    if not texconv:
+        raise RuntimeError('Install Microsoft DirectXTex texconv to write BC7 DDS files.')
+    files = sorted(out.glob('*.dds'))
+    with tempfile.TemporaryDirectory(prefix='tsukuba_bc7_', dir=out) as temp:
+        subprocess.run([
+            texconv, '-nologo', '-gpu', os.environ.get('TEXCONV_GPU', '1'),
+            '-f', 'BC7_UNORM', '-m', '0', '-if', 'FANT',
+            '--ignore-mips', '--keep-coverage', '0.5', '-sepalpha', '-dx10',
+            '-y', '-o', temp, *map(str, files),
+        ], check=True)
+        for source in files:
+            converted = Path(temp) / source.name
+            if not converted.exists():
+                raise RuntimeError(f'texconv did not create {converted.name}')
+        for source in files:
+            os.replace(Path(temp) / source.name, source)
 
 
 def noise(n, w, h=None):
@@ -357,4 +381,5 @@ def textures():
     foliage()
     structures()
     signage()
+    compress_dds()
 

@@ -34,7 +34,7 @@ KurumaSim 用の非公式モデル。プロジェクト直下で Release x64 の
 | 広告・距離標識 | 2048×512 |
 | 樹木・金網・ガードレール・壁・窓・金属・その他 | 1024×1024 |
 
-全41枚のDDSはBGRA8のミップマップ付きで計約537 MB。以前のForest素材への参照はない。Tools/TsukubaSurface.png と Tools/TsukubaTrees.png はこのモデル用に生成した素材シート。Tools/tsukuba_materials.py がシート、模様の計算、文字の描画を組み合わせてDDSを書き出す。芝と砂利のUVはメートル単位で地面に投影し、路肩の幅が変わる場所の引き伸ばしを抑えた。
+全41枚のDDSはBC7_UNORM圧縮と完全なミップマップチェーンを含み、計約134 MB。元のBGRA8版から約75%削減した。Tools/TsukubaSurface.png と Tools/TsukubaTrees.png はこのモデル用に生成した素材シート。Tools/tsukuba_materials.py がシート、模様の計算、文字の描画を組み合わせ、DirectXTex の texconv でBC7圧縮とミップマップ生成を行う。再生成には texconv が必要で、GPU番号は `TEXCONV_GPU` 環境変数で指定する（既定値1）。芝と砂利のUVはメートル単位で地面に投影し、路肩の幅が変わる場所の引き伸ばしを抑えた。
 
 ### 改訂後のプレビュー
 

@@ -2368,28 +2368,6 @@ std::unique_ptr<TEXTURE> RenderManager::LoadTexture(const char* FileName)
 
 	D3D12_RESOURCE_DESC desc = resource->Resource->GetDesc();
 
-	unsigned int bpp, block;
-
-	if (desc.Format == DXGI_FORMAT_BC1_UNORM)
-	{
-		bpp = 4;
-		block = 4;
-	}
-	else if (desc.Format == DXGI_FORMAT_BC6H_UF16)
-	{
-		bpp = 8;
-		block = 4;
-	}
-	else
-	{
-		bpp = 32;
-		block = 1;
-	}
-	
-
-
-
-
 	//ResourceCommandBegin();
 	{
 		//std::lock_guard<std::mutex> lock(m_ResourceCommandMutex);
@@ -2400,12 +2378,8 @@ std::unique_ptr<TEXTURE> RenderManager::LoadTexture(const char* FileName)
 			{
 				unsigned int s = a * desc.MipLevels + m;
 
-				unsigned int width = (unsigned int)(subresouceData[s].RowPitch * 8 / bpp / block);
-				unsigned int height = (unsigned int)(subresouceData[s].SlicePitch / subresouceData[s].RowPitch * block);
-
-				D3D12_BOX box = { 0, 0, 0, width, height, 1 };
-
-				hr = resource->Resource->WriteToSubresource(s, &box, subresouceData[s].pData, (unsigned int)subresouceData[s].RowPitch, (unsigned int)subresouceData[s].SlicePitch);
+				hr = resource->Resource->WriteToSubresource(s, nullptr, subresouceData[s].pData,
+					(unsigned int)subresouceData[s].RowPitch, (unsigned int)subresouceData[s].SlicePitch);
 				assert(SUCCEEDED(hr));
 			}
 		}

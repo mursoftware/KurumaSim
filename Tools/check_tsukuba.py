@@ -1,6 +1,10 @@
 """Check generated OBJ faces, simulator quantization and driveable loop."""
 import numpy as np
 import struct
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 from Tsukuba import out, L, center, lengths, height, mc_lo, mc_hi
 from PIL import Image
 
@@ -11,12 +15,16 @@ for row in (out/'Tsukuba.mtl').read_text().splitlines():
         path=out/row.split()[1]
         assert path.parent==out and path.name==mat+'.dds'
         with path.open('rb') as stream:
-            magic,header,flags,h,w,pitch,depth,mips=struct.unpack('<4s7I',stream.read(32))
-        assert magic==b'DDS ' and header==124 and pitch==4*w
+            header=struct.unpack('<4s31I',stream.read(128))
+            dx10=struct.unpack('<5I',stream.read(20))
+        magic=header[0]
+        h,w,mips=header[3],header[4],header[7]
+        assert magic==b'DDS ' and header[1]==124 and header[21]==int.from_bytes(b'DX10','little')
+        assert dx10[0]==98 and dx10[1]==3 and dx10[3]==1 # BC7_UNORM, TEXTURE2D, one array slice
         assert mips==max(w,h).bit_length()
-        assert path.stat().st_size==128+4*sum(max(1,w>>k)*max(1,h>>k) for k in range(mips))
-        with Image.open(path) as im:
-            maps[mat]=im.size
+        expected=148+sum(max(1,((w>>k)+3)//4)*max(1,((h>>k)+3)//4)*16 for k in range(mips))
+        assert path.stat().st_size==expected
+        maps[mat]=(w,h)
 
 points=[]
 road=[]
@@ -81,8 +89,14 @@ assert all(maps[m]==(2048,512) for m in ('Bridge','M100','M150','Advan','Potenza
 assert maps['Grass']==(4096,4096)
 assert all(maps[m]==(2048,2048) for m in ('Kerb','Chalk','KerbRubber','ChalkRubber','Stone','Mint','Paint','Lane'))
 assert len(maps)==41 and set(maps)=={p.stem for p in out.glob('*.dds')}
-for m in ('Tree2','Tree3','Tree4','Net','Braking'):
-    with Image.open(out/(m+'.dds')) as im:
-        lo,hi=im.getchannel('A').getextrema()
-        assert lo==0 and hi>150
+texconv=shutil.which('texconv')
+assert texconv, 'Install Microsoft DirectXTex texconv to inspect BC7 alpha.'
+with tempfile.TemporaryDirectory(prefix='tsukuba_alpha_') as temp:
+    alpha_maps=[out/(m+'.dds') for m in ('Tree2','Tree3','Tree4','Net','Braking')]
+    subprocess.run([texconv,'-nologo','-f','R8G8B8A8_UNORM','-m','1','--ignore-mips','-y','-o',temp,
+                    *map(str,alpha_maps)],check=True)
+    for path in alpha_maps:
+        with Image.open(Path(temp)/(path.stem+'.dds')) as im:
+            lo,hi=im.getchannel('A').getextrema()
+            assert lo==0 and hi>150
 print(len(points),faces,cameras,len(maps),'length',length,'height',np.ptp(mid[:,1]),'barrier clearance',clearance)
