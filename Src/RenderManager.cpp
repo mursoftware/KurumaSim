@@ -970,6 +970,7 @@ void RenderManager::Initialize()
 		blendDesc.LogicOp = D3D12_LOGIC_OP_CLEAR;
 
 		m_PipelineState["Depth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
+		m_PipelineState["ShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
 	}
 
 
@@ -1242,7 +1243,7 @@ void RenderManager::DrawDepthBegin(int Index)
 		m_GraphicsCommandList->ClearDepthStencilView(m_ShadowDepthBufferHandle[Index], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 
 
-		m_GraphicsCommandList->SetPipelineState(m_PipelineState["Depth"].Get());
+		m_GraphicsCommandList->SetPipelineState(m_PipelineState["ShadowDepth"].Get());
 
 	}
 
