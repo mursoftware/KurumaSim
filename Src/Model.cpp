@@ -727,6 +727,19 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 	//Model->VertexArray = new VERTEX_3D[ positionNum ]{};
 	//Model->VertexNum = positionNum;
 
+	// Match VERTEX_3D equality, which ignores Position.W (packed color).
+	struct VertexHash
+	{
+		size_t operator()(const VERTEX_3D& v) const noexcept
+		{
+			size_t h = 0;
+			for (short n : {v.Position.X, v.Position.Y, v.Position.Z, v.Normal.X,
+				v.Normal.Y, v.TexCoord.X, v.TexCoord.Y})
+				h = (h ^ static_cast<unsigned short>(n)) * 16777619u;
+			return h;
+		}
+	};
+	std::unordered_map<VERTEX_3D, unsigned int, VertexHash> vertexIndices;
 	std::vector<VERTEX_3D> vertexArray;
 
 	Model->IndexArray = new unsigned int[ indexNum ]{};
@@ -866,21 +879,10 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 					vertex.Position.W = (short)(color.X * 0xf) | ((short)(color.Y * 0xf)) << 4 | ((short)(color.Z * 0xf)) << 8 | ((short)(color.W * 0xf)) << 12;
 
 
-				auto itr = std::find(vertexArray.rbegin(), vertexArray.rend(), vertex);
-				if (itr != vertexArray.rend())
-				{
-					unsigned int index = (unsigned int)std::distance(itr, vertexArray.rend()) - 1;
-
-					Model->IndexArray[ic] = index;
-					ic++;
-				}
-				else
-				{
+				const auto result = vertexIndices.emplace(vertex, static_cast<unsigned int>(vertexArray.size()));
+				if (result.second)
 					vertexArray.push_back(vertex);
-
-					Model->IndexArray[ic] = (unsigned int)vertexArray.size() - 1;
-					ic++;
-				}
+				Model->IndexArray[ic++] = result.first->second;
 
 				in++;
 				c = fgetc( file );

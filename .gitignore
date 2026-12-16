@@ -42,3 +42,7 @@
 /KurumaSimulator/
 /.codex-review-build/obj/KurumaSimulator.tlog
 /.codex-review-build
+
+!/Asset/Road/Tsukuba/Tsukuba.obj
+/Asset/Road/Tsukuba/*.objbin
+/Tools/__pycache__/

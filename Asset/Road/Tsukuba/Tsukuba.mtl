@@ -1,0 +1,328 @@
+newmtl Acoustic
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Acoustic.dds
+
+newmtl Advan
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Advan.dds
+
+newmtl Armco
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.54
+d 1
+map_Kd Armco.dds
+
+newmtl Asphalt
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Asphalt.dds
+
+newmtl Blue
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Blue.dds
+
+newmtl Braking
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Braking.dds
+
+newmtl Bridge
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Bridge.dds
+
+newmtl Bridgestone
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Bridgestone.dds
+
+newmtl Buffer
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Buffer.dds
+
+newmtl Cement
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Cement.dds
+
+newmtl Chalk
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Chalk.dds
+
+newmtl ChalkRubber
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd ChalkRubber.dds
+
+newmtl Circuit
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Circuit.dds
+
+newmtl Dark
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Dark.dds
+
+newmtl Dunlop
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Dunlop.dds
+
+newmtl Gantry
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Gantry.dds
+
+newmtl Glass
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.23
+d 1
+map_Kd Glass.dds
+
+newmtl Grass
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Grass.dds
+
+newmtl Kerb
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Kerb.dds
+
+newmtl KerbRubber
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd KerbRubber.dds
+
+newmtl Lamp
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Lamp.dds
+
+newmtl Lane
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Lane.dds
+
+newmtl M100
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd M100.dds
+
+newmtl M150
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd M150.dds
+
+newmtl M200
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd M200.dds
+
+newmtl M50
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd M50.dds
+
+newmtl Mint
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Mint.dds
+
+newmtl Net
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Net.dds
+
+newmtl Paint
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Paint.dds
+
+newmtl Potenza
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Potenza.dds
+
+newmtl Slogan
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Slogan.dds
+
+newmtl Steel
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.54
+d 1
+map_Kd Steel.dds
+
+newmtl Stone
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Stone.dds
+
+newmtl Tread
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Tread.dds
+
+newmtl Tree2
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Tree2.dds
+
+newmtl Tree3
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Tree3.dds
+
+newmtl Tree4
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Tree4.dds
+
+newmtl Wall
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Wall.dds
+
+newmtl Water
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.23
+d 1
+map_Kd Water.dds
+
+newmtl Yellow
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Yellow.dds
+
+newmtl Yokohama
+Kd 1 1 1
+Ks 0.35 0.35 0.35
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Yokohama.dds
+

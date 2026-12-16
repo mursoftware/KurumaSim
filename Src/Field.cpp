@@ -28,7 +28,9 @@ void Field::Load(int Index)
 	}
 	else if (Index == 1)
 	{
-		m_Model.Load("Asset\\Road\\Forest\\Forest.obj", THREAD_PRIORITY_ABOVE_NORMAL, true);
+		const bool tsukuba = GetPrivateProfileInt("COURSE", "TSUKUBA", 0, ".\\Setting.ini") != 0;
+		m_Model.Load(tsukuba ? "Asset\\Road\\Tsukuba\\Tsukuba.obj" : "Asset\\Road\\Forest\\Forest.obj",
+			THREAD_PRIORITY_ABOVE_NORMAL, true);
 	}
 
 	m_LightRotation = { 0.6006f * PI * 2.0f, 0.2598f * PI };
