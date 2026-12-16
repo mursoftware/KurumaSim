@@ -10,6 +10,10 @@
 #include "MatrixVector.h"
 #include "Model.h"
 
+namespace
+{
+	constexpr float COLLISION_CELL_SIZE = 5.0f;
+}
 
 
 
@@ -117,11 +121,13 @@ void Model::LoadThread()
 		m_BBMaxX = 0.0f;
 		m_BBMinZ = 0.0f;
 		m_BBMaxZ = 0.0f;
+		std::size_t collisionFaceCount = 0;
 
 		for (unsigned int s = 0; s < model.SubsetNum; s++)
 		{
 			if (model.SubsetArray[s].Name[0] == '#')
 			{
+				collisionFaceCount += model.SubsetArray[s].IndexNum / 3;
 				for (unsigned int i = model.SubsetArray[s].StartIndex; i < model.SubsetArray[s].StartIndex + model.SubsetArray[s].IndexNum; i++)
 				{
 					Vector3 position = model.VertexArray[model.IndexArray[i]].Position;
@@ -142,11 +148,13 @@ void Model::LoadThread()
 		m_BBMinZ -= 10.0f;
 		m_BBMaxZ += 10.0f;
 
-		m_CollisionDevideX = (int)((m_BBMaxX - m_BBMinX) / 5.0f);
-		m_CollisionDevideZ = (int)((m_BBMaxZ - m_BBMinZ) / 5.0f);
+		m_CollisionDevideX = (int)((m_BBMaxX - m_BBMinX) / COLLISION_CELL_SIZE);
+		m_CollisionDevideZ = (int)((m_BBMaxZ - m_BBMinZ) / COLLISION_CELL_SIZE);
 
 
-		m_CollisionFace = new std::vector<COLLISION_FACE>[m_CollisionDevideX * m_CollisionDevideZ];
+		m_CollisionFaceList.clear();
+		m_CollisionFaceList.reserve(collisionFaceCount);
+		m_CollisionFace = new std::vector<unsigned int>[m_CollisionDevideX * m_CollisionDevideZ];
 
 
 		for (unsigned int s = 0; s < model.SubsetNum; s++)
@@ -185,14 +193,25 @@ void Model::LoadThread()
 							collisionFace.EdgePlaneNormal[edge] = Vector3::Cross(c, edgeVector);
 						}
 
-						Vector3 position = (collisionFace.Position[0] + collisionFace.Position[1] + collisionFace.Position[2]) / 3.0f;
-						int x, z;
-						x = (int)((position.X - m_BBMinX) / (m_BBMaxX - m_BBMinX) * m_CollisionDevideX);
-						z = (int)((position.Z - m_BBMinZ) / (m_BBMaxZ - m_BBMinZ) * m_CollisionDevideZ);
+						const float minX = min(collisionFace.Position[0].X, min(collisionFace.Position[1].X, collisionFace.Position[2].X));
+						const float maxX = max(collisionFace.Position[0].X, max(collisionFace.Position[1].X, collisionFace.Position[2].X));
+						const float minZ = min(collisionFace.Position[0].Z, min(collisionFace.Position[1].Z, collisionFace.Position[2].Z));
+						const float maxZ = max(collisionFace.Position[0].Z, max(collisionFace.Position[1].Z, collisionFace.Position[2].Z));
+						auto toCell = [](float value, float minimum, float maximum, int count)
+						{
+							int cell = (int)((value - minimum) / (maximum - minimum) * count);
+							return max(0, min(count - 1, cell));
+						};
+						collisionFace.CellMinX = toCell(minX, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+						collisionFace.CellMinZ = toCell(minZ, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
+						collisionFace.CellMaxX = toCell(maxX, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+						collisionFace.CellMaxZ = toCell(maxZ, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
 
-						assert(0 <= x && 0 <= z && x < m_CollisionDevideX&& z < m_CollisionDevideZ);
-
-						m_CollisionFace[z + x * m_CollisionDevideZ].push_back(collisionFace);
+						const unsigned int faceIndex = (unsigned int)m_CollisionFaceList.size();
+						m_CollisionFaceList.push_back(collisionFace);
+						for (int x = collisionFace.CellMinX; x <= collisionFace.CellMaxX; ++x)
+							for (int z = collisionFace.CellMinZ; z <= collisionFace.CellMaxZ; ++z)
+								m_CollisionFace[z + x * m_CollisionDevideZ].push_back(faceIndex);
 					}
 				}
 			}
@@ -1079,29 +1098,33 @@ void Model::LoadMaterial( const char *FileName, MODEL_SUBSET_MATERIAL **Material
 
 
 template <class Visitor>
-bool Model::VisitCollisionFaces(Vector3 position, const Visitor& visit) const
+bool Model::VisitCollisionFaces(Vector3 lower, Vector3 upper, const Visitor& visit) const
 {
 	if (!m_Loaded || !m_CollisionFace)
 		return false;
 
-
-	int px = (int)((position.X - m_BBMinX) / (m_BBMaxX - m_BBMinX) * m_CollisionDevideX);
-	int pz = (int)((position.Z - m_BBMinZ) / (m_BBMaxZ - m_BBMinZ) * m_CollisionDevideZ);
-
-
-	for (int x = px - 1; x < px + 2; x++)
+	auto toCell = [](float value, float minimum, float maximum, int count)
 	{
-		if (x < 0 || m_CollisionDevideX <= x)
-			continue;
+		int cell = (int)((value - minimum) / (maximum - minimum) * count);
+		return max(0, min(count - 1, cell));
+	};
+	const int minX = toCell(lower.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+	const int maxX = toCell(upper.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+	const int minZ = toCell(lower.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
+	const int maxZ = toCell(upper.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
 
-		for (int z = pz - 1; z < pz + 2; z++)
+	for (int x = minX; x <= maxX; ++x)
+	{
+		for (int z = minZ; z <= maxZ; ++z)
 		{
-			if (z < 0 || m_CollisionDevideZ <= z)
-				continue;
-
-			for (const COLLISION_FACE& face : m_CollisionFace[z + x * m_CollisionDevideZ])
-				if (visit(face))
+			for (unsigned int faceIndex : m_CollisionFace[z + x * m_CollisionDevideZ])
+			{
+				const COLLISION_FACE& face = m_CollisionFaceList[faceIndex];
+				const int firstX = max(minX, face.CellMinX);
+				const int firstZ = max(minZ, face.CellMinZ);
+				if (x == firstX && z == firstZ && visit(face))
 					return true;
+			}
 		}
 	}
 
@@ -1134,7 +1157,10 @@ static bool IntersectCollisionFace(const COLLISION_FACE& face, float planeDistan
 
 bool Model::RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal)
 {
-	return VisitCollisionFaces(position, [&](const COLLISION_FACE& face)
+	const Vector3 end = position + direction;
+	const Vector3 lower(min(position.X, end.X), 0.0f, min(position.Z, end.Z));
+	const Vector3 upper(max(position.X, end.X), 0.0f, max(position.Z, end.Z));
+	return VisitCollisionFaces(lower, upper, [&](const COLLISION_FACE& face)
 	{
 		const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
 		return IntersectCollisionFace(face, distance, position, direction, hitPosition, hitNormal);
@@ -1148,7 +1174,7 @@ void Model::PrepareRayCandidates(Vector3 position, float radius, std::vector<COL
 	const float extent = radius + 0.001f;
 	const Vector3 lower = position - Vector3(extent, extent, extent);
 	const Vector3 upper = position + Vector3(extent, extent, extent);
-	VisitCollisionFaces(position, [&](const COLLISION_FACE& face)
+	VisitCollisionFaces(lower, upper, [&](const COLLISION_FACE& face)
 	{
 		const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
 		if (distance > 0.0f || distance < -extent)

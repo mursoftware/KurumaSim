@@ -67,6 +67,10 @@ struct COLLISION_FACE
 	Vector3			Position[3];
 	Vector3			Normal;
 	Vector3			EdgePlaneNormal[3];
+	int				CellMinX;
+	int				CellMinZ;
+	int				CellMaxX;
+	int				CellMaxZ;
 };
 
 struct COLLISION_RAY_CANDIDATE
@@ -109,12 +113,13 @@ private:
 	int m_CollisionDevideX{};
 	int m_CollisionDevideZ{};
 
-	std::vector<COLLISION_FACE>		*m_CollisionFace{};
+	std::vector<unsigned int>		*m_CollisionFace{};
+	std::vector<COLLISION_FACE>		m_CollisionFaceList;
 
 	std::vector<Vector3>			m_PositionList;
 
 	template <class Visitor>
-	bool VisitCollisionFaces(Vector3 position, const Visitor& visit) const;
+	bool VisitCollisionFaces(Vector3 lower, Vector3 upper, const Visitor& visit) const;
 
 
 
