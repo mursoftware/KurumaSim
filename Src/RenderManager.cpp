@@ -1003,9 +1003,13 @@ void RenderManager::Initialize()
 
 		m_PipelineState["Sky"] = CreatePipeline("Shader\\SkyVS.cso", "Shader\\SkyPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["Field"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\FieldPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["FieldWireframe"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\FieldPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 		m_PipelineState["Tsukuba"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["TsukubaWireframe"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 		m_PipelineState["TsukubaCapture"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["TsukubaCaptureWireframe"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 		m_PipelineState["Car"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["CarWireframe"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 	}
 
 
@@ -1929,6 +1933,8 @@ void RenderManager::DrawUI(bool Debug)
 			
 			
 			ImGui::Begin("Renderer");
+			ImGui::Checkbox("Wireframe", &m_WireframeMode);
+			ImGui::NewLine();
 
 			ImGui::Text(m_CpuName.c_str());
 			ImGui::Text("Active GPU: %s", m_GpuName.c_str());
@@ -2434,7 +2440,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 
 
 ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias)
+	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe)
 {
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc{};
@@ -2531,7 +2537,7 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 	else
 		pipelineStateDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 
-	pipelineStateDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+	pipelineStateDesc.RasterizerState.FillMode = Wireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
 	pipelineStateDesc.RasterizerState.FrontCounterClockwise = FALSE;
 	pipelineStateDesc.RasterizerState.DepthBias = DepthBias;
 	pipelineStateDesc.RasterizerState.DepthBiasClamp = 0;
@@ -2860,7 +2866,17 @@ void RenderManager::DrawScreen(unsigned int Width, unsigned int Height, float Al
 
 void RenderManager::SetPipelineState(const char* PiplineName)
 {
-	m_CurPipelineState = m_PipelineState[PiplineName].Get();
+	std::string pipelineName = PiplineName;
+	if (m_WireframeMode)
+	{
+		const auto wireframePipeline = m_PipelineState.find(pipelineName + "Wireframe");
+		if (wireframePipeline != m_PipelineState.end())
+			pipelineName += "Wireframe";
+	}
+
+	const auto pipeline = m_PipelineState.find(pipelineName);
+	assert(pipeline != m_PipelineState.end());
+	m_CurPipelineState = pipeline->second.Get();
 	assert(m_CurPipelineState);
 
 	m_GraphicsCommandList->SetPipelineState(m_CurPipelineState);

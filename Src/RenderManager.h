@@ -486,6 +486,7 @@ private:
 
 	std::unordered_map<std::string, ComPtr<ID3D12PipelineState>>	m_PipelineState;
 	ID3D12PipelineState*				m_CurPipelineState{};
+	bool								m_WireframeMode{};
 
 
 
@@ -503,7 +504,7 @@ private:
 	void SetResourceBarrier(ID3D12GraphicsCommandList* CommandList, ID3D12Resource* Resource, D3D12_RESOURCE_STATES BeforeState, D3D12_RESOURCE_STATES AfterState, unsigned int Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
 
 	ComPtr<ID3D12PipelineState> CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0);
+		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false);
 
 
 	void DrawScreen(unsigned int Width, unsigned int Height, float Alpha=1.0f);
