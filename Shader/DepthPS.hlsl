@@ -15,8 +15,8 @@ SamplerState sampler0 : register(s0);
 void main(PS_INPUT input)
 {
 
-	clip(Material.BaseColor.a - 1.0);
+	//clip(Material.BaseColor.a - 1.0);
 	
-    float baseColorTex = textureDif.Sample(sampler0, input.TexCoord).a;
-	clip(baseColorTex - 1.0);
+ //   float baseColorTex = textureDif.Sample(sampler0, input.TexCoord).a;
+	//clip(baseColorTex - 1.0);
 }
