@@ -42,6 +42,7 @@
 /KurumaSimulator/
 /.codex-review-build/obj/KurumaSimulator.tlog
 /.codex-review-build
+/.codex-debug/
 
 !/Asset/Road/Tsukuba/Tsukuba.obj
 /Asset/Road/Tsukuba/*.objbin

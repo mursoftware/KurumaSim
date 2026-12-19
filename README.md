@@ -48,6 +48,18 @@ KurumaSim v0.1.5 [Download](https://github.com/mursoftware/KurumaSim/releases/do
 | Z | ShiftDown |
 | W/S | ChangeCamera |
 
+## Development CLI
+
+`Tools/kuruma.py` is a development-only helper. It is a standalone Python script and is not included in the Visual Studio project or the game build.
+
+```powershell
+python Tools/kuruma.py doctor
+python Tools/kuruma.py dev
+python Tools/kuruma.py check-track
+```
+
+`dev` builds and launches the Debug x64 game. Its executable is written to `.codex-debug/`, which is ignored by Git. `check-track` runs the existing Tsukuba asset checker and requires its Python packages and Microsoft's `texconv` tool. Run `python Tools/kuruma.py --help` for all commands.
+
 
 ## License
 KurumaSim is licensed under the MIT License, see [LICENSE](LICENSE) for more information.
