@@ -1,6 +1,6 @@
 newmtl Acoustic
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -8,7 +8,7 @@ map_Kd Acoustic.dds
 
 newmtl Advan
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -16,39 +16,48 @@ map_Kd Advan.dds
 
 newmtl Armco
 Kd 1 1 1
-Ks 0.35 0.35 0.35
-Metallic 0
-Roughness 0.54
+Ks 0.038 0.038 0.038
+Metallic 0.15
+Roughness 0.57
 d 1
 map_Kd Armco.dds
 
 newmtl Asphalt
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.74
+d 1
+map_Kd Asphalt.dds
+map_Ns TC_Detail.dds
+
+newmtl Bark
+Kd 1 1 1
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
-map_Kd Asphalt.dds
+map_Kd Bark.dds
+
+newmtl Bay
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Bay.dds
 
 newmtl Blue
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.52
 d 1
 map_Kd Blue.dds
 
-newmtl Braking
-Kd 1 1 1
-Ks 0.35 0.35 0.35
-Metallic 0
-Roughness 0.82
-d 1
-map_Kd Braking.dds
-
 newmtl Bridge
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -56,7 +65,7 @@ map_Kd Bridge.dds
 
 newmtl Bridgestone
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -64,7 +73,7 @@ map_Kd Bridgestone.dds
 
 newmtl Buffer
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -72,7 +81,7 @@ map_Kd Buffer.dds
 
 newmtl Cement
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -80,23 +89,25 @@ map_Kd Cement.dds
 
 newmtl Chalk
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.68
 d 1
 map_Kd Chalk.dds
+map_Ns TC_Detail.dds
 
 newmtl ChalkRubber
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.03 0.03 0.03
 Metallic 0
-Roughness 0.82
+Roughness 0.75
 d 1
 map_Kd ChalkRubber.dds
+map_Ns TC_Detail.dds
 
 newmtl Circuit
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -104,15 +115,15 @@ map_Kd Circuit.dds
 
 newmtl Dark
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.025 0.025 0.025
 Metallic 0
-Roughness 0.82
+Roughness 0.76
 d 1
 map_Kd Dark.dds
 
 newmtl Dunlop
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -120,63 +131,75 @@ map_Kd Dunlop.dds
 
 newmtl Gantry
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
 map_Kd Gantry.dds
 
+newmtl Garage
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Garage.dds
+
 newmtl Glass
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.045 0.045 0.045
 Metallic 0
-Roughness 0.23
+Roughness 0.28
 d 1
 map_Kd Glass.dds
+Clearcoat 1
 
 newmtl Grass
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.022 0.022 0.022
 Metallic 0
-Roughness 0.82
+Roughness 0.95
 d 1
 map_Kd Grass.dds
 
 newmtl Kerb
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.62
 d 1
 map_Kd Kerb.dds
+map_Ns TC_Detail.dds
 
 newmtl KerbRubber
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.03 0.03 0.03
 Metallic 0
-Roughness 0.82
+Roughness 0.71
 d 1
 map_Kd KerbRubber.dds
+map_Ns TC_Detail.dds
 
 newmtl Lamp
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.32
 d 1
 map_Kd Lamp.dds
 
 newmtl Lane
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.65
 d 1
 map_Kd Lane.dds
+map_Ns TC_Detail.dds
 
 newmtl M100
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -184,7 +207,7 @@ map_Kd M100.dds
 
 newmtl M150
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -192,7 +215,7 @@ map_Kd M150.dds
 
 newmtl M200
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -200,7 +223,7 @@ map_Kd M200.dds
 
 newmtl M50
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -208,15 +231,16 @@ map_Kd M50.dds
 
 newmtl Mint
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.67
 d 1
 map_Kd Mint.dds
+map_Ns TC_Detail.dds
 
 newmtl Net
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -224,15 +248,15 @@ map_Kd Net.dds
 
 newmtl Paint
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.04 0.04 0.04
 Metallic 0
-Roughness 0.82
+Roughness 0.48
 d 1
 map_Kd Paint.dds
 
 newmtl Potenza
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -240,7 +264,7 @@ map_Kd Potenza.dds
 
 newmtl Slogan
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -248,31 +272,31 @@ map_Kd Slogan.dds
 
 newmtl Steel
 Kd 1 1 1
-Ks 0.35 0.35 0.35
-Metallic 0
-Roughness 0.54
+Ks 0.04 0.04 0.04
+Metallic 0.77
+Roughness 0.43
 d 1
 map_Kd Steel.dds
 
 newmtl Stone
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.03 0.03 0.03
 Metallic 0
-Roughness 0.82
+Roughness 0.9
 d 1
 map_Kd Stone.dds
 
 newmtl Tread
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.025 0.025 0.025
 Metallic 0
-Roughness 0.82
+Roughness 0.81
 d 1
 map_Kd Tread.dds
 
 newmtl Tree2
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -280,7 +304,7 @@ map_Kd Tree2.dds
 
 newmtl Tree3
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -288,15 +312,32 @@ map_Kd Tree3.dds
 
 newmtl Tree4
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
 map_Kd Tree4.dds
 
+newmtl TreeCrown
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd TreeCrown.dds
+
+newmtl Tuft
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Tuft.dds
+map_Ns Grass.dds
+
 newmtl Wall
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -304,15 +345,15 @@ map_Kd Wall.dds
 
 newmtl Water
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.02 0.02 0.02
 Metallic 0
-Roughness 0.23
+Roughness 0.25
 d 1
 map_Kd Water.dds
 
 newmtl Yellow
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
@@ -320,7 +361,7 @@ map_Kd Yellow.dds
 
 newmtl Yokohama
 Kd 1 1 1
-Ks 0.35 0.35 0.35
+Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1

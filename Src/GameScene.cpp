@@ -194,7 +194,7 @@ void GameScene::DrawEnvStatic(int Index)
 
 
 
-	m_Field->Draw(m_EnvCamera[Index]);
+	m_Field->Draw(m_EnvCamera[Index], true);
 	m_Sky->Draw(m_EnvCamera[Index]);
 
 	//m_Car->DrawShadow(m_EnvCamera[Index]);
@@ -207,13 +207,15 @@ void GameScene::DrawEnv(int Index)
 
 	Vector3 envCamPosition = m_Car->GetPosition();
 	envCamPosition.Y += 1.0f;
+	if (m_CarCamera->GetViewMode() == 6)
+		envCamPosition = m_CarCamera->GetPosition();
 	m_EnvCamera[Index]->SetPosition(envCamPosition);
 	m_EnvCamera[Index]->PreDraw();
 	m_EnvCamera[Index]->Draw();
 
 
 
-	m_Field->Draw(m_EnvCamera[Index]);
+	m_Field->Draw(m_EnvCamera[Index], true);
 	m_Sky->Draw(m_EnvCamera[Index]);
 
 	//m_Car->DrawShadow(m_EnvCamera[Index]);
@@ -230,7 +232,7 @@ void GameScene::DrawDepth(int Index)
 	if(Index == 0)
 		m_Car->DrawDepth(m_ShadowCamera[Index], 4);
 	else
-		m_Field->DrawDepth(m_ShadowCamera[Index]);
+		m_Field->DrawDepth(m_ShadowCamera[Index], true);
 
 
 }
@@ -300,6 +302,8 @@ void GameScene::DrawUI()
 	ImGui::Text("X : ShiftUp");
 	ImGui::Text("Z : ShiftDown");
 	ImGui::Text("W/S : ChangeCamera");
+	if (m_Field->IsTsukuba())
+		ImGui::Text("F6 : Course views (parked, chase camera)");
 
 	ImGui::Separator();
 

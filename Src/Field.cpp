@@ -28,8 +28,8 @@ void Field::Load(int Index)
 	}
 	else if (Index == 1)
 	{
-		const bool tsukuba = GetPrivateProfileInt("COURSE", "TSUKUBA", 0, ".\\Setting.ini") != 0;
-		m_Model.Load(tsukuba ? "Asset\\Road\\Tsukuba\\Tsukuba.obj" : "Asset\\Road\\Forest\\Forest.obj",
+		m_Tsukuba = GetPrivateProfileInt("COURSE", "TSUKUBA", 0, ".\\Setting.ini") != 0;
+		m_Model.Load(m_Tsukuba ? "Asset\\Road\\Tsukuba\\Tsukuba.obj" : "Asset\\Road\\Forest\\Forest.obj",
 			THREAD_PRIORITY_ABOVE_NORMAL, true);
 	}
 
@@ -59,10 +59,12 @@ void Field::Update(float dt)
 
 
 
-void Field::DrawDepth(Camera* DrawCamera)
+void Field::DrawDepth(Camera* DrawCamera, bool shadow)
 {
 
 	RenderManager* render = RenderManager::GetInstance();
+	if (m_Tsukuba)
+		render->SetPipelineState(shadow ? "TsukubaShadowDepth" : "TsukubaDepth");
 
 
 	//m_Camera = GameManager::GetInstance()->GetScene()->GetCurrentCamera();
@@ -82,12 +84,12 @@ void Field::DrawDepth(Camera* DrawCamera)
 	constant.WVP = Matrix44::Transpose(scale * world * view * projection);
 	constant.OldWVP = Matrix44::Transpose(scale * world * oldView * projection);
 	constant.World = Matrix44::Transpose(world);
-	constant.Param = { 0.0f, 0.0f, 0.0f, 0.0f };
+	constant.Param = { shadow ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 	render->SetConstant(2, &constant, sizeof(constant));
 
 
 
-	m_Model.Draw();
+	m_Model.Draw(false, nullptr, m_Tsukuba ? &constant.WVP : nullptr);
 
 }
 
@@ -132,7 +134,7 @@ Vector3 ColorTemperatureToRGB(float temperatureInKelvins)
 
 
 
-void Field::Draw(Camera* DrawCamera)
+void Field::Draw(Camera* DrawCamera, bool capture)
 {	
 
 	{
@@ -185,7 +187,8 @@ void Field::Draw(Camera* DrawCamera)
 
 	{
 		RenderManager* render = RenderManager::GetInstance();
-		render->SetPipelineState("Field");
+		Matrix44 fieldClip{};
+		render->SetPipelineState(m_Tsukuba ? (capture ? "TsukubaCapture" : "Tsukuba") : "Field");
 
 
 		{
@@ -219,12 +222,13 @@ void Field::Draw(Camera* DrawCamera)
 
 			OBJECT_CONSTANT constant;
 			constant.WVP = Matrix44::Transpose(scale * world * view * projection);
+			fieldClip = constant.WVP;
 			constant.OldWVP = Matrix44::Transpose(scale * world * oldView * oldProjection);
 			constant.World = Matrix44::Transpose(scale * world);
 			constant.ShadowWVP[0] = Matrix44::Transpose(scale * world * shadowView0 * shadowProjection0);
 			constant.ShadowWVP[1] = Matrix44::Transpose(scale * world * shadowView1 * shadowProjection1);
 			constant.ShadowWVP[2] = Matrix44::Transpose(scale * world * shadowView2 * shadowProjection2);
-			constant.Param = { 0.0f, 0.0f, 0.3f, 1.0f };
+			constant.Param = { DrawCamera->GetViewMode() == 6 ? 1.0f : 0.0f, 0.0f, 0.3f, 1.0f };
 			render->SetConstant(2, &constant, sizeof(constant));
 
 		}
@@ -245,7 +249,7 @@ void Field::Draw(Camera* DrawCamera)
 		}
 
 
-		m_Model.Draw();
+		m_Model.Draw(false, nullptr, m_Tsukuba ? &fieldClip : nullptr);
 	}
 
 }

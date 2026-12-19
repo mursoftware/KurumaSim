@@ -7,6 +7,7 @@
 class Field : public GameObject
 {
 private:
+	bool m_Tsukuba{};
 
 	Model			m_Model;
 
@@ -27,10 +28,11 @@ public:
 	~Field();
 
 	void Load(int Index);
+	bool IsTsukuba() const { return m_Tsukuba; }
 
 	void Update(float dt);
-	void DrawDepth(class Camera* DrawCamera);
-	void Draw(class Camera* DrawCamera);
+	void DrawDepth(class Camera* DrawCamera, bool shadow = false);
+	void Draw(class Camera* DrawCamera, bool capture = false);
 	void DrawDebug();
 
 	bool RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);

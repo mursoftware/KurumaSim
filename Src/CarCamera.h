@@ -10,6 +10,12 @@ private:
 
 	std::vector<Vector3> m_Location;
 
+	bool m_Tsukuba{};
+	int m_CourseView{};
+	Vector3 m_SavedPosition{};
+	float m_SavedFocalLength{};
+	float m_SavedFocalBlur{};
+
 	Vector3		m_DronePosition;
 	Vector3		m_DroneRotationSpeed;
 

@@ -316,6 +316,27 @@ void Model::LoadThread()
 			for (unsigned int i = 0; i < model.SubsetNum; i++)
 			{
 				strcpy(m_SubsetArray[i].Name, model.SubsetArray[i].Name);
+                auto& subset = m_SubsetArray[i];
+                subset.grass.clear();
+                if (strcmp(subset.Name, "Verge_Tuft") == 0)
+                {
+                    const auto& src = model.SubsetArray[i];
+                    const unsigned end = src.StartIndex + src.IndexNum;
+                    constexpr unsigned batch = 256 * 12; // 256 two-sided clumps
+                    for (unsigned first = src.StartIndex; first < end; first += batch)
+                    {
+                        Vector3 lo = model.VertexArray[model.IndexArray[first]].Position;
+                        Vector3 hi = lo;
+                        const unsigned count = min(batch, end-first);
+                        for (unsigned j=1; j<count; ++j)
+                        {
+                            Vector3 p = model.VertexArray[model.IndexArray[first+j]].Position;
+                            lo.X=min(lo.X,p.X); lo.Y=min(lo.Y,p.Y); lo.Z=min(lo.Z,p.Z);
+                            hi.X=max(hi.X,p.X); hi.Y=max(hi.Y,p.Y); hi.Z=max(hi.Z,p.Z);
+                        }
+                        subset.grass.push_back({first,count,lo,hi});
+                    }
+                }
 
 				m_SubsetArray[i].StartIndex = model.SubsetArray[i].StartIndex;
 				m_SubsetArray[i].IndexNum = model.SubsetArray[i].IndexNum;
@@ -329,10 +350,17 @@ void Model::LoadThread()
 				//m_SubsetArray[i].Material.TextureNormal = RenderManager::GetInstance()->LoadTexture((dir + model.SubsetArray[i].Material.TextureNameNormal).c_str());
 
 
-				if (strncmp(m_SubsetArray[i].Material.Name, "Tree", 4) == 0)
+				if (strcmp(m_SubsetArray[i].Material.Name, "TreeCrown") == 0)
+					m_SubsetArray[i].Material.Material.NormalWeight = 3.0f;
+				else if (strncmp(m_SubsetArray[i].Material.Name, "Tree", 4) == 0)
 					m_SubsetArray[i].Material.Material.NormalWeight = 1.0f;
 				else if (strncmp(m_SubsetArray[i].Material.Name, "Bush", 4) == 0)
 					m_SubsetArray[i].Material.Material.NormalWeight = 1.0f;
+				else if (strcmp(model.SubsetArray[i].Material.TextureNameSubColor, "TC_Detail.dds") == 0)
+					m_SubsetArray[i].Material.Material.NormalWeight =
+						strcmp(m_SubsetArray[i].Material.Name, "Asphalt") == 0 ? -2.0f : -1.0f;
+				else if (strcmp(m_SubsetArray[i].Material.Name, "Tuft") == 0)
+					m_SubsetArray[i].Material.Material.NormalWeight = 2.0f;
 				else
 					m_SubsetArray[i].Material.Material.NormalWeight = 0.0f;
 
@@ -380,7 +408,27 @@ void Model::LoadThread()
 
 
 
-void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial)
+// The field passes its transposed WVP. Bounds stay in packed model space.
+bool GrassRange::Visible(const Matrix44& clip) const
+{
+    const auto& m = clip.M;
+    for (int plane = 0; plane < 6; ++plane)
+    {
+        // D3D clip volume: -w <= x,y <= w, 0 <= z <= w.
+        const int axis = plane / 2;
+        const float sign = (plane & 1) ? -1.f : 1.f;
+        const float w = plane == 4 ? 0.f : 1.f;
+        float x = w*m[3][0]+sign*m[axis][0];
+        float y = w*m[3][1]+sign*m[axis][1];
+        float z = w*m[3][2]+sign*m[axis][2];
+        float d = w*m[3][3]+sign*m[axis][3];
+        if (d + x*(x>0 ? upper.X : lower.X) + y*(y>0 ? upper.Y : lower.Y)
+              + z*(z>0 ? upper.Z : lower.Z) < -.001f) return false;
+    }
+    return true;
+}
+
+void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip)
 {
 	if (!m_Loaded)
 		return;
@@ -412,7 +460,7 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 
 	for( unsigned int i = 0; i < m_SubsetArray.size(); i++ )
 	{
-		if (m_SubsetArray[i].Name[0] != '@')
+		if (m_SubsetArray[i].Name[0] != '@' && strcmp(m_SubsetArray[i].Name, "#BarrierProxy_Armco") != 0)
 		if (m_SubsetArray[i].Material.Material.BaseColor.W == 1.0f)
 		{
 
@@ -434,7 +482,26 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 			}
 
 
-			DrawCallTimer::DrawIndexedInstanced(CommandList, m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
+			if (clip && !m_SubsetArray[i].grass.empty())
+            {
+                // Merge adjacent visible batches under the same material binding.
+                unsigned first = 0, count = 0;
+                auto flush = [&]() {
+                    if (!count) return;
+                    DrawCallTimer::DrawIndexedInstanced(CommandList, count, 1, first, 0, 0);
+                    RenderManager::GetInstance()->AddIndexCount(count);
+                    count = 0;
+                };
+                for (const auto& range : m_SubsetArray[i].grass)
+                {
+                    if (!range.Visible(*clip)) { flush(); continue; }
+                    if (!count) first = range.first;
+                    count += range.count;
+                }
+                flush();
+                continue;
+            }
+            DrawCallTimer::DrawIndexedInstanced(CommandList, m_SubsetArray[i].IndexNum, 1, m_SubsetArray[i].StartIndex, 0, 0);
 			RenderManager::GetInstance()->AddIndexCount(m_SubsetArray[i].IndexNum);
 		}
 
@@ -444,7 +511,7 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 
 	for (unsigned int i = 0; i < m_SubsetArray.size(); i++)
 	{
-		if (m_SubsetArray[i].Name[0] != '@')
+		if (m_SubsetArray[i].Name[0] != '@' && strcmp(m_SubsetArray[i].Name, "#BarrierProxy_Armco") != 0)
 		if (m_SubsetArray[i].Material.Material.BaseColor.W != 1.0f)
 		{
 
@@ -509,7 +576,7 @@ void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, M
 
 	for (unsigned int i = 0; i < m_SubsetArray.size(); i++)
 	{
-		if (m_SubsetArray[i].Name[0] != '@')
+		if (m_SubsetArray[i].Name[0] != '@' && strcmp(m_SubsetArray[i].Name, "#BarrierProxy_Armco") != 0)
 			if (m_SubsetArray[i].Material.Material.BaseColor.W == 1.0f)
 			{
 
@@ -542,7 +609,7 @@ void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, M
 
 	for (unsigned int i = 0; i < m_SubsetArray.size(); i++)
 	{
-		if (m_SubsetArray[i].Name[0] != '@')
+		if (m_SubsetArray[i].Name[0] != '@' && strcmp(m_SubsetArray[i].Name, "#BarrierProxy_Armco") != 0)
 			if (m_SubsetArray[i].Material.Material.BaseColor.W != 1.0f)
 			{
 

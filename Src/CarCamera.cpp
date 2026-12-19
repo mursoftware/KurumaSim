@@ -59,6 +59,56 @@ void CarCamera::Update()
 
 
 
+	// Stationary course views are independent of the six trackside replay cameras.
+	if (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6))
+	{
+		struct Shot { Vector3 eye, target; float lens; };
+		static const Shot shots[] = {
+			{{-8,1.44f,-6}, {-38,4.16f,2}, 28},
+			{{-34.2f,1.78f,12.5f}, {-49,3.28f,15.8f}, 28},
+			{{-61,1.69f,11.42f}, {-70,2.42f,17.44f}, 24},
+			{{63,.78f,80.17f}, {65.98f,.43f,86.31f}, 25},
+			{{-107.02f,1.07f,133.02f}, {-117.1f,4.48f,149.82f}, 26},
+			{{-315.43f,2.37f,302.06f}, {-360.29f,3.70f,313.16f}, 30},
+			{{-179.14f,1.8f,281.26f}, {-124.8f,2.40f,255.82f}, 36},
+			{{-106.33f,1.55f,250.48f}, {-70.04f,2.38f,231.29f}, 29}
+		};
+		auto velocity = gameManager->GetScene()->GetGameObject<Car>()->GetVelocity();
+		const bool moving = velocity.X * velocity.X + velocity.Z * velocity.Z > .04f;
+		if (!moving && inputManager->GetKeyTrigger(VK_F6))
+		{
+			if (m_ViewMode == 0)
+			{
+				m_SavedPosition = m_Position;
+				m_SavedFocalLength = m_FocalLength;
+				m_SavedFocalBlur = m_FocalBlur;
+				m_CourseView = 0;
+				m_ViewMode = 6;
+			}
+			else
+				++m_CourseView;
+		}
+		if (m_ViewMode == 6)
+		{
+			if (!moving && m_CourseView < int(_countof(shots)) &&
+				!inputManager->GetKeyTrigger('W') && !inputManager->GetKeyTrigger('S') &&
+				!inputManager->GetButtonTrigger(8) && !inputManager->GetButtonTrigger(9))
+			{
+				const Shot& shot = shots[m_CourseView];
+				m_Position = shot.eye;
+				m_Target = shot.target;
+				m_Up = Vector3(0.0f, 1.0f, 0.0f);
+				m_FocalLength = shot.lens;
+				m_FocalBlur = 0;
+				return;
+			}
+			m_ViewMode = 0;
+			m_Position = m_SavedPosition;
+			m_FocalLength = m_SavedFocalLength;
+			m_FocalBlur = m_SavedFocalBlur;
+		}
+	}
+
 	bool changeViewMode = false;
 	if (inputManager->GetButtonTrigger(8) || inputManager->GetKeyTrigger('W'))
 	{
@@ -523,6 +573,7 @@ void CarCamera::DrawDebug()
 
 void CarCamera::SetLoacation(Field* CameraField)
 {
+	m_Tsukuba = CameraField->IsTsukuba();
 	Model* model = CameraField->GetModel();
 	std::vector<Vector3>* cameraPositionList = model->GetPositionList();
 

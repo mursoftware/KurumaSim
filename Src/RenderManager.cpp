@@ -873,7 +873,7 @@ void RenderManager::Initialize()
 		}
 
 
-		D3D12_STATIC_SAMPLER_DESC	samplerDesc[4]{};
+		D3D12_STATIC_SAMPLER_DESC	samplerDesc[5]{};
 		//samplerDesc[0].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
 		samplerDesc[0].Filter = D3D12_FILTER_ANISOTROPIC;
 		samplerDesc[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
@@ -936,6 +936,11 @@ void RenderManager::Initialize()
 		rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 		rootSignatureDesc.NumParameters = _countof(rootParameters);
 		rootSignatureDesc.pParameters = rootParameters;
+		samplerDesc[4] = samplerDesc[0];
+		samplerDesc[4].ShaderRegister = 4;
+		samplerDesc[4].MaxAnisotropy = 16;
+		samplerDesc[4].MipLODBias = -0.25f;
+
 		rootSignatureDesc.NumStaticSamplers = _countof(samplerDesc);
 		rootSignatureDesc.pStaticSamplers = samplerDesc;
 
@@ -970,7 +975,9 @@ void RenderManager::Initialize()
 		blendDesc.LogicOp = D3D12_LOGIC_OP_CLEAR;
 
 		m_PipelineState["Depth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
+		m_PipelineState["TsukubaDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
 		m_PipelineState["ShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
+		m_PipelineState["TsukubaShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
 	}
 
 
@@ -996,6 +1003,8 @@ void RenderManager::Initialize()
 
 		m_PipelineState["Sky"] = CreatePipeline("Shader\\SkyVS.cso", "Shader\\SkyPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["Field"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\FieldPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["Tsukuba"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["TsukubaCapture"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["Car"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 	}
 

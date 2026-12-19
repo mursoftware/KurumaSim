@@ -1,5 +1,6 @@
 """Build the complete, local TC2000 material set. No external downloads."""
 from pathlib import Path
+from math import cos, sin, pi
 import os
 import shutil
 import struct
@@ -13,9 +14,17 @@ out = sources.parent / 'Asset/Road/Tsukuba'
 rng = np.random.default_rng(1101)
 
 
+# BC1 punch-through alpha has exactly two states, even in the smallest mip.
+CUTOUTS = ('Tree2','Tree3','Tree4','Net','Tuft','TreeCrown')
+
 def dds(name, im):
     # DDSD_PITCH | DDSD_MIPMAPCOUNT, BGRA8, tightly packed levels.
     im = im.convert('RGBA')
+    if name in CUTOUTS:
+        threshold = 54 if name == 'TreeCrown' else 128
+        im.putalpha(im.getchannel('A').point(lambda a: 255 if a >= threshold else 0))
+    else:
+        im.putalpha(255)
     levels = max(im.size).bit_length()
     header = [124, 0x2100f, im.height, im.width, 4*im.width, 0, levels] + [0]*11
     header += [32, 65, 0, 32, 0xff0000, 0xff00, 0xff, 0xff000000, 0x401008, 0, 0, 0, 0]
@@ -28,23 +37,46 @@ def dds(name, im):
     print(name, flush=True)
 
 
+def opaque_bc7(path):
+    # Mode 6 shares each endpoint's low bit across RGBA. Set both bits
+    # for opaque blocks to avoid alpha=254 from RGB endpoint rounding.
+    data=bytearray(path.read_bytes())
+    blocks=np.frombuffer(data,dtype='u1',offset=148).reshape(-1,16)
+    mode6=(blocks[:,0]&127)==64
+    blocks[mode6,7] |= 255
+    blocks[mode6,6] |= 254
+    blocks[mode6,8] |= 1
+    # Mode 7 has four endpoints, with alpha and shared bits at 74..97.
+    mode7=blocks[:,0]==128
+    blocks[mode7,9] |= 252
+    blocks[mode7,10:12] |= 255
+    blocks[mode7,12] |= 3
+    path.write_bytes(data)
+
+
 def compress_dds():
     texconv = shutil.which('texconv')
     if not texconv:
         raise RuntimeError('Install Microsoft DirectXTex texconv to write BC7 DDS files.')
-    files = sorted(out.glob('*.dds'))
+    files = sorted(p for p in out.glob('*.dds') if p.stem != 'Braking')
     with tempfile.TemporaryDirectory(prefix='tsukuba_bc7_', dir=out) as temp:
-        subprocess.run([
-            texconv, '-nologo', '-gpu', os.environ.get('TEXCONV_GPU', '1'),
-            '-f', 'BC7_UNORM', '-m', '0', '-if', 'FANT',
-            '--ignore-mips', '--keep-coverage', '0.5', '-sepalpha', '-dx10',
-            '-y', '-o', temp, *map(str, files),
-        ], check=True)
+        for cutout, fmt in ((True,'BC1_UNORM'), (False,'BC7_UNORM'), (None,'BC1_UNORM')):
+            group = [p for p in files if (None if p.stem=='Net' else p.stem in CUTOUTS) == cutout]
+            if not group:
+                continue
+            subprocess.run([
+                texconv, '-nologo', '-gpu', os.environ.get('TEXCONV_GPU', '1'),
+                '-f', fmt, '-m', '0', '-if', 'FANT',
+                '--ignore-mips', *(['--keep-coverage','0.5'] if cutout else []), '-dx10',
+                '-y', '-o', temp, *map(str, group),
+            ], check=True)
         for source in files:
             converted = Path(temp) / source.name
             if not converted.exists():
                 raise RuntimeError(f'texconv did not create {converted.name}')
         for source in files:
+            if source.stem not in CUTOUTS:
+                opaque_bc7(Path(temp) / source.name)
             os.replace(Path(temp) / source.name, source)
 
 
@@ -110,28 +142,7 @@ def ground():
         dds(name,im)
         del a,im,d
 
-    braking()
     terrain()
-
-
-def braking():
-    global rng
-    rng=np.random.default_rng(1702)
-    # 17:02. Multiple arcs with soft ends and separated rubber filaments.
-    w,h = 2048,1024
-    u = np.linspace(0,1,w,dtype='f')[None,:]
-    v = np.arange(h,dtype='f')[:,None]
-    ink = np.zeros((h,w),'f')
-    for i in range(27):
-        center = rng.uniform(75,936) + rng.uniform(-34,34)*u + 39*u*(1-u)
-        start,end = rng.uniform(.01,.44),rng.uniform(.59,.99)
-        falloff = np.clip(np.minimum(u-start,end-u)*11,0,1)
-        r = (v-center)/rng.uniform(3,14)
-        ink = np.maximum(ink,falloff*np.exp(-r**2)*rng.uniform(.17,.48))
-    mark = tint((42,41,45),noise(2048,2048)[:h]*5)
-    strength = ink*np.clip(1+noise(2048,240,1550)[:h]*.46,0,1.5)
-    mark.putalpha(raster(np.where(strength>.025,127+strength*127,0)))
-    dds('Braking',mark)
 
 
 def terrain():
@@ -142,7 +153,7 @@ def terrain():
     grass = material_field(1,n,320)*19 + noise(n,230)*4
     straw = np.clip(.5+noise(n,10)*.22+noise(n,54)*.13,0,1)
     im = Image.merge('RGB',tuple(raster(grass+c+straw*k) for c,k in
-                                  [(64,65),(73,31),(29,24)]))
+                                  [(62,42),(74,22),(31,18)]))
     dds('Grass',im)
     del grass,straw,im
     stone = material_field(2,2048,320)*37 + noise(2048,11)*6
@@ -166,13 +177,95 @@ def curbs():
         abrasion = np.clip(load*grooves*(.92+.20*noise(n,9,96)+.25*noise(n,4,15)),0,.92)
         abrasion[chipped]=.84
         if name not in ('Paint','Mint'):
-            fine[:9] -= 24
-            fine[:,-8:] -= 25
-            fine[:,-14:-9] += 12
+            # UV runs from joint to joint, and from white line to outer shoulder.
+            # Keep the extra detail independent of the other material seeds.
+            x=np.linspace(0,1,n,dtype='f')[None,:]
+            joint=np.minimum(x,1-x)
+            edge=np.minimum(y,1-y)
+            bare=np.clip((grain+.07*fine+2.1*np.exp(-edge*24)
+                          +1.8*np.exp(-joint*38)-2.6)*1.7,0,1)
+            # Wear follows the tyre path over both colours. Surface pores and
+            # fractured paint expose concrete under the darker rubber streaks.
+            streaks=np.sin(510*drift+6*np.sin(103*drift))*.045
+            abrasion=np.clip(abrasion*.82+load*grooves*streaks,0,.89)
+            fine+=grain*3-48*np.exp(-joint*160)+9*np.exp(-((joint-.014)/.008)**2)
+            fine-=14*np.exp(-edge*42)+10*np.exp(-((y-.85)/.12)**2)
+            dds(name,Image.merge('RGB',tuple(raster(
+                (c+(34-c)*abrasion)*(1-bare)+rock*bare+fine)
+                for c,rock in zip(base,(132,125,116)))))
+            continue
         dds(name,Image.merge('RGB',tuple(raster(c+(39-c)*abrasion+fine) for c in base)))
 
 
+def tuft():
+    # Four independent strips of short fescue, with dry tips and shaded roots.
+    local=np.random.default_rng(2951)
+    im=Image.new('RGBA',(2048,256),(93,91,48,0))
+    d=ImageDraw.Draw(im)
+    for row in range(4):
+        for i in range(920):
+            x=local.uniform(18,494)
+            h=(87+26*np.sin(x*.031+row)+22*np.sin(x*.12))*local.uniform(.36,1.65)
+            h*=min(1,x/58,(512-x)/58)
+            bend=local.uniform(-.22,.27)*h
+            x+=512*row
+            w=local.uniform(1,4)
+            t=local.uniform(0,1)
+            tip=np.array([76+92*t,88+52*t,32+39*t])*local.uniform(.81,1.2)
+            for j in range(5):
+                a,b=j/5,(j+1)/5
+                def pt(f,side):
+                    return (x+bend*f*f+side*w*(1-f),255-h*f)
+                d.polygon([pt(a,-1),pt(a,1),pt(b,1),pt(b,-1)],
+                          fill=tuple((tip*(.45+.55*b)).astype(int))+(255,))
+    dds('Tuft',im)
+
+
+def windbreak_materials():
+    # Branch sprays with ragged, transparent silhouettes. One atlas quadrant
+    # covers a group of branches, with vertex shading supplied by the shader.
+    local=np.random.default_rng(7041)
+    canopy=Image.new('RGBA',(2048,2048),(60,70,32,0))
+    draw=ImageDraw.Draw(canopy)
+    for variant in range(4):
+        ox=512+1024*(variant%2)
+        oy=512+1024*(variant//2)
+        base=np.array([(69,83,36),(95,95,45),(58,76,39),(86,91,36)][variant])
+        clusters=[]
+        for k in range(60):
+            a=k*2.4
+            r=350*np.sqrt(k/60)*local.uniform(.82,1.09)
+            x,y=ox+r*cos(a),oy+r*sin(a)
+            size=local.uniform(56,109)
+            clusters.append((x,y,size))
+            draw.line([(ox,oy+157),((x+ox)/2,(y+oy)/2+52),(x,y)],fill=(56,46,33,255),width=int(size*.085))
+        for x,y,size in sorted(clusters,key=lambda it:-it[1]):
+            value=local.uniform(.7,1.26)*(1+.00045*(oy-y))
+            for j in range(138):
+                a=local.uniform(0,2*pi)
+                r=local.random()**.55*size
+                tx=x+cos(a)*r
+                ty=y+sin(a)*r*.87
+                shade=value*(1-.32*sin(a)*r/size)*local.uniform(.68,1.27)
+                colour=tuple(np.clip(base*shade+[3,0,1],0,255).astype(int))+(255,)
+                length=local.uniform(8,23)
+                angle=local.uniform(-1.7,1.7)
+                dx,dy=cos(angle)*length,sin(angle)*length
+                draw.polygon([(tx-dx,ty-dy),(tx+dy*.47,ty-dx*.47),
+                              (tx+dx,ty+dy),(tx-dy*.47,ty+dx*.47)],fill=colour)
+    dds('TreeCrown',canopy)
+    # Vertically fissured bark. A separate RNG keeps other DDS reproducible.
+    def field(w,h):
+        return np.asarray(Image.fromarray(local.standard_normal((h,w),dtype='f')).resize(
+            (1024,1024),Image.Resampling.BICUBIC))
+    groove=field(83,9)+.52*field(170,46)
+    bark=groove*14+field(12,7)*9+field(1024,1024)*6-20*np.exp(-((groove+.8)*5)**2)
+    dds('Bark',tint((74,63,51),bark))
+
+
 def foliage():
+    windbreak_materials()
+    tuft()
     atlas = Image.open(sources/'TsukubaTrees.png').convert('RGBA')
     w = atlas.width//3
     for i in range(3):
@@ -181,6 +274,50 @@ def foliage():
         canvas=Image.new('RGBA',(1024,1024))
         canvas.paste(tree.resize((1000,1000),Image.Resampling.LANCZOS),(12,12))
         dds('Tree'+str(i+2),canvas)
+
+
+def armco():
+    # Five metres of weathered silver-white coating. The folds cast their own
+    # shadows in game; bake only narrow creases, grime and fastener recesses.
+    import math
+    local=np.random.default_rng(172012)
+    w,h=4096,1024
+    def field(nx,ny):
+        a=local.standard_normal((ny,nx),dtype='f')
+        return np.asarray(Image.fromarray(np.pad(a,2,mode='wrap')).resize(
+            (w,h),Image.Resampling.BICUBIC,box=(2,2,nx+2,ny+2)))
+    y=np.arange(h,dtype='f')[:,None]/h
+    row=((1-y)*50)%16
+    joint=np.minimum(row,16-row)
+    grime=(y**4)*(18+field(90,4)*5)
+    patina=field(72,12)*3.7+field(11,4)*4+field(15,614)*2+field(1015,307)*3
+    patina+=local.standard_normal((h,w),dtype='f')*3
+    patina-=grime+24*np.exp(-(joint/.66)**2)+10*np.exp(-((row-8)/.96)**2)
+    im=tint((158,166,173),patina)
+    d=ImageDraw.Draw(im)
+    for tier in range(3):
+        cy=round(h*(1-(tier*16+8)/50))
+        seam=round(w*(.021+.002*tier))
+        d.line((seam+2,cy-160,seam+2,cy+160),fill=(106,114,119),width=6)
+        d.line((seam-2,cy-160,seam-2,cy+160),fill=(205,211,212),width=3)
+        for cx,dy in [(0,0),(w,0),(w//2,0)]+[(x,y) for x in (40,w-40) for y in (-116,-48,48,116)]:
+            r=14 if dy else 19
+            z=cy+dy
+            for j in range(16):
+                x=cx+int(local.normal(0,5))
+                d.line((x,z+5,x+local.integers(-2,3),z+local.integers(15,62)),
+                       fill=(132,133,129),width=1)
+            for size,offset,col in [(r+3,3,'#505962'),(r,0,'#bec7cc'),(r-3,0,'#707983')]:
+                d.ellipse((cx-size,z-size+offset,cx+size,z+size+offset),fill=col)
+            pts=[(cx+int(.69*r*math.cos(a*pi/3)),z+int(.73*r*math.sin(a*pi/3))) for a in range(6)]
+            d.polygon(pts,fill='#a3acb3',outline='#525e66',width=2)
+            d.line(pts[3:]+[pts[0]],fill='#dde2e4',width=2)
+        for _ in range(43):
+            px=local.integers(w)
+            py=cy+local.choice([-1,1])*local.integers(59,104)
+            d.line((px,py,px+local.integers(8,183),py+local.integers(-4,5)),
+                   fill=local.choice(['#899298','#b7bec1','#a6adb1']).item(),width=int(local.integers(1,3)))
+    dds('Armco',im)
 
 
 def structures():
@@ -214,20 +351,9 @@ def structures():
                     draw.ellipse((i-7,j-7,i+7,j+7),fill=(37,33,30,120),outline=(227,215,198,120),width=2)
         dds(name,im)
 
-    # Pressed galvanised rail with bright lips, folded ribs, seams and bolts.
-    profile=np.interp(np.arange(n)/n,
-        [0,.02,.04,.09,.17,.20,.27,.32,.36,.41,.49,.54,.59,.67,.73,.79,.83,.91,.975,1],
-        [61,135,191,156,122,82,64,91,161,201,156,108,60,95,179,182,141,95,61,40])
-    a=profile.astype('f')[:,None]+noise(n,110,7)*3+noise(n,n)*4+noise(n,5)*4
-    a[:,0:5]-=46
-    a[:,5:9]+=26
-    im=tint((9,21,36),a)
-    draw=ImageDraw.Draw(im)
-    for i in [19,493,1002]:
-        for j in [266,637]:
-            draw.ellipse((i-5,j-12,i+6,j+23),fill='#48515a')
-            draw.ellipse((i-5,j-16,i+4,j+11),fill='#b6c1ca',outline='#656c76',width=2)
-    dds('Armco',im)
+    # Keep the seeded sequence for subsequent track materials.
+    for nx,ny in [(110,7),(n,n),(5,5)]: noise(n,nx,ny)
+    armco()
     rib=(x*36)%1
     a=113+noise(n,n)*3+noise(n,78,4)*6+noise(n,12,6)*5-23*y
     a+=np.where(rib<.18,-42,np.where(rib<.32,28,0))
@@ -248,7 +374,7 @@ def structures():
         a[:,i+12:i+17]=60
     a[:14]=51
     a[-20:]=140
-    dds('Glass',tint((-17,2,14),a))
+    # Keep the legacy RNG sequence for the following materials.
 
     # Wire links use continuous diagonals and small specular edges.
     mesh=Image.new('RGBA',(n,n))
@@ -373,7 +499,86 @@ def signage():
     panel('Gantry',im)
 
 
+def surface_detail():
+    # Periodic 2.048 m aggregate tile, independent of the colour-map RNG.
+    n = 2048
+    local = np.random.default_rng(2000)
+    def band(w):
+        src = local.standard_normal((w,w),dtype='f')
+        return np.asarray(Image.fromarray(np.pad(src,2,mode='wrap')).resize(
+            (n,n), Image.Resampling.BICUBIC, box=(2,2,w+2,w+2)))
+    grain = band(420) + .42*band(930)
+    height = np.tanh(grain) + .35*band(180) + .1*band(1600)
+    dx,dz = [np.roll(height,1,i)-np.roll(height,-1,i) for i in (1,0)]
+    detail = np.stack((128+62*dx,128+62*dz,128+35*grain+28*band(42)),axis=2)
+    dds('TC_Detail', Image.fromarray(detail.clip(0,255).astype('uint8')))
+
+
+def pit_fittings():
+    # Eight different insulated garage doors. Each cell has an inset sampling
+    # margin to keep the optically dark joints away from adjacent mip tiles.
+    local=np.random.default_rng(455)
+    atlas=Image.new('RGB',(4096,2048),'#24282c')
+    for k in range(8):
+        x,y=k%4*1024,k//4*1024
+        tile=Image.new('RGB',(1024,1024),'#24292d')
+        d=ImageDraw.Draw(tile)
+        c=int(local.integers(100,151))
+        for j in range(24):
+            v=32+j*40
+            tone=c+int(local.integers(-4,5))-int(21*(j/24)**4)
+            d.rectangle((44,v,980,v+36),fill=(tone,tone+3,tone+6))
+            d.line((44,v+2,980,v+2),fill=(tone+29,)*3,width=4)
+            d.line((44,v+34,980,v+34),fill=(tone-22,)*3,width=4)
+        if k%3:
+            for a in (92,397,702):
+                d.rounded_rectangle((a,380,a+231,493),radius=14,fill='#272d34',outline='#abb1b2',width=6)
+                d.rounded_rectangle((a+9,391,a+222,484),radius=9,fill='#364550')
+                d.polygon([(a+10,460),(a+75,392),(a+166,392),(a+93,481),(a+10,481)],fill='#4d5960')
+        for a in (35,955):
+            d.rectangle((a,24,a+34,998),fill='#666969')
+            d.line((a+3,26,a+3,996),fill='#c9cdcd',width=6)
+            for v in range(79,990,156):
+                d.ellipse((a+10,v,a+23,v+13),fill='#2d3336',outline='#c7c8c2',width=2)
+        d.rectangle((74,969,949,996),fill='#303536')
+        if k%2:
+            d.rectangle((764,540,906,651),fill='#ddd4af')
+            d.polygon([(834,548),(795,610),(877,610)],fill='#28282b')
+            d.line((779,630,891,630),fill='#504845',width=7)
+        arr=np.asarray(tile,dtype='f')
+        patina=local.normal(0,4,(1024,1024)).astype('f')
+        patina+=local.normal(0,3,(1,1024)).astype('f')
+        arr=raster(arr+patina[:,:,None])
+        atlas.paste(arr,(x,y))
+    dds('Garage',atlas)
+    numbers=Image.new('RGB',(2048,1024),'#183862')
+    d=ImageDraw.Draw(numbers)
+    for k in range(32):
+        x,y=(k%8)*256,(k//8)*256
+        d.rectangle((x+49,y+36,x+207,y+218),outline='#d4d8dc',width=7)
+        print_text(numbers,f'{k+1:02d}','#f3f3ee',(x+61,y+64,x+195,y+190))
+    dds('Bay',numbers)
+    # Dirt on glass and narrow frame seals. Reflections are added at runtime.
+    n=2048
+    y,x=np.ogrid[:n,:n]
+    def mottling(w,h):
+        a=local.standard_normal((h,w),dtype='f')
+        return np.asarray(Image.fromarray(a).resize((n,n),Image.Resampling.BICUBIC))
+    value=72+8*mottling(18,4)+4*mottling(380,5)+2*mottling(n,n)
+    value+=15*y/n-16*np.exp(-y/110)
+    for j in range(4):
+        a=j*512
+        value[:,a:a+512]+=local.uniform(-11,10)
+        value[:,a:a+11]=29
+        value[:,a+11:a+21]=163
+        value[:,a+21:a+29]=52
+    value[:18]=35
+    value[-22:]=133
+    dds('Glass',tint((-19,1,17),value))
+
+
 def textures():
+    surface_detail()
     global rng
     rng=np.random.default_rng(1101)
     ground()
@@ -381,5 +586,6 @@ def textures():
     foliage()
     structures()
     signage()
+    pit_fittings()
     compress_dds()
 

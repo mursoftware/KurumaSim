@@ -16,8 +16,16 @@ struct SUBSET_MATERIAL
 	std::unique_ptr<TEXTURE>	TextureSubColor;
 };
 
+struct GrassRange
+{
+    unsigned first, count;
+    Vector3 lower, upper;
+    bool Visible(const Matrix44& clip) const;
+};
+
 struct SUBSET
 {
+    std::vector<GrassRange> grass;
 	char			Name[256];
 	unsigned int	StartIndex;
 	unsigned int	IndexNum;
@@ -134,7 +142,7 @@ public:
 	~Model();
 
 
-	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr);
+	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr);
 	void DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial = nullptr);
 
 	void Load(const char *FileName, int Priority= THREAD_PRIORITY_NORMAL, bool Collision=false, bool AO = false);
