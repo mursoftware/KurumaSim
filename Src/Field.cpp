@@ -249,7 +249,9 @@ void Field::Draw(Camera* DrawCamera, bool capture)
 		}
 
 
-		m_Model.Draw(false, nullptr, m_Tsukuba ? &fieldClip : nullptr);
+		const Vector3 grassCameraPosition = DrawCamera->GetPosition();
+		m_Model.Draw(false, nullptr, m_Tsukuba ? &fieldClip : nullptr,
+			m_Tsukuba ? &grassCameraPosition : nullptr, m_Model.GetSize());
 	}
 
 }

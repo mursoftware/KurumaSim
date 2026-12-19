@@ -20,7 +20,7 @@ struct GrassRange
 {
     unsigned first, count;
     Vector3 lower, upper;
-    bool Visible(const Matrix44& clip) const;
+    bool Visible(const Matrix44& clip, const Vector3* cameraPosition = nullptr, float modelScale = 1.0f) const;
 };
 
 struct SUBSET
@@ -142,7 +142,7 @@ public:
 	~Model();
 
 
-	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr);
+	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr, const Vector3* grassCameraPosition = nullptr, float grassModelScale = 1.0f);
 	void DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial = nullptr);
 
 	void Load(const char *FileName, int Priority= THREAD_PRIORITY_NORMAL, bool Collision=false, bool AO = false);

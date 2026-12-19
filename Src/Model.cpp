@@ -409,8 +409,18 @@ void Model::LoadThread()
 
 
 // The field passes its transposed WVP. Bounds stay in packed model space.
-bool GrassRange::Visible(const Matrix44& clip) const
+bool GrassRange::Visible(const Matrix44& clip, const Vector3* cameraPosition, float modelScale) const
 {
+    if (cameraPosition)
+    {
+        const float x = max(lower.X * modelScale, min(upper.X * modelScale, cameraPosition->X));
+        const float y = max(lower.Y * modelScale, min(upper.Y * modelScale, cameraPosition->Y));
+        const float z = max(lower.Z * modelScale, min(upper.Z * modelScale, cameraPosition->Z));
+        const float dx = x - cameraPosition->X;
+        const float dy = y - cameraPosition->Y;
+        const float dz = z - cameraPosition->Z;
+        if (dx*dx + dy*dy + dz*dz > 100.0f * 100.0f) return false;
+    }
     const auto& m = clip.M;
     for (int plane = 0; plane < 6; ++plane)
     {
@@ -428,7 +438,7 @@ bool GrassRange::Visible(const Matrix44& clip) const
     return true;
 }
 
-void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip)
+void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip, const Vector3* grassCameraPosition, float grassModelScale)
 {
 	if (!m_Loaded)
 		return;
@@ -494,7 +504,7 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
                 };
                 for (const auto& range : m_SubsetArray[i].grass)
                 {
-                    if (!range.Visible(*clip)) { flush(); continue; }
+                    if (!range.Visible(*clip, grassCameraPosition, grassModelScale)) { flush(); continue; }
                     if (!count) first = range.first;
                     count += range.count;
                 }
