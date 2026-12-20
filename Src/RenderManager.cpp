@@ -589,6 +589,7 @@ void RenderManager::Initialize()
 		// Setup Dear ImGui context
 		IMGUI_CHECKVERSION();
 		ImGui::CreateContext();
+		if (capturePath) ImGui::GetIO().IniFilename = nullptr;
 		ImGuiIO& io = ImGui::GetIO(); (void)io;
 		//io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
 		//io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
@@ -938,7 +939,7 @@ void RenderManager::Initialize()
 		rootSignatureDesc.pParameters = rootParameters;
 		samplerDesc[4] = samplerDesc[0];
 		samplerDesc[4].ShaderRegister = 4;
-		samplerDesc[4].MaxAnisotropy = 16;
+		samplerDesc[4].MaxAnisotropy = 2;
 		samplerDesc[4].MipLODBias = -0.25f;
 
 		rootSignatureDesc.NumStaticSamplers = _countof(samplerDesc);
@@ -1921,8 +1922,10 @@ void RenderManager::DrawPost()
 
 
 
-void RenderManager::DrawUI(bool Debug)
+void RenderManager::DrawUI(bool Debug, bool save)
 {
+	ComPtr<ID3D12Resource> pixels;
+	D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
 	HRESULT hr;
 
 
@@ -2143,7 +2146,25 @@ void RenderManager::DrawUI(bool Debug)
 		m_NextDrawCallSample = (m_NextDrawCallSample + 1) % DrawCallHistorySize;
 
 
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_RenderTarget[m_RTIndex].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+		auto target = m_RenderTarget[m_RTIndex].Get();
+		if (save)
+		{
+			auto desc = target->GetDesc();
+			UINT64 bytes{};
+			m_Device->GetCopyableFootprints(&desc, 0, 1, 0, &layout, nullptr, nullptr, &bytes);
+			CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_READBACK);
+			auto buffer = CD3DX12_RESOURCE_DESC::Buffer(bytes);
+			if (SUCCEEDED(m_Device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
+				D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&pixels))))
+			{
+				SetResourceBarrier(m_GraphicsCommandList.Get(), target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+				CD3DX12_TEXTURE_COPY_LOCATION src(target, 0);
+				CD3DX12_TEXTURE_COPY_LOCATION dst(pixels.Get(), layout);
+				m_GraphicsCommandList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+			}
+		}
+		SetResourceBarrier(m_GraphicsCommandList.Get(), target, pixels ? D3D12_RESOURCE_STATE_COPY_SOURCE :
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
 	}
 
 
@@ -2172,6 +2193,21 @@ void RenderManager::DrawUI(bool Debug)
 
 
 
+	if (pixels && SUCCEEDED(m_Fence->SetEventOnCompletion(m_Frame[m_RTIndex], m_FenceEvent))
+		&& WaitForSingleObject(m_FenceEvent, INFINITE) == WAIT_OBJECT_0)
+	{
+		void* data{};
+		if (SUCCEEDED(pixels->Map(0, nullptr, &data)))
+		{
+			std::ofstream file(capturePath, std::ios::binary);
+			const auto& f = layout.Footprint;
+			file << f.Width << " " << f.Height << '\n';
+			for (UINT row = 0; row < f.Height; ++row)
+				file.write(static_cast<const char*>(data) + row * f.RowPitch, f.Width * 4);
+			D3D12_RANGE written{0, 0};
+			pixels->Unmap(0, &written);
+		}
+	}
 	hr = m_SwapChain->Present(0, DXGI_PRESENT_ALLOW_TEARING);
 	//hr = m_SwapChain->Present(1, 0);
 	assert(SUCCEEDED(hr));

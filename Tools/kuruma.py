@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +96,50 @@ def check_track() -> int:
     return subprocess.run([sys.executable, str(checker)], cwd=ROOT, check=False).returncode
 
 
+def render(view: int, output: Path) -> None:
+    from PIL import Image
+
+    if not APP.is_file():
+        raise ValueError("Run kuruma.py build first.")
+    if output.suffix.lower() != ".png":
+        raise ValueError("Render output must be a .png file.")
+    with tempfile.TemporaryDirectory(dir=OUTPUT_DIR) as folder:
+        raw = Path(folder) / "frame.rgba"
+        env = dict(os.environ, KURUMA_CAPTURE=str(raw), KURUMA_VIEW=str(view))
+        subprocess.run([str(APP)], cwd=ROOT, env=env, timeout=120, check=True)
+        if not raw.exists():
+            raise ValueError("No frame returned. Rebuild the simulator and check GPU settings.")
+        with raw.open("rb") as stream:
+            width, height = map(int, stream.readline().split())
+            frame = Image.frombytes("RGBA", (width, height), stream.read()).convert("RGB")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        frame.save(output)
+        print(f"View {view} ({width}x{height}): {output}")
+
+
+def compare(actual: Path, reference: Path, folder: Path) -> None:
+    from PIL import Image, ImageChops, ImageOps, ImageStat
+
+    def read(path):
+        with Image.open(path) as image:
+            return ImageOps.exif_transpose(image).convert("RGB")
+
+    frame, ref = read(actual), read(reference)
+    if ref.size != frame.size:
+        print(f"Center-cropping reference {ref.size} to fit {frame.size}")
+        ref = ImageOps.fit(ref, frame.size, method=Image.Resampling.LANCZOS)
+    diff = ImageChops.difference(frame, ref)
+    mae = sum(ImageStat.Stat(diff).mean) / 3
+    pair = Image.new("RGB", (frame.width * 2, frame.height))
+    pair.paste(ref)
+    pair.paste(frame, (frame.width, 0))
+    folder.mkdir(parents=True, exist_ok=True)
+    pair.save(folder / "comparison.png")
+    diff.save(folder / "difference.png")
+    print(f"Reference (left), render (right) and absolute difference saved in {folder}")
+    print(f"RGB mean absolute error (0-255): {mae:.4f}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="kuruma",
@@ -110,8 +155,36 @@ def main() -> int:
     commands.add_parser("run", help="run the existing Debug executable")
     commands.add_parser("dev", help="build and launch the Debug executable")
     commands.add_parser("check-track", help="run the Tsukuba asset checker")
+    shot = commands.add_parser("render", help="save a fixed Tsukuba F6 view as PNG")
+    shot.add_argument("--view", type=int, choices=range(1, 9), default=1)
+    shot.add_argument("--output", type=Path, default=OUTPUT_DIR / "render.png")
+    shot.add_argument("--reference", type=Path, help="also compare against this image")
+    check = commands.add_parser("compare", help="compare a saved render with a reference")
+    check.add_argument("actual", type=Path)
+    check.add_argument("reference", type=Path)
+    check.add_argument("--dir", type=Path, default=OUTPUT_DIR)
     args = parser.parse_args()
 
+    if args.command in ("render", "compare"):
+        try:
+            capture = args.command == "render"
+            actual = args.output if capture else args.actual
+            folder = actual.parent if capture else args.dir
+            if args.reference:
+                inputs = {actual.resolve(), args.reference.resolve()}
+                outputs = {(folder / name).resolve() for name in ("comparison.png", "difference.png")}
+                if (capture and len(inputs) == 1) or inputs & outputs:
+                    raise ValueError("Choose distinct input and output paths.")
+                if not args.reference.is_file():
+                    raise ValueError(f"Missing reference: {args.reference}")
+            if capture:
+                render(args.view, actual)
+            if args.reference:
+                compare(actual, args.reference, folder)
+            return 0
+        except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"{args.command}: {exc}", file=sys.stderr)
+            return 1
     if args.command == "doctor":
         return doctor()
     if args.command == "build":

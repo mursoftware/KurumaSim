@@ -54,11 +54,12 @@ def opaque_bc7(path):
     path.write_bytes(data)
 
 
-def compress_dds():
+def compress_dds(names=None):
     texconv = shutil.which('texconv')
     if not texconv:
         raise RuntimeError('Install Microsoft DirectXTex texconv to write BC7 DDS files.')
-    files = sorted(p for p in out.glob('*.dds') if p.stem != 'Braking')
+    files = sorted(p for p in out.glob('*.dds') if p.stem != 'Braking'
+                   and (names is None or p.stem in names))
     with tempfile.TemporaryDirectory(prefix='tsukuba_bc7_', dir=out) as temp:
         for cutout, fmt in ((True,'BC1_UNORM'), (False,'BC7_UNORM'), (None,'BC1_UNORM')):
             group = [p for p in files if (None if p.stem=='Net' else p.stem in CUTOUTS) == cutout]
@@ -438,6 +439,118 @@ def panel(name,im):
     dds(name,im)
 
 
+def sponge_covers():
+    # Coated fabric stretched between stitched hems, with dirt at ground level.
+    random=np.random.default_rng(912)
+    y,x=np.mgrid[0:512,0:1536].astype('f')/np.array([511,1535],dtype='f')[:,None,None]
+    light=random.normal(0,3,x.shape)
+    for _ in range(45):
+        u=random.uniform(0,1)
+        v=y if random.random()<.5 else 1-y
+        r=(x-u+random.uniform(-.14,.14)*v)/random.uniform(.003,.015)
+        light+=45*r*np.exp(-r*r-5*v)
+    light+=8*np.cos(31*x+2*np.sin(6*y))-49*y**9
+    edge=np.minimum(np.minimum(x,1-x)*3,np.minimum(y,1-y))
+    light-=44*np.exp(-edge*65)
+    light-=28*np.exp(-((edge-.041)/.004)**2)
+    light+=17*np.exp(-((edge-.048)/.005)**2)
+    def grain(w,h):
+        field=Image.fromarray(random.standard_normal((h,w),dtype='f'))
+        return np.asarray(field.resize((1536,512),Image.Resampling.BICUBIC))
+
+    for name,base in [('SpongeGold',(222,148,31)),('SpongeIvory',(222,216,194))]:
+        atlas=Image.new('RGB',(2048,2048))
+        for row in range(4):
+            # Dried mud, vertical rain streaks and fine grit thrown up by tyres.
+            grit=grain(768,256)
+            patch=grain(19,8)*.12+grain(98,32)*.08+grit*.07
+            mud=np.clip(.12+.66*y**3+patch+.065*grain(310,5),0,.9)
+            mud+=.48*(grit>2.55-1.28*y**3)
+            cloth=light[:,:,None]+np.array(base)
+            cloth+=(np.array([69,51,34])-cloth)*np.minimum(mud,.96)[:,:,None]
+            # Offset, broken rubber scuffs rather than a continuous stripe.
+            for _ in range((1,3,0,2)[row]):
+                dx=x-random.uniform(.12,.88)
+                dy=y-random.uniform(.35,.78)+dx*random.uniform(-.55,.55)
+                dy+=.012*grain(17,4)
+                r=(dx/random.uniform(.09,.32))**2+(dy/random.uniform(.03,.11))**2
+                wear=np.clip(.68+.24*grain(24,130)+.18*grit,0,.96)*np.exp(-r)
+                cloth+=(np.array([32,30,28])-cloth)*wear[:,:,None]
+            atlas.paste(raster(cloth).resize((2048,512),Image.Resampling.LANCZOS),(0,row*512))
+        dds(name,atlas)
+    return {'SpongeGold','SpongeIvory'}
+
+
+def wall_signs():
+    global rng
+    rng=np.random.default_rng(2045)
+    paper='#eeeee8'
+    blue='#133c86'
+    im=Image.new('RGB',(2048,512),paper)
+    print_text(im,'SEV','#172748',(96,116,1072,398),'arialbd.ttf',.24,8)
+    draw=ImageDraw.Draw(im)
+    for j,col in enumerate(('#192f73','#144996','#147ac4')):
+        x=1120+j*260
+        draw.polygon([(x,386),(x+110,126),(x+348,126),(x+238,386)],col)
+    panel('Sev',im)
+    im=Image.new('RGB',(2048,512),paper)
+    draw=ImageDraw.Draw(im)
+    for x in (85,1490):
+        for j in range(3):
+            y=123+45*j
+            draw.polygon([(x+50*j,y),(x+464,y+74),(x+448,y+103)],blue)
+    print_text(im,'TSUKUBA',blue,(560,132,1480,292),'ariblk.ttf',.25)
+    print_text(im,'CIRCUIT',blue,(790,316,1320,385),'arialbd.ttf',.18,40)
+    panel('Wing',im)
+    im=Image.new('RGB',(2048,512),'#2166ab')
+    print_text(im,'ASIA',paper,(230,74,1818,438),'ariblk.ttf',.12,18)
+    panel('PitBlue',im)
+    return {'Sev','Wing','PitBlue'}
+
+
+def landmark_signs():
+    global rng
+    rng=np.random.default_rng(873)
+    white='#f5f4ee'
+    im=Image.new('RGB',(4096,256),'#123981')
+    draw=ImageDraw.Draw(im)
+    def tc(x,ink):
+        print_text(im,'TC',ink,(x+48,34,x+284,218),'arialbd.ttf',.27)
+        print_text(im,'TSUKUBA',ink,(x+260,87,x+740,155),'ariblk.ttf',.25)
+        print_text(im,'CIRCUIT',ink,(x+263,163,x+480,201),'arialbd.ttf',.21)
+    tc(0,white)
+    tc(3328,white)
+    for x in (768,2304):
+        draw.rectangle((x,0,x+1023,255),'#e7530f')
+        draw.line([(x+290,0),(x+57,157),(x+96,214),(x+394,214),
+                   (x+438,180),(x+309,133),(x+200,167),(x+163,139),(x+401,0)],
+                  white,22,joint='curve')
+        print_text(im,'course','#341f19',(x+368,76,x+592,125),'arialbd.ttf',.24)
+        print_text(im,'2000','#251c15',(x+588,35,x+968,128),'arialbd.ttf',.23)
+    draw.rectangle((1792,0,2303,255),white)
+    for j in range(6):
+        for k in range(j%2,12,2):
+            draw.rectangle((1792+k*43,j*43,1834+k*43,j*43+42),'#202432')
+    panel('GateFace',im)
+
+    # Unrolled sidewall. The mesh bends both the lettering and shoulder ribs.
+    y=np.arange(512)[:,None]/511
+    grain=rng.normal(0,4,(512,8192))+16*np.sin(4*y)-45*np.cos(2*pi*y)
+    im=raster(grain[:,:,None]+np.array([105,112,119]))
+    draw=ImageDraw.Draw(im)
+    for h,ink,w in [(4,white,6),(93,'#535a60',4),(411,'#d4d7d7',4),(500,'#42484d',8)]:
+        draw.line((0,h,8191,h),ink,w)
+    for x in range(0,8192,256):
+        draw.polygon([(x,70),(x+175,36),(x+202,6),(x+227,6),(x+198,60),(x,82)],'#a2abb1')
+    for x,w,b,t in [(2680,3120,116,389),(406,770,207,305),(7090,770,207,305)]:
+        print_text(im,'DUNLOP','#30383d',(x-4,b-4,x+w+4,t+4),'georgiab.ttf',.23,14)
+        print_text(im,'DUNLOP',white,(x,b,x+w,t),'georgiab.ttf',.23,14)
+        r=t-b
+        draw.polygon([(x-r-72,b),(x-45,b+r//2),(x-r-72,t),(x-r//2-72,b+r//2)],white)
+    panel('TireFace',im)
+    return {'GateFace','TireFace'}
+
+
 def signage():
     global rng
     rng=np.random.default_rng(1630)
@@ -587,5 +700,8 @@ def textures():
     structures()
     signage()
     pit_fittings()
+    wall_signs()
+    sponge_covers()
+    landmark_signs()
     compress_dds()
 

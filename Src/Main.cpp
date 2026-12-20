@@ -13,6 +13,8 @@
 
 
 
+const wchar_t* capturePath{};
+int captureView{};
 HINSTANCE   g_Instance{};
 HWND        g_Window{};
 bool        g_FullWindow{};
@@ -68,6 +70,16 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
     UNREFERENCED_PARAMETER(lpCmdLine);
 
 
+    static wchar_t path[32768];
+    DWORD count = GetEnvironmentVariableW(L"KURUMA_CAPTURE", path, _countof(path));
+    if (count && count < _countof(path))
+    {
+        capturePath = path;
+        wchar_t view[8]{};
+        GetEnvironmentVariableW(L"KURUMA_VIEW", view, _countof(view));
+        captureView = _wtoi(view) - 1;
+        if (captureView < 0 || captureView >= 8) return 2;
+    }
     g_Instance = hInstance;
     g_FullWindow = false;
 
@@ -120,7 +132,7 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
 
         GameManager gameManager;
 
-        ShowWindow(g_Window, SW_SHOW);
+        if (!capturePath) ShowWindow(g_Window, SW_SHOW);
 
 
 

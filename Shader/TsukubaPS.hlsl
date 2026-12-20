@@ -45,7 +45,7 @@ float occlusion(PS_INPUT input)
                 shadowMaps[i].Load(int3(c+int2(1,0),0)),
                 shadowMaps[i].Load(int3(c+int2(0,1),0)),
                 shadowMaps[i].Load(int3(c+1,0)));
-            float4 mask = step(depths,p.z-.001);
+            float4 mask = step(depths,p.z-.0002);
             float coverage = lerp(lerp(mask.x,mask.y,f.x),lerp(mask.z,mask.w,f.x),f.y);
             blocked = max(blocked,coverage);
         }
@@ -110,17 +110,35 @@ float brakingDeposit(float2 uv, float2 position, float variation)
 PS_OUTPUT main(PS_INPUT input)
 {
     PS_OUTPUT output = (PS_OUTPUT)0;
-    float4 base = albedoMap.Sample(trackSampler,input.TexCoord.xy);
+    float3 p = input.WorldPosition.xyz;
+    // Terrain U carries the same wear field used to distribute grass blades.
+    bool gravel = input.TexCoord.x >= -129 && input.TexCoord.x < -117;
+    bool turf = input.TexCoord.x >= -201 && input.TexCoord.x < -189;
+    bool terrain = gravel || turf;
+    float2 groundXZ = -p.xz - float2(36,0);
+    float4 base = albedoMap.Sample(trackSampler,terrain ? groundXZ/(gravel ? 5 : 9) : input.TexCoord.xy);
+    float grassMix = 0;
+    if (terrain)
+    {
+        float patch = perlinNoise2(p.xz*1.35);
+        float fleck = perlinNoise2(p.xz*8.7);
+        float band = clamp(.8 + .65*patch + .35*fleck, .35, 1.3);
+        float wear = saturate((input.TexCoord.x + (gravel ? 128 : 200))*.1);
+        float detail = 1-smoothstep(18,55,length(CameraPosition.xyz-p));
+        wear = saturate(wear + (.37*patch+.33*fleck)*detail*4*wear*(1-wear));
+        grassMix = (1-wear)*(gravel ? 1-smoothstep(0,band,input.TexCoord.y) : 1);
+        float3 other = aggregate.Sample(trackSampler,groundXZ/(gravel ? 9 : 5)).rgb;
+        base.rgb = lerp(base.rgb,other,gravel ? grassMix : 1-grassMix);
+    }
     clip(base.a - .5);
     // BC1 transparent texels are black. Undo filtered edge darkening.
     base.rgb /= max(base.a, .5);
-    float3 p = input.WorldPosition.xyz;
     float3 n = normalize(input.Normal.xyz);
     float3 toEye = CameraPosition.xyz-p;
     float3 v = normalize(toEye);
     float3 l = normalize(LightDirection.xyz);
     float3 h = normalize(v+l);
-    float rough = Material.BaseRoughness;
+    float rough = terrain ? lerp(.9,.95,grassMix) : Material.BaseRoughness;
     float metal = Material.BaseMetallic;
     float braking = 0;
     // BC7_UNORM supplies raw palette values. Expand midtone contrast before lighting.
@@ -224,7 +242,8 @@ PS_OUTPUT main(PS_INPUT input)
         float nl = saturate(dot(n,l));
         float nh = saturate(dot(n,h));
         float vh = saturate(dot(v,h));
-        float3 f0 = lerp(tuft ? float3(.022,.022,.022) : Material.BaseSpecular.xxx,colour,metal);
+        float spec = terrain ? lerp(.03,.022,grassMix) : (tuft ? .022 : Material.BaseSpecular);
+        float3 f0 = lerp(spec.xxx,colour,metal);
         float3 F = f0 + (1-f0)*pow(1-vh,5);
         float a2 = pow(rough,4);
         float d = nh*nh*(a2-1)+1;

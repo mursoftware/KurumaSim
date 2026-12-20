@@ -60,7 +60,7 @@ void CarCamera::Update()
 
 
 	// Stationary course views are independent of the six trackside replay cameras.
-	if (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6))
+	if (capturePath || (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6)))
 	{
 		struct Shot { Vector3 eye, target; float lens; };
 		static const Shot shots[] = {
@@ -75,7 +75,12 @@ void CarCamera::Update()
 		};
 		auto velocity = gameManager->GetScene()->GetGameObject<Car>()->GetVelocity();
 		const bool moving = velocity.X * velocity.X + velocity.Z * velocity.Z > .04f;
-		if (!moving && inputManager->GetKeyTrigger(VK_F6))
+		if (capturePath)
+		{
+			m_ViewMode = 6;
+			m_CourseView = captureView;
+		}
+		else if (!moving && inputManager->GetKeyTrigger(VK_F6))
 		{
 			if (m_ViewMode == 0)
 			{

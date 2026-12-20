@@ -67,9 +67,6 @@ void Field::DrawDepth(Camera* DrawCamera, bool shadow)
 		render->SetPipelineState(shadow ? "TsukubaShadowDepth" : "TsukubaDepth");
 
 
-	//m_Camera = GameManager::GetInstance()->GetScene()->GetCurrentCamera();
-
-
 	float size = m_Model.GetSize();
 	Matrix44 scale = Matrix44::Scale(size, size, size);
 
@@ -87,9 +84,11 @@ void Field::DrawDepth(Camera* DrawCamera, bool shadow)
 	constant.Param = { shadow ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 	render->SetConstant(2, &constant, sizeof(constant));
 
-
-
-	m_Model.Draw(false, nullptr, m_Tsukuba ? &constant.WVP : nullptr);
+	// Keep the shadow frustum, but measure grass distance from the viewer.
+	Camera* viewer = m_Tsukuba && shadow ? GameManager::GetInstance()->GetScene()->GetCurrentCamera() : DrawCamera;
+	const Vector3 grassCameraPosition = viewer->GetPosition();
+	m_Model.Draw(false, nullptr, m_Tsukuba ? &constant.WVP : nullptr,
+		m_Tsukuba ? &grassCameraPosition : nullptr, size, !shadow);
 
 }
 

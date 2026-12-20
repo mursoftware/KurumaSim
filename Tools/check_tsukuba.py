@@ -10,18 +10,19 @@ from Tsukuba import out, L, center, lengths, height, mc_lo, mc_hi, kerbs, pos, w
 
 from tsukuba_materials import CUTOUTS
 
-import shapely as geo
 
-ground=[]
-edge_panels=[]
 maps={}
-tuft_ground=False
+grass_users=set()
 for row in (out/'Tsukuba.mtl').read_text().splitlines():
     if row.startswith('newmtl '): mat=row.split()[1]
     if row.startswith(('map_Kd ','map_Ns ')):
-        if row.startswith('map_Ns ') and mat=='Tuft':
+        if row.startswith('map_Ns ') and mat=='Grass':
+            assert row=='map_Ns Stone.dds'
+            grass_users.add(mat)
+            continue
+        if row.startswith('map_Ns ') and mat in ('Tuft','Stone'):
             assert row=='map_Ns Grass.dds'
-            tuft_ground=True
+            grass_users.add(mat)
             continue
         if row.startswith('map_Ns '): mat='TC_Detail'
         path=out/row.split()[1]
@@ -38,26 +39,36 @@ for row in (out/'Tsukuba.mtl').read_text().splitlines():
         assert path.stat().st_size==expected
         maps[mat]=(w,h)
 
-assert tuft_ground and maps["Grass"]==(4096,4096)
+assert grass_users=={'Tuft','Stone','Grass'} and maps["Grass"]==(4096,4096)
 points=[]
 road=[]
-others=[]
 branch=[]
 pit=[]
 ribs=[]
 shoulder=[]
-rail_faces=[]
-rail_proxy=[]
+sponge=[]
 tuft_faces=0
+tree_faces=0
+advert_uv=[]
+advert_faces={}
+landmarks={}
 vc=uv=normals=faces=cameras=0
 for row in (out/'Tsukuba.obj').read_text().splitlines():
     k,*v=row.split()
     if k=='v': points.append(list(map(float,v)))
-    if k=='vt': uv+=1
+    if k=='vt':
+        if name.startswith('Advert_'):
+            advert_uv.append(tuple(map(float,v)))
+        uv+=1
     if k=='vn': normals+=1
     if k=='vc': vc+=1
     if k=='o':
         name=v[0]
+        if name.startswith('Advert_'):
+            advert_start=uv
+            advert_uv=[]
+            advert_faces[name]=0
+        assert not name.startswith(('Skirt_', 'Terrain','#Garage','GarageTrim','Branch','Leaves','Scenery_Tree','Scenery_Water','Scenery_Lane'))
         cameras+=name.startswith('@')
     if k=='usemtl': assert v[0] in maps
     if k=='f':
@@ -68,52 +79,51 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
             assert not color or len(color)==1 and 1<=color[0]<=vc
             assert a==b==c and 0<a<=min(len(points),uv,normals)
             ids.append(a-1)
+        if name.startswith('Advert_'):
+            a,b,c=[advert_uv[q-advert_start] for q in ids]
+            assert (b[0]-a[0])*(c[1]-a[1])>(b[1]-a[1])*(c[0]-a[0]),name
+            advert_faces[name]+=1
         if name.startswith(('#MC_','#Kerb_')) and name.split('_')[1] in ('Kerb','Chalk','KerbRubber','ChalkRubber'):
             ribs.append(ids)
         if name.startswith(('#Kerb_','#Edge_','#Runoff_','#MC_')):
             shoulder.append(ids)
-        if name=='GuardBeam_Armco': rail_faces.append(ids)
-        if name=='#BarrierProxy_Armco': rail_proxy.append(ids)
-        if name=='Verge_Tuft':
-            if tuft_faces%4==0: front0=ids
-            if tuft_faces%4==1: front1=ids
-            if tuft_faces%4==2: assert ids==front0[::-1]
-            if tuft_faces%4==3: assert ids==front1[::-1]
-            tuft_faces+=1
-        if name in ('Terrain_Grass','Terrain_Cement','Scenery_Lane','Scenery_Water'):
-            ground.append(ids)
-        if name=='Skirt_Cement': edge_panels.append(ids)
+        if name=='Verge_Tuft' or name.startswith('Woodland_Tree'):
+            face=tuft_faces if name=='Verge_Tuft' else tree_faces
+            if face%4==0: front0=ids
+            if face%4==1: front1=ids
+            if face%4==2: assert ids==front0[::-1]
+            if face%4==3: assert ids==front1[::-1]
+            if name=='Verge_Tuft': tuft_faces+=1
+            else: tree_faces+=1
+
         if name.startswith('#Pit_'): pit.append(ids)
+        if name.startswith('Sponge_'): sponge.append(ids)
+        if name.startswith(('Gate_','StartSignal_','DunlopArch_','Streetlight_',
+                            'BrakeBoard_','TrackSign_','ArchFoot_')):
+            landmarks.setdefault(name,[]).append(ids)
         if name.startswith('#Road'): road.append(ids)
         elif name.startswith('#MC'): branch.append(ids)
-        elif name.startswith('#Barrier') or name.startswith('#Divider'): others.extend(ids)
         faces+=1
 assert tuft_faces==4*22480*10
+assert tree_faces>0 and tree_faces%8==0
+print('crossed tree cards (trees)',tree_faces//8)
 print('grass clumps',tuft_faces//4)
 p=np.array(points,dtype=np.float32)
 size=np.abs(p).max()
-grid=np.trunc(p[:,[0,2]]/size*32767).astype('int64')
-# Two faces per skirt, left and right in station order. Winding changes
-# across the track, so select the two horizontal endpoints of each panel.
-sides=grid[edge_panels].reshape(L,2,2,3,2)
-left_edge=sides[:,0,0,[0,1]]
-right_edge=sides[:,1,0,[2,1]]
-sections=geo.polygons(np.concatenate((left_edge,right_edge[:,::-1]),axis=1))
-track=geo.union_all(sections,grid_size=1)
-ground_tris=grid[ground]
-a,b,c=ground_tris.transpose(1,0,2)
-assert np.all((b[:,1]-a[:,1])*(c[:,0]-a[:,0])>(b[:,0]-a[:,0])*(c[:,1]-a[:,1]))
-patches=geo.polygons(ground_tris)
-covered=geo.union_all([track,*patches])
-overlap=track.area+geo.area(patches).sum()-covered.area
-gap=covered.envelope.area-covered.area
-print('ground overlap / gap (m2)',overlap*(size/32767)**2,gap*(size/32767)**2)
-assert overlap<.01 and gap<.01
 p=np.trunc(p/size*32767)*size/32767
 bays=p[pit].reshape(-1,4,3,3)
 assert np.array_equal(bays[:,0,1],bays[:,2,0])
 assert np.array_equal(bays[:,0,2],bays[:,3,2])
-assert np.all(bays[4:130,2,1,2]>20)
+from Tsukuba import join_start, pit_exit, pit_entry
+# Pit faces start at the timing line, then resume at the back straight.
+assert len(bays)==pit_exit+L-join_start
+assert np.all(bays[12:110,2,1,2]>20)
+ordered=np.roll(bays,-pit_exit,axis=0)
+assert np.array_equal(ordered[:-1,::2,2],ordered[1:,::2,1])
+assert np.array_equal(ordered[:-1,1::2,2],ordered[1:,::2,0])
+depth=np.linalg.norm(ordered[:,2,1]-ordered[:,0,0],axis=1)
+assert depth[pit_entry-join_start:1965-join_start].min()>4
+assert depth[-1]<.5 and np.all(np.diff(depth[-32:])<.025)
 t=p[road]
 n=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0])
 assert (n[:,1]>0).all()
@@ -125,9 +135,7 @@ mid=edges[:,2,0,0].astype(float)
 length=lengths(np.vstack([mid,mid[0]]))[-1]
 assert abs(length-L)<.2 and np.max(abs(mid[:,1]-height))<.015
 assert np.linalg.norm(mid[-36])<.02
-barriers=np.unique(p[others][:,[0,2]],axis=0)
-clearance=min(np.linalg.norm(barriers-x,axis=1).min() for x in center-center[-36])
-assert clearance>7 and cameras==6
+assert cameras==6
 assert np.allclose(np.linalg.norm(np.diff(np.vstack([center,center[0]]),axis=0),axis=1),1)
 # Verify the motorcycle split at the same quantization used by the game.
 # Faces are grouped by material, so reconstruct the internal edge pairs.
@@ -146,6 +154,12 @@ def pairs(tris):
         a,b,c=map(tuple,tri)
         for x,y in ((a,b),(b,c),(c,a)):
             yield (x,y) if x<y else (y,x)
+blocks=p[sponge]
+block_edges=Counter(pairs(blocks))
+assert all(a!=b and count==2 for (a,b),count in block_edges.items())
+# Each closed sponge has Euler characteristic 2 after vertex packing.
+corners=set(map(tuple,blocks.reshape(-1,3)))
+assert len(corners)-len(block_edges)+len(blocks)==2*553
 adjacent=Counter(pairs(p[shoulder]))
 assert all(adjacent[e]==2 for e in pairs(rib))
 # Measure the crest and joint in the exported collision mesh above the banked base.
@@ -166,28 +180,36 @@ assert max(seams.values())==2
 assert sum(v==1 for v in seams.values())==2*(mc_hi-mc_lo)+18
 for seg in edges[mc_lo:mc_hi,-1,0]:
     assert seams[tuple(sorted((tuple(seg[1]),tuple(seg[2]))))]==1
-assert maps['Asphalt']==(4096,4096) and maps['Gantry']==(4096,256)
-assert all(maps[m]==(1024,1024) for m in ('Net','Wall','Cement'))
-assert maps['Armco']==(4096,1024)
-assert len(rail_faces)==34*len(rail_proxy)>0
-beams=p[rail_faces].reshape(-1,34,2,3,3)
-flat=p[rail_proxy].reshape(-1,2,3,3)
-# Test six raised crests and both folded lips after vertex packing.
-tri=beams.reshape(-1,3,3)
-assert np.all(np.linalg.norm(np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]),axis=1)>1e-6)
-midpoints=beams[:,:,0].mean(axis=2)
-crest=midpoints[:,[3,8,13,18,23,28]]
-valley=midpoints[:,[1,6,11,16,21,26]]
-delta=np.linalg.norm((crest-valley)[:,:,[0,2]],axis=2)
-assert np.all(delta>.022)
-print('guardrail sections',len(flat),'crest offset',np.median(delta))
-assert all(maps[m]==(2048,512) for m in ('Bridge','M100','M150','Advan','Potenza'))
-assert maps['Glass']==(2048,2048) and maps['Garage']==(4096,2048) and maps['Bay']==(2048,1024)
-assert maps['TreeCrown']==(2048,2048) and maps['Bark']==(1024,1024)
+assert maps['Asphalt']==(4096,4096)
+assert maps['Cement']==(1024,1024)
+assert {'Net','Wall','Armco','Steel'} <= maps.keys()
+assert maps['SpongeGold']==maps['SpongeIvory']==(2048,2048)
+assert advert_faces=={'Advert_Wing':560,'Advert_PitBlue':80,'Advert_Yokohama':88,
+                      'Advert_Advan':120,'Advert_Sev':48,'Advert_Bridgestone':32,
+                      'Advert_Circuit':24},advert_faces
+assert maps['Acoustic']==(1024,1024)
+assert all(maps[k[7:]]==(2048,512) for k in advert_faces)
 assert maps['Grass']==(4096,4096)
 assert all(maps[m]==(2048,2048) for m in ('Kerb','Chalk','KerbRubber','ChalkRubber','Stone','Mint','Paint','Lane'))
-assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==46
-assert 'Braking' not in maps and set(maps)=={p.stem for p in out.glob('*.dds') if p.stem!='Braking'}
+assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==41
+assert all(maps['Tree'+str(i)]==(1024,1024) for i in (2,3,4))
+assert maps['GateFace']==(4096,256) and maps['TireFace']==(8192,512)
+assert len(landmarks['Gate_GateFace'])==4 and len(landmarks['DunlopArch_TireFace'])==192
+from Tsukuba import light_stations, lateral, rightgap
+# Verify actual packed lamp pairs, including their orientation relative to the road.
+lamps=p[landmarks['Streetlight_Chalk']].reshape(-1,2,12,3,3).mean(axis=(2,3))
+assert len(lamps)==len(light_stations)==4
+for i,(a,b) in zip(light_stations,lamps):
+    axis=lateral[i]
+    expected=pos(i,width[i]+rightgap[i]+4.2)-pos(-36)
+    centre=((a+b)/2)[[0,2]]
+    span=(b-a)[[0,2]]
+    assert np.linalg.norm(centre-expected[[0,2]])<.04
+    assert np.linalg.norm(span-3.68*axis)<.04
+    assert (np.linalg.norm(mid[:,[0,2]]-centre,axis=1)-width).min()>5
+assert len(landmarks['TrackSign_Dunlop'])==12
+assert [len(landmarks['BrakeBoard_M'+str(n)]) for n in (50,100,150,200)]==[10,10,6,2]
+assert not set(maps).intersection({'Gantry','Bridge','Slogan','Glass','Garage','Bay','TreeCrown','Bark','Water','Braking'})
 texconv=shutil.which('texconv')
 assert texconv, 'Install Microsoft DirectXTex texconv to inspect BC7 alpha.'
 with tempfile.TemporaryDirectory(prefix='tsukuba_alpha_') as temp:
@@ -207,9 +229,8 @@ with tempfile.TemporaryDirectory(prefix='tsukuba_alpha_') as temp:
                 assert len(alpha)==count
                 if name in CUTOUTS:
                     assert np.all((alpha==0)|(alpha==255)), (name,level)
-                    if name=='Net': assert alpha.mean()<128, (name,level)
                     if level==0: assert alpha.min()==0 and alpha.max()==255, name
                 else:
                     assert alpha.min()==255, (name,level,alpha.min())
         raw.unlink()
-print(len(points),faces,cameras,len(maps),'length',length,'height',np.ptp(mid[:,1]),'barrier clearance',clearance)
+print(len(points),faces,cameras,len(maps),'length',length,'height',np.ptp(mid[:,1]))

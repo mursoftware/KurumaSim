@@ -21,7 +21,13 @@ GameManager::GameManager()
 
 	//m_RenderManger.ResourceCommandBegin();
 
-	//SetScene<GameScene>();
+	if (capturePath)
+	{
+		SetScene<GameScene>();
+		m_Scene->Update();
+		StartDraw();
+		return;
+	}
 	SetScene<CarSelectScene>();
 
 	//m_RenderManger.ResourceCommandEnd();
@@ -44,7 +50,7 @@ GameManager::GameManager()
 GameManager::~GameManager()
 {
 	m_RunningUpdate = false;
-	m_UpdateThread.join();
+	if (m_UpdateThread.joinable()) m_UpdateThread.join();
 	WaitDraw();
 }
 
@@ -366,11 +372,20 @@ void GameManager::Draw()
 
 				m_RenderManger.EndCommandTime("Total");
 
-				m_Scene->DrawUI();
-				DrawFade();
-				m_InputManager.DrawDebug();
-
-				m_RenderManger.DrawUI(m_Scene->GetDebugVisible());
+				if (!capturePath)
+				{
+					m_Scene->DrawUI();
+					DrawFade();
+					m_InputManager.DrawDebug();
+				}
+				// Warm up environment faces, shadows and temporal history.
+				const bool save = capturePath && m_FrameIndex == 31;
+				m_RenderManger.DrawUI(!capturePath && m_Scene->GetDebugVisible(), save);
+				if (save)
+				{
+					PostMessage(GetWindow(), WM_CLOSE, 0, 0);
+					return;
+				}
 
 
 

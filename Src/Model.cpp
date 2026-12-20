@@ -1,5 +1,7 @@
 
 #include <stdio.h>
+#include <map>
+#include <cmath>
 #include <shlwapi.h>
 #pragma comment(lib, "shlwapi.lib")
 
@@ -282,6 +284,64 @@ void Model::LoadThread()
 
 
 
+        // Only reorder render indices, after collision faces and cameras have been copied.
+        m_SubsetArray.resize(model.SubsetNum);
+        const bool track = m_FileName.find("Tsukuba.obj") != std::string::npos;
+        for (unsigned i = 0; i < model.SubsetNum; ++i)
+        {
+            const auto& src = model.SubsetArray[i];
+            auto& subset = m_SubsetArray[i];
+            subset.ranges.clear();
+            subset.isGrass = strcmp(src.Name, "Verge_Tuft") == 0;
+            if (src.Name[0] == '@' || (!track && !subset.isGrass)) continue;
+
+            const unsigned end = src.StartIndex + src.IndexNum;
+            auto addRange = [&](unsigned first, unsigned count) {
+                Vector3 lo = model.VertexArray[model.IndexArray[first]].Position;
+                Vector3 hi = lo;
+                for (unsigned j = first + 1; j < first + count; ++j)
+                {
+                    const Vector3 p = model.VertexArray[model.IndexArray[j]].Position;
+                    lo.X=min(lo.X,p.X); lo.Y=min(lo.Y,p.Y); lo.Z=min(lo.Z,p.Z);
+                    hi.X=max(hi.X,p.X); hi.Y=max(hi.Y,p.Y); hi.Z=max(hi.Z,p.Z);
+                }
+                subset.ranges.push_back({first, count, lo, hi});
+            };
+            if (subset.isGrass)
+            {
+                constexpr unsigned batch = 256 * 12;
+                for (unsigned j = src.StartIndex; j < end; j += batch)
+                    addRange(j, min(batch, end-j));
+                continue;
+            }
+
+            // Bin by centroid in metres. Bound the full triangles in packed space.
+            constexpr float cellSize = 32.0f;
+            std::map<std::pair<int,int>, std::vector<unsigned>> cells;
+            assert(src.IndexNum % 3 == 0);
+            for (unsigned j = src.StartIndex; j < end; j += 3)
+            {
+                const auto* tri = model.IndexArray + j;
+                const Vector3 a = model.VertexArray[tri[0]].Position;
+                const Vector3 b = model.VertexArray[tri[1]].Position;
+                const Vector3 c = model.VertexArray[tri[2]].Position;
+                const float scale = m_Size / (3 * cellSize);
+                int x = int(std::floor((a.X+b.X+c.X)*scale));
+                int z = int(std::floor((a.Z+b.Z+c.Z)*scale));
+                auto& cell = cells[{x,z}];
+                cell.insert(cell.end(), tri, tri+3);
+            }
+            unsigned first = src.StartIndex;
+            for (const auto& cell : cells)
+            {
+                const unsigned count = static_cast<unsigned>(cell.second.size());
+                memcpy(model.IndexArray + first, cell.second.data(), count * sizeof(unsigned));
+                addRange(first, count);
+                first += count;
+            }
+            assert(first == end);
+        }
+
 		m_IndexNum = model.IndexNum;
 		resourceDesc.Width = sizeof(unsigned int) * m_IndexNum;
 		hr = device->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_NONE, &resourceDesc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&m_IndexBuffer));
@@ -311,33 +371,11 @@ void Model::LoadThread()
 
 
 		{
-			m_SubsetArray.resize(model.SubsetNum);
+
 
 			for (unsigned int i = 0; i < model.SubsetNum; i++)
 			{
 				strcpy(m_SubsetArray[i].Name, model.SubsetArray[i].Name);
-                auto& subset = m_SubsetArray[i];
-                subset.grass.clear();
-                if (strcmp(subset.Name, "Verge_Tuft") == 0)
-                {
-                    const auto& src = model.SubsetArray[i];
-                    const unsigned end = src.StartIndex + src.IndexNum;
-                    constexpr unsigned batch = 256 * 12; // 256 two-sided clumps
-                    for (unsigned first = src.StartIndex; first < end; first += batch)
-                    {
-                        Vector3 lo = model.VertexArray[model.IndexArray[first]].Position;
-                        Vector3 hi = lo;
-                        const unsigned count = min(batch, end-first);
-                        for (unsigned j=1; j<count; ++j)
-                        {
-                            Vector3 p = model.VertexArray[model.IndexArray[first+j]].Position;
-                            lo.X=min(lo.X,p.X); lo.Y=min(lo.Y,p.Y); lo.Z=min(lo.Z,p.Z);
-                            hi.X=max(hi.X,p.X); hi.Y=max(hi.Y,p.Y); hi.Z=max(hi.Z,p.Z);
-                        }
-                        subset.grass.push_back({first,count,lo,hi});
-                    }
-                }
-
 				m_SubsetArray[i].StartIndex = model.SubsetArray[i].StartIndex;
 				m_SubsetArray[i].IndexNum = model.SubsetArray[i].IndexNum;
 				m_SubsetArray[i].Material.Material = model.SubsetArray[i].Material.Material;
@@ -350,9 +388,7 @@ void Model::LoadThread()
 				//m_SubsetArray[i].Material.TextureNormal = RenderManager::GetInstance()->LoadTexture((dir + model.SubsetArray[i].Material.TextureNameNormal).c_str());
 
 
-				if (strcmp(m_SubsetArray[i].Material.Name, "TreeCrown") == 0)
-					m_SubsetArray[i].Material.Material.NormalWeight = 3.0f;
-				else if (strncmp(m_SubsetArray[i].Material.Name, "Tree", 4) == 0)
+				if (strncmp(m_SubsetArray[i].Material.Name, "Tree", 4) == 0)
 					m_SubsetArray[i].Material.Material.NormalWeight = 1.0f;
 				else if (strncmp(m_SubsetArray[i].Material.Name, "Bush", 4) == 0)
 					m_SubsetArray[i].Material.Material.NormalWeight = 1.0f;
@@ -409,7 +445,7 @@ void Model::LoadThread()
 
 
 // The field passes its transposed WVP. Bounds stay in packed model space.
-bool GrassRange::Visible(const Matrix44& clip, const Vector3* cameraPosition, float modelScale) const
+bool DrawRange::Visible(const Matrix44& clip, const Vector3* cameraPosition, float modelScale) const
 {
     if (cameraPosition)
     {
@@ -438,7 +474,7 @@ bool GrassRange::Visible(const Matrix44& clip, const Vector3* cameraPosition, fl
     return true;
 }
 
-void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip, const Vector3* grassCameraPosition, float grassModelScale)
+void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip, const Vector3* grassCameraPosition, float grassModelScale, bool drawGrass)
 {
 	if (!m_Loaded)
 		return;
@@ -470,7 +506,9 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 
 	for( unsigned int i = 0; i < m_SubsetArray.size(); i++ )
 	{
-		if (m_SubsetArray[i].Name[0] != '@' && strcmp(m_SubsetArray[i].Name, "#BarrierProxy_Armco") != 0)
+		if (!drawGrass && m_SubsetArray[i].isGrass)
+			continue;
+		if (m_SubsetArray[i].Name[0] != '@')
 		if (m_SubsetArray[i].Material.Material.BaseColor.W == 1.0f)
 		{
 
@@ -492,7 +530,7 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 			}
 
 
-			if (clip && !m_SubsetArray[i].grass.empty())
+			if (clip && !m_SubsetArray[i].ranges.empty())
             {
                 // Merge adjacent visible batches under the same material binding.
                 unsigned first = 0, count = 0;
@@ -502,9 +540,9 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
                     RenderManager::GetInstance()->AddIndexCount(count);
                     count = 0;
                 };
-                for (const auto& range : m_SubsetArray[i].grass)
+                for (const auto& range : m_SubsetArray[i].ranges)
                 {
-                    if (!range.Visible(*clip, grassCameraPosition, grassModelScale)) { flush(); continue; }
+                    if (!range.Visible(*clip, m_SubsetArray[i].isGrass ? grassCameraPosition : nullptr, grassModelScale)) { flush(); continue; }
                     if (!count) first = range.first;
                     count += range.count;
                 }
@@ -521,7 +559,9 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 
 	for (unsigned int i = 0; i < m_SubsetArray.size(); i++)
 	{
-		if (m_SubsetArray[i].Name[0] != '@' && strcmp(m_SubsetArray[i].Name, "#BarrierProxy_Armco") != 0)
+		if (!drawGrass && m_SubsetArray[i].isGrass)
+			continue;
+		if (m_SubsetArray[i].Name[0] != '@')
 		if (m_SubsetArray[i].Material.Material.BaseColor.W != 1.0f)
 		{
 

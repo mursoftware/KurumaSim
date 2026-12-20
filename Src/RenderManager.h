@@ -590,7 +590,7 @@ public:
 	void DrawShrinkEnd();
 
 	void DrawPost();
-	void DrawUI(bool Debug);
+	void DrawUI(bool Debug, bool save = false);
 
 
 
