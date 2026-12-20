@@ -57,6 +57,9 @@ cbuffer ObjectConstantBuffer : register(b2)
     float4x4 ShadowWVP[3];
 	float4x4 InvVP;
     float4 Param;
+#ifdef TSUKUBA_GUIDE
+    uint4 guideColors[2];
+#endif
 };
 
 cbuffer SubsetConstantBuffer : register(b3)
@@ -96,7 +99,11 @@ cbuffer SubsetConstantBuffer : register(b3)
 cbuffer BlobShadowBuffer : register(b4)
 {
 	float4x4 BodyW;
+#ifdef TSUKUBA_GUIDE
+	uint4 guidePoints[28];
+#else
 	float4x4 TireW[4];
+#endif
 };
 
 

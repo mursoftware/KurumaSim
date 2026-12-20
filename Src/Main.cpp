@@ -4,6 +4,37 @@
 #include "GameManager.h"
 
 #include <atomic>
+#include <shellapi.h>
+#include "GameScene.h"
+#pragma comment(lib, "shell32.lib")
+
+struct TelemetryOptions
+{
+    std::wstring path;
+    int seconds = 75;
+    int hz = 60;
+
+    bool Parse(int argc, wchar_t** argv)
+    {
+        for (int i = 1; i < argc; i += 2)
+        {
+            if (i + 1 >= argc) return false;
+            const std::wstring key = argv[i];
+            if (key == L"--telemetry")
+            {
+                path = argv[i + 1];
+                continue;
+            }
+            wchar_t* end = nullptr;
+            const long value = wcstol(argv[i + 1], &end, 10);
+            if (*end || value < 1 || value > 3600) return false;
+            if (key == L"--seconds") seconds = value;
+            else if (key == L"--hz" && 600 % value == 0) hz = value;
+            else return false;
+        }
+        return argc == 1 || !path.empty();
+    }
+};
 
 
 
@@ -70,10 +101,19 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
     UNREFERENCED_PARAMETER(lpCmdLine);
 
 
+    TelemetryOptions telemetry;
+    int argc = 0;
+    auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return 2;
+    const bool valid = telemetry.Parse(argc, argv);
+    LocalFree(argv);
+    if (!valid) return 2;
+
     static wchar_t path[32768];
     DWORD count = GetEnvironmentVariableW(L"KURUMA_CAPTURE", path, _countof(path));
     if (count && count < _countof(path))
     {
+        if (!telemetry.path.empty()) return 2;
         capturePath = path;
         wchar_t view[8]{};
         GetEnvironmentVariableW(L"KURUMA_VIEW", view, _countof(view));
@@ -130,6 +170,12 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
     {
 
 
+        if (!telemetry.path.empty())
+        {
+            GameManager simulation(true);
+            return simulation.SetScene<GameScene>()->RunTelemetry(
+                telemetry.path.c_str(), telemetry.seconds, telemetry.hz);
+        }
         GameManager gameManager;
 
         if (!capturePath) ShowWindow(g_Window, SW_SHOW);

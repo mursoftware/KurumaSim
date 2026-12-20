@@ -32,7 +32,13 @@ public:
 
 	void Update(float dt);
 	void DrawDepth(class Camera* DrawCamera, bool shadow = false);
-	void Draw(class Camera* DrawCamera, bool capture = false);
+	struct RacingGuide
+	{
+		float Start = -1.0f;
+		unsigned Colors[8]{};
+		unsigned Points[112]{};
+	};
+	void Draw(class Camera* DrawCamera, bool capture = false, const RacingGuide* guide = nullptr);
 	void DrawDebug();
 
 	bool RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);

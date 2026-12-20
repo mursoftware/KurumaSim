@@ -1,5 +1,16 @@
+#ifndef TC_CAPTURE
+#define TSUKUBA_GUIDE
+#endif
 #include "Common.hlsl"
 #include "Noise.hlsl"
+
+#ifdef TSUKUBA_GUIDE
+float2 guidePoint(uint i)
+{
+    int bits = asint(guidePoints[i / 4][i % 4]);
+    return float2((bits << 16) >> 16, bits >> 16) / 64.0;
+}
+#endif
 
 Texture2D<float4> albedoMap : register(t2);
 #ifndef TC_CAPTURE
@@ -162,6 +173,32 @@ PS_OUTPUT main(PS_INPUT input)
         float longWave = perlinNoise2(p.xz*.027);
         float wander = .011*variation + .017*longWave;
         float lane = abs(uv.y-.5 + wander);
+#ifdef TSUKUBA_GUIDE
+        // Distance to the smoothed path in metres, independent of UV rounding.
+        float guideAA = clamp(.5*length(fwidth(p.xz)),.01,.24);
+        float ahead = frac(uv.x/164.0 - (Param.y-1)/2045.0)*2045.0;
+        [branch] if (Param.y > 0 && ahead < 110 && lane < .18)
+        {
+            uint sampleIndex = (uint)ahead;
+            uint first = sampleIndex > 0 ? sampleIndex - 1 : 0;
+            float2 a = guidePoint(first);
+            float distSq = 100;
+            [unroll] for (uint j = 1; j <= 3; ++j)
+            {
+                float2 b = guidePoint(first+j);
+                float2 ab = b-a;
+                float2 d = p.xz-a;
+                d -= ab*saturate(dot(d,ab)/max(.0001,dot(ab,ab)));
+                distSq = min(distSq,dot(d,d));
+                a = b;
+            }
+            uint word = guideColors[sampleIndex/64][(sampleIndex/16)%4];
+            uint code = (word >> (2*(sampleIndex%16))) & 3;
+            float3 paint = code == 1 ? float3(1,.045,.015)
+                         : code == 2 ? float3(1,.65,.015) : float3(.03,.85,.09);
+            colour = lerp(colour,paint,.9*(1-smoothstep(.26-guideAA,.26+guideAA,sqrt(distSq))));
+        }
+#endif
         float streak = perlinNoise2(float2(uv.x*.83,uv.y*101));
         braking = brakingDeposit(uv,p.xz,variation);
         float contact = 1-smoothstep(.008,.055,abs(lane-.045+.004*streak));

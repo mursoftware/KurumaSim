@@ -1,5 +1,6 @@
 
 #include "Pch.h"
+#include <cfloat>
 #include "InputManager.h"
 
 #include "GameManager.h"
@@ -156,6 +157,11 @@ Car::~Car()
 
 void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 {
+	m_AutoLineIndex = -1;
+	m_FilteredSlip = 0;
+	m_TractionLimit = 1.0f;
+	m_AutoShiftCooldown = 0;
+	m_DownshiftTime = 0;
 	const Quaternion rotation = Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f));
 	auto initPose = [&](Vector3 position)
 	{
@@ -296,11 +302,120 @@ void Car::Update( bool Control, bool Input, float dt )
 			inputState.ShiftUpRelease |= true;
 
 
-		m_InputHistory.push_back(inputState);
 	}
 
 
 
+
+	if (m_AutoPlay && !m_Replay)
+	{
+		const std::vector<RACING_LINE_POINT>& line = scene->GetGameObject<Field>()->GetModel()->GetRacingLine();
+		if (line.size() > 32)
+		{
+			const std::size_t count = line.size();
+			const Vector3 position = m_BodyRB.GetPosition();
+			const Vector3 forward = m_BodyRB.GetMatrix().Front();
+			std::size_t nearest = m_AutoLineIndex < 0 ? 0 : (std::size_t)m_AutoLineIndex % count;
+			float nearestDistanceSq = FLT_MAX;
+			const std::size_t searchStart = m_AutoLineIndex < 0 ? 0 : (nearest + count - 6) % count;
+			const std::size_t searchCount = m_AutoLineIndex < 0 ? count : 31;
+			for (std::size_t step = 0; step < searchCount; ++step)
+			{
+				const std::size_t i = (searchStart + step) % count;
+				const Vector3 delta = line[i].Smooth - position;
+				const float distanceSq = delta.X * delta.X + delta.Z * delta.Z;
+				if (distanceSq < nearestDistanceSq)
+				{
+					nearestDistanceSq = distanceSq;
+					nearest = i;
+				}
+			}
+			m_AutoLineIndex = (int)nearest;
+
+			const float speed = m_BodyRB.GetVelocity().Length();
+			const Vector3 rear = (m_TireRLRB.GetPosition() + m_TireRRRB.GetPosition()) * 0.5f;
+			const Vector3 front = (m_TireFLRB.GetPosition() + m_TireFRRB.GetPosition()) * 0.5f;
+			const Vector3 velocity = m_BodyRB.GetVelocity();
+			const Vector3 omega = m_BodyRB.GetAngularVelocityWorld();
+			const Vector3 rearVelocity = velocity + Vector3::Cross(omega, rear - position);
+			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
+				(front - rear).Length(), speed, m_SteeringGearRatio, rearVelocity, omega.Y, dt, m_FilteredSlip);
+			const float currentSteering = -m_SteeringAngle * m_SteeringGearRatio / (2.5f * PI);
+			m_TargetSteering = targetSteering;
+			inputState.Steering = AutoPlay::SmoothSteering(currentSteering, targetSteering, dt, speed);
+			// Allow for the proportional brake input to build up.
+			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity);
+			m_TargetSpeed = targetSpeed;
+			inputState.Accel = max(0.0f, min(1.0f, (targetSpeed - speed) * 0.65f));
+			inputState.Brake = max(0.0f, min(1.0f, (speed - targetSpeed) * 0.55f));
+
+			float slip = 0.0f;
+			if (inputState.Accel > 0 && m_Transmission.GetGear() > 0)
+			{
+				const Vector3 up = m_BodyRB.GetMatrix().Up();
+				auto checkWheel = [&](TireRB& wheel)
+				{
+					const Vector3 localVelocity = velocity + Vector3::Cross(omega, wheel.GetPosition() - position);
+					Vector3 rolling = Vector3::Cross(wheel.GetMatrix().Right(), up);
+					const float roadSpeed = Vector3::Dot(localVelocity, rolling) / max(0.001f, rolling.Length());
+					const float treadSpeed = wheel.GetInputAngularSpeed1() * wheel.GetRadius();
+					const float wheelSlip = AutoPlay::DriveSlip(treadSpeed, roadSpeed);
+					slip = max(slip, wheelSlip);
+				};
+				const float frontShare = m_DifferentialCenter.GetTractionRatio();
+				if (frontShare > 0)
+				{
+					checkWheel(m_TireFLRB);
+					checkWheel(m_TireFRRB);
+				}
+				if (frontShare < 1)
+				{
+					checkWheel(m_TireRLRB);
+					checkWheel(m_TireRRRB);
+				}
+			}
+			m_TractionLimit = AutoPlay::TractionLimit(m_TractionLimit, slip, dt);
+			if (inputState.Accel > 0)
+				inputState.TractionLimit = m_TractionLimit;
+
+			if (m_AutoShiftCooldown > 0)
+				--m_AutoShiftCooldown;
+			const float rpm = m_Engine.GetOutputAngularSpeed1() * 30.0f / PI;
+			const int gear = m_Transmission.GetGear();
+			inputState.ShiftDown = inputState.ShiftUp = false;
+			inputState.ShiftDownRelease = inputState.ShiftUpRelease = false;
+			const bool slowing = inputState.Brake > 0.04f;
+			if (m_AutoShiftCooldown == 0)
+			{
+				if (gear <= 0 || (m_DownshiftTime == 0 && !slowing && gear < m_Transmission.GetGearCount() && rpm > 6650.0f))
+				{
+					inputState.ShiftUpRelease = true;
+					m_AutoShiftCooldown = 55;
+				}
+				else if (gear > 1 && (m_DownshiftTime > 0 || slowing || rpm < 3500.0f))
+				{
+					// Braking slip can understate road speed at the driven wheels.
+					const float wheelSpeed = fmaxf(m_DifferentialCenter.GetInputAngularSpeed1(),
+						speed / m_TireRRRB.GetRadius());
+					const float lowerRpm = wheelSpeed * m_Transmission.GetForwardRatio(gear - 1) * 30.0f / PI;
+					if (lowerRpm < min(6250.0f, m_Engine.GetLimiter() * 0.90f))
+					{
+						m_DownshiftTime += dt;
+						inputState.BlipThrottle = AutoPlay::Blip(m_ClutchRatio, rpm, lowerRpm,
+							m_DownshiftTime, inputState.ShiftDownRelease);
+						inputState.ShiftDown = !inputState.ShiftDownRelease;
+						if (inputState.ShiftDownRelease)
+							m_AutoShiftCooldown = 120;
+					}
+				}
+			}
+		}
+	}
+
+	if (!inputState.ShiftDown || inputState.BlipThrottle < 0)
+		m_DownshiftTime = 0;
+	if (!m_Replay)
+		m_InputHistory.push_back(inputState);
 
 	float throttle = 0.0f;
 
@@ -335,7 +450,8 @@ void Car::Update( bool Control, bool Input, float dt )
 			if (inputState.ShiftDownRelease && gear > -1)
 			{
 				gear--;
-				m_ShitDown = true;
+				// AutoPlay has already matched revs before releasing the clutch.
+				m_ShitDown = inputState.BlipThrottle < 0;
 			}
 
 			if (inputState.ShiftUpRelease && gear < gearCount)
@@ -405,7 +521,15 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-	m_Throttle += (throttle - m_Throttle) * 0.03f;
+	// The engine also filters throttle. Use a faster pedal response for the
+	// short unloaded blip, then resume traction control on engagement.
+	if (inputState.BlipThrottle >= 0)
+		m_Throttle += (inputState.BlipThrottle - m_Throttle) * 0.25f;
+	else
+	{
+		m_Throttle += (throttle - m_Throttle) * 0.03f;
+		m_Throttle = min(m_Throttle, inputState.TractionLimit);
+	}
 
 
 	const bool settling = m_Frame < 60;
@@ -907,3 +1031,24 @@ void Car::DrawUI()
 }
 
 
+
+void Car::WriteTelemetry(std::ostream& out, Field* field)
+{
+	const auto& line = field->GetModel()->GetRacingLine();
+	const size_t i = m_AutoLineIndex, n = line.size();
+	const Vector3 pos = GetPosition(), v = GetVelocity(), forward = GetDirection();
+	const Vector3 omega = m_BodyRB.GetAngularVelocityWorld();
+	Vector3 tangent = line[(i + 1) % n].Smooth - line[(i + n - 1) % n].Smooth;
+	tangent.Y = 0;
+	tangent.Normalize();
+	const float lateral = Vector3::Cross(tangent, pos - line[i].Smooth).Y;
+	const float heading = atan2f(Vector3::Cross(tangent, forward).Y, Vector3::Dot(tangent, forward));
+	constexpr float deg = 180.0f / PI;
+	out << i << ',' << pos.X << ',' << pos.Y << ',' << pos.Z << ','
+		<< v.X << ',' << v.Y << ',' << v.Z << ',' << v.Length() * 3.6f << ',' << m_TargetSpeed * 3.6f << ','
+		<< lateral << ',' << heading * deg << ',' << omega.Y * deg << ',' << line[i].Curvature << ','
+		<< Vector3::Dot(v, GetRight()) << ',' << m_FilteredSlip << ','
+		<< m_TargetSteering * 450 << ',' << -m_SteeringAngle * m_SteeringGearRatio * deg << ','
+		<< m_Throttle << ',' << m_Brake << ',' << m_TractionLimit << ',' << m_ClutchRatio << ','
+		<< m_Transmission.GetGear() << ',' << m_Engine.GetOutputAngularSpeed1() * 30 / PI << '\n';
+}

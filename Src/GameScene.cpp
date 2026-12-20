@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include <cfloat>
 #include "GameManager.h"
 #include "GameScene.h"
 #include "CarSelectScene.h"
@@ -125,12 +126,20 @@ void GameScene::Update()
 	{
 		m_DebugVisible = !m_DebugVisible;
 	}
+	if (InputManager::GetInstance()->GetKeyTrigger(VK_F5))
+	{
+		m_Car->SetAutoPlay(!m_Car->IsAutoPlay());
+	}
+	if (InputManager::GetInstance()->GetKeyTrigger(VK_F7))
+		m_RacingLineVisible = !m_RacingLineVisible;
 
 
 
 	float dt = 1.0f / 60.0f / 10.0f;
 
+	const Vector3 before = m_Car->GetPosition();
 	m_Car->Update(true, true, dt);
+	m_Timer.Update(m_Field->GetModel()->GetRacingLine(), before, m_Car->GetPosition(), dt);
 
 
 
@@ -261,7 +270,43 @@ void GameScene::Draw()
 	m_CarCamera->Draw();
 
 
-	m_Field->Draw(m_CarCamera);
+	Field::RacingGuide guide{};
+	const std::vector<RACING_LINE_POINT>& racingLine = m_Field->GetModel()->GetRacingLine();
+	const int cameraViewMode = m_CarCamera->GetViewMode();
+	const bool racingLineView = cameraViewMode == 0 || cameraViewMode == 1;
+	if (m_RacingLineVisible && racingLineView && racingLine.size() > 32)
+	{
+		const std::size_t count = racingLine.size();
+		const Vector3 carPosition = m_Car->GetPosition();
+		std::size_t nearest = 0;
+		float nearestDistanceSq = FLT_MAX;
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			const Vector3 delta = racingLine[i].Smooth - carPosition;
+			const float distanceSq = delta.X * delta.X + delta.Z * delta.Z;
+			if (distanceSq < nearestDistanceSq)
+			{
+				nearestDistanceSq = distanceSq;
+				nearest = i;
+			}
+		}
+
+		guide.Start = (float)nearest;
+		const float currentSpeed = m_Car->GetVelocity().Length();
+		for (std::size_t ahead = 0; ahead < 112; ++ahead)
+		{
+			const std::size_t i0 = (nearest + ahead) % count;
+			const Vector3 p = racingLine[i0].Smooth;
+			// Signed fixed point XZ at 1/64 m, shared with TsukubaPS.
+			guide.Points[ahead] = (unsigned(lroundf(p.X * 64)) & 0xffffu)
+				| (unsigned(lroundf(p.Z * 64)) << 16);
+			const float speedMargin = racingLine[i0].Speed - currentSpeed;
+			// Two bits per metre, 16 samples per shader word.
+			const unsigned color = speedMargin < -1.5f ? 1u : speedMargin < 4.0f ? 2u : 3u;
+			guide.Colors[ahead / 16] |= color << (2 * (ahead % 16));
+		}
+	}
+	m_Field->Draw(m_CarCamera, false, &guide);
 	m_Sky->Draw(m_CarCamera);
 
 	//m_Car->DrawShadow(m_CarCamera);
@@ -282,6 +327,30 @@ void GameScene::DrawUI()
 {
 	Scene::DrawUI();
 
+	if (m_Field->IsTsukuba())
+	{
+		auto* hud = ImGui::GetForegroundDrawList();
+		const float x = ImGui::GetIO().DisplaySize.x - 238.0f;
+		const ImU32 white = IM_COL32(245, 248, 252, 255);
+		const ImU32 mint = IM_COL32(95, 240, 181, 255);
+		hud->AddRectFilled({ x, 18 }, { x + 220, 156 }, IM_COL32(9, 16, 25, 215), 8);
+		char text[64];
+		sprintf_s(text, "LAP %02d       TARGET  1:00.000", m_Timer.Lap);
+		hud->AddText({ x + 14, 30 }, mint, text);
+		auto timeRow = [&](double seconds, const char* label, float y, float size)
+		{
+			const int ms = (int)lround(seconds * 1000);
+			if (seconds > 0 || !label[0])
+				sprintf_s(text, "%s%d:%02d.%03d", label, ms / 60000, ms / 1000 % 60, ms % 1000);
+			else
+				sprintf_s(text, "%s-:--.---", label);
+			hud->AddText(ImGui::GetFont(), size, { x + 14, y },
+				seconds > 0 && seconds <= LapTimer::Target && label[0] ? mint : white, text);
+		};
+		timeRow(m_Timer.Current, "", 49, 35);
+		timeRow(m_Timer.Last, "LAST   ", 94, 19);
+		timeRow(m_Timer.Best, "BEST   ", 120, 19);
+	}
 
 	ImGui::Begin("Control");
 
@@ -309,8 +378,43 @@ void GameScene::DrawUI()
 
 	ImGui::Text("Enter : Next Sceen");
 	ImGui::Text("F3 : Replay");
+	ImGui::Text("F5 : AutoPlay (%s, line %s)", m_Car->IsAutoPlay() ? "ON" : "OFF",
+		m_Field->GetModel()->GetRacingLine().size() > 32 ? "ready" : "missing");
+	const int cameraViewMode = m_CarCamera->GetViewMode();
+	const bool racingLineVisible = m_RacingLineVisible && (cameraViewMode == 0 || cameraViewMode == 1);
+	ImGui::Text("F7 : Racing line (%s)", racingLineVisible ? "ON" : "OFF");
 
 	ImGui::End();
 
 }
 
+
+int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz)
+{
+	if (!m_Field->IsTsukuba() || m_Field->GetModel()->GetRacingLine().size() <= 32)
+		return 3;
+	std::ofstream out(path, std::ios::out | std::ios::_Noreplace);
+	if (!out) return 4;
+	out << "time_s,lap,lap_s,station,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,speed_kmh,target_kmh,"
+		"lateral_m,heading_error_deg,yaw_deg_s,curvature_m_inv,lateral_mps,filtered_slip,"
+		"target_steer_deg,steer_deg,throttle,brake,tcs_limit,clutch,gear,rpm\n";
+	out.precision(9);
+	m_Car->SetSoundEnable(false);
+	m_Car->SetAutoPlay(true);
+	const auto& line = m_Field->GetModel()->GetRacingLine();
+	constexpr float dt = 1.0f / 600;
+	for (int tick = 1; tick <= seconds * 600; ++tick)
+	{
+		const Vector3 before = m_Car->GetPosition();
+		m_Car->Update(true, true, dt);
+		m_Timer.Update(line, before, m_Car->GetPosition(), dt);
+		if (tick % (600 / hz) == 0)
+		{
+			out << tick / 600.0 << ',' << m_Timer.Lap << ',' << m_Timer.Current << ',';
+			m_Car->WriteTelemetry(out, m_Field);
+		}
+		if (tick % 600 == 0 && !out.flush()) return 5;
+	}
+	out.close();
+	return out ? 0 : 5;
+}

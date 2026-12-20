@@ -12,19 +12,21 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 sources = Path(__file__).resolve().parent
 out = sources.parent / 'Asset/Road/Tsukuba'
 rng = np.random.default_rng(1101)
+generated = set()
 
 
 # BC1 punch-through alpha has exactly two states, even in the smallest mip.
-CUTOUTS = ('Tree2','Tree3','Tree4','Net','Tuft','TreeCrown')
+CUTOUTS = ('Tree2','Tree3','Tree4','TreeWinter','Net','Tuft')
+
 
 def dds(name, im):
     # DDSD_PITCH | DDSD_MIPMAPCOUNT, BGRA8, tightly packed levels.
     im = im.convert('RGBA')
     if name in CUTOUTS:
-        threshold = 54 if name == 'TreeCrown' else 128
-        im.putalpha(im.getchannel('A').point(lambda a: 255 if a >= threshold else 0))
+        im.putalpha(im.getchannel('A').point(lambda a: 255 if a >= 128 else 0))
     else:
         im.putalpha(255)
+    generated.add(name)
     levels = max(im.size).bit_length()
     header = [124, 0x2100f, im.height, im.width, 4*im.width, 0, levels] + [0]*11
     header += [32, 65, 0, 32, 0xff0000, 0xff00, 0xff, 0xff000000, 0x401008, 0, 0, 0, 0]
@@ -58,8 +60,9 @@ def compress_dds(names=None):
     texconv = shutil.which('texconv')
     if not texconv:
         raise RuntimeError('Install Microsoft DirectXTex texconv to write BC7 DDS files.')
-    files = sorted(p for p in out.glob('*.dds') if p.stem != 'Braking'
-                   and (names is None or p.stem in names))
+    # Older installs may still contain unused DDS files, including the
+    # previous solid tree parts. Only compress outputs of this build.
+    files = sorted(out/(name+'.dds') for name in (generated if names is None else names))
     with tempfile.TemporaryDirectory(prefix='tsukuba_bc7_', dir=out) as temp:
         for cutout, fmt in ((True,'BC1_UNORM'), (False,'BC7_UNORM'), (None,'BC1_UNORM')):
             group = [p for p in files if (None if p.stem=='Net' else p.stem in CUTOUTS) == cutout]
@@ -222,50 +225,7 @@ def tuft():
     dds('Tuft',im)
 
 
-def windbreak_materials():
-    # Branch sprays with ragged, transparent silhouettes. One atlas quadrant
-    # covers a group of branches, with vertex shading supplied by the shader.
-    local=np.random.default_rng(7041)
-    canopy=Image.new('RGBA',(2048,2048),(60,70,32,0))
-    draw=ImageDraw.Draw(canopy)
-    for variant in range(4):
-        ox=512+1024*(variant%2)
-        oy=512+1024*(variant//2)
-        base=np.array([(69,83,36),(95,95,45),(58,76,39),(86,91,36)][variant])
-        clusters=[]
-        for k in range(60):
-            a=k*2.4
-            r=350*np.sqrt(k/60)*local.uniform(.82,1.09)
-            x,y=ox+r*cos(a),oy+r*sin(a)
-            size=local.uniform(56,109)
-            clusters.append((x,y,size))
-            draw.line([(ox,oy+157),((x+ox)/2,(y+oy)/2+52),(x,y)],fill=(56,46,33,255),width=int(size*.085))
-        for x,y,size in sorted(clusters,key=lambda it:-it[1]):
-            value=local.uniform(.7,1.26)*(1+.00045*(oy-y))
-            for j in range(138):
-                a=local.uniform(0,2*pi)
-                r=local.random()**.55*size
-                tx=x+cos(a)*r
-                ty=y+sin(a)*r*.87
-                shade=value*(1-.32*sin(a)*r/size)*local.uniform(.68,1.27)
-                colour=tuple(np.clip(base*shade+[3,0,1],0,255).astype(int))+(255,)
-                length=local.uniform(8,23)
-                angle=local.uniform(-1.7,1.7)
-                dx,dy=cos(angle)*length,sin(angle)*length
-                draw.polygon([(tx-dx,ty-dy),(tx+dy*.47,ty-dx*.47),
-                              (tx+dx,ty+dy),(tx-dy*.47,ty+dx*.47)],fill=colour)
-    dds('TreeCrown',canopy)
-    # Vertically fissured bark. A separate RNG keeps other DDS reproducible.
-    def field(w,h):
-        return np.asarray(Image.fromarray(local.standard_normal((h,w),dtype='f')).resize(
-            (1024,1024),Image.Resampling.BICUBIC))
-    groove=field(83,9)+.52*field(170,46)
-    bark=groove*14+field(12,7)*9+field(1024,1024)*6-20*np.exp(-((groove+.8)*5)**2)
-    dds('Bark',tint((74,63,51),bark))
-
-
 def foliage():
-    windbreak_materials()
     tuft()
     atlas = Image.open(sources/'TsukubaTrees.png').convert('RGBA')
     w = atlas.width//3
@@ -385,8 +345,10 @@ def structures():
             for dx,col,weight in [(-1,'#343b41',5),(0,'#8c9295',3),(1,'#ced2cf',1)]:
                 draw.line((i+dx,0,i+dx+slope*n,n),col,weight)
     dds('Net',mesh)
-    ripple=noise(n,90,500)*3+noise(n,10,93)*8+noise(n,10)*3
-    dds('Water',tint((33,60,62),ripple))
+    # Keep the RNG sequence of the old water pass for later materials.
+    noise(n,90,500)
+    noise(n,10,93)
+    noise(n,10)
     grooves=np.mod(y*10+np.abs(x-.5)*.7,1)
     a=noise(n,n)*3+noise(n,58)*1.7+4*np.cos(x*2*np.pi)
     a-=np.where((x*7)%1<.082,10,0)
@@ -458,7 +420,7 @@ def sponge_covers():
         field=Image.fromarray(random.standard_normal((h,w),dtype='f'))
         return np.asarray(field.resize((1536,512),Image.Resampling.BICUBIC))
 
-    for name,base in [('SpongeGold',(222,148,31)),('SpongeIvory',(222,216,194))]:
+    for name,base in [('SpongeGold',(159,87,49)),('SpongeIvory',(222,216,194))]:
         atlas=Image.new('RGB',(2048,2048))
         for row in range(4):
             # Dried mud, vertical rain streaks and fine grit thrown up by tyres.
@@ -690,7 +652,133 @@ def pit_fittings():
     dds('Glass',tint((-19,1,17),value))
 
 
+def corner_signs():
+    # Separate artwork so the original surface noise stays reproducible.
+    global rng
+    rng=np.random.default_rng(1215)
+    white,blue='#ecece5','#203b6a'
+    im=Image.new('RGB',(2048,512),white)
+    draw=ImageDraw.Draw(im)
+    draw.polygon([(822,205),(962,40),(1080,40),(942,205)],blue)
+    draw.polygon([(1055,109),(1114,40),(1240,205),(1128,205)],blue)
+    print_text(im,'MATSUNAGA',blue,(487,246,1561,365),'arialbd.ttf',.18)
+    print_text(im,'松永建設',blue,(790,397,1258,470),'meiryob.ttc',0,45)
+    panel('Matsunaga',im)
+    im=Image.new('RGB',(2048,512),'#16171c')
+    ImageDraw.Draw(im).rectangle((492,0,1556,511),white)
+    print_text(im,'GT','#202431',(685,43,1363,364),'ariblk.ttf',.28)
+    print_text(im,'GRAN TURISMO','#202431',(612,398,1436,466),'arialbd.ttf')
+    panel('GTBoard',im)
+    im=Image.new('RGB',(2048,512),'#242959')
+    ImageDraw.Draw(im).rectangle((0,412,2047,454),'#c32956')
+    print_text(im,"WAKO'S",white,(84,65,1964,368),'ariblk.ttf',.25)
+    panel('Wakos',im)
+    im=Image.new('RGB',(512,512),white)
+    ImageDraw.Draw(im).ellipse((12,12,500,500),outline='#c32732',width=46)
+    print_text(im,'40','#22232a',(91,138,419,374),'arialbd.ttf')
+    dds('PitLimit',im)
+    return {'Matsunaga','GTBoard','Wakos','PitLimit'}
+
+
+def track_boards():
+    # R35 3:30. Approximate the Auto Race panel with a two-colour print.
+    im=Image.new('RGB',(1024,512),'#ece9d8')
+    draw=ImageDraw.Draw(im)
+    draw.rectangle((0,183,1023,445),'#485859')
+    for y in (201,219,239,376,422):
+        draw.line((0,y,1023,y-46),'#adbab5',7)
+    for x,y,w,c in [(546,51,166,'#99322b'),(779,105,106,'#344f75')]:
+        draw.polygon([(x,y),(x+w,y),(x+w-126,420),(x-198,420)],c)
+        draw.polygon([(x+w+8,y+23),(x+w+34,y+23),(x+w-81,420),(x+w-110,420)],c)
+    draw.line((0,443,1023,443),'#222b30',6)
+    print_text(im,'AUTO RACE','#353f45',(43,61,394,98),'arialbd.ttf',.12,24)
+    print_text(im,'Auto Race','#f4f0e4',(31,218,988,413),'times.ttf',.06)
+    # The three low panels in the infield (2:57) share this texture.
+    # Keep a gutter between the two prints to avoid mip bleed.
+    atlas=Image.new('RGB',(1024,512),'#ece9d8')
+    atlas.paste(im.resize((1024,384),Image.Resampling.LANCZOS),(0,0))
+    draw=ImageDraw.Draw(atlas)
+    draw.rectangle((4,408,335,493),'#365985')
+    draw.polygon([(4,408),(194,408),(90,493),(4,493)],'#68b6d3')
+    draw.ellipse((133,420,195,483),'#dacf73')
+    draw.rectangle((348,408,678,493),'#ba302e')
+    print_text(atlas,'NGK','#fcf8f2',(383,420,643,481),'ariblk.ttf',.07)
+    print_text(atlas,'NIPPO','#202329',(727,420,982,481),'timesbd.ttf')
+    dds('TrackBoards',atlas)
+
+
+def winter_trees():
+    # Each quadrant contains a *whole* cutout. The central root is common
+    # to both crossed cards, and has enough padding to survive the mip chain.
+    local = np.random.default_rng(3214)
+    atlas = Image.new('RGBA',(2048,2048))
+    pen = ImageDraw.Draw(atlas)
+    for tile in range(4):
+        lines = []
+        def grow(x,y,angle,length,width,depth):
+            for _ in range(3):
+                theta = angle+local.normal(0,.13)
+                u = x+sin(theta)*length/3
+                v = y-max(.12,cos(theta))*length/3
+                lines.append((x,y,u,v,width,depth))
+                x,y,width = u,v,width*.93
+            if depth:
+                turn = local.choice([-1,1])
+                for bias in (.11,-.54):
+                    a = angle*.87+turn*bias+local.normal(0,.19)
+                    grow(x,y,a,length*local.uniform(.61,.83),width*.8,depth-1)
+                if local.random()<.34:
+                    grow(x,y,angle-turn*.94,length*.57,width*.58,depth-1)
+
+        # A flared foot, slight lean, then forks at different levels.
+        trunk = [(0,0),(0,-27),(local.uniform(-6,6),-105),
+                 (local.uniform(-11,11),-184),(local.uniform(-18,18),-247)]
+        for ((x,y),(u,v)),w in zip(zip(trunk,trunk[1:]),(34,26,22,18)):
+            lines.append((x,y,u,v,w,9))
+        for k,angle in enumerate(np.linspace(-1.12,1.12,9+tile)):
+            x,y = trunk[2+(k+tile)%3]
+            grow(x,y,angle,local.uniform(126,177),local.uniform(9,16),7)
+        for sign in (-1,1):
+            grow(0,-27,sign*.56,local.uniform(62,103),6,5)
+        # Dark undergrowth belongs on the same two planes as the tree.
+        # Leave small openings between the stems and vary the lower edge.
+        for i in range(13):
+            start = local.uniform(-211,211)
+            grow(start,0,local.uniform(-.66,.66),local.uniform(24,72),
+                 local.uniform(2.3,5.1),4)
+        a = np.array(lines)
+        sx = 478/abs(a[:,2]).max()
+        sy = 978/abs(a[:,3]).max()
+        cx = 512+(tile%2)*1024
+        cy = 1008+(tile//2)*1024
+        for x,y,u,v,w,d in lines:
+            tone = int(local.uniform(41,64)+2.5*(9-d))
+            pen.line((cx+sx*x,cy+sy*y,cx+sx*u,cy+sy*v),
+                     (tone+5,tone,tone-5,255),max(1,round(w*sx)))
+    dds('TreeWinter',atlas)
+
+
+def site_materials():
+    # Keep roof changes independent of the road textures.
+    local=np.random.default_rng(711)
+    def field(w,h):
+        grid=local.standard_normal((h,w),dtype='f')
+        return np.asarray(Image.fromarray(np.pad(grid,2,mode='wrap')).resize(
+            (1024,1024),Image.Resampling.BICUBIC,box=(2,2,w+2,h+2)))
+    u=np.arange(1024,dtype='f')/1024
+    # Four strips of standing seam sheet metal, with a dark fold and a lip.
+    seam=(u*32)%1
+    detail=field(1024,1024)*2+field(64,4)*4+field(12,3)*5
+    detail+=np.where(seam<.085,-31,np.where(seam<.13,23,0))
+    roof=np.empty((1024,1024,3),'f')
+    for k,colour in enumerate(((164,168,167),(96,141,165),(131,79,72),(97,142,130))):
+        roof[256*k:256*(k+1)]=colour
+    dds('Roof',raster(roof+detail[:,:,None]))
+    winter_trees()
+
+
 def textures():
+    generated.clear()
     surface_detail()
     global rng
     rng=np.random.default_rng(1101)
@@ -703,5 +791,8 @@ def textures():
     wall_signs()
     sponge_covers()
     landmark_signs()
+    corner_signs()
+    track_boards()
+    site_materials()
     compress_dds()
 

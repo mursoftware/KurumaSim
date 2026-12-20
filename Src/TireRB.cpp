@@ -224,7 +224,15 @@ void TireRB::Update(float dt)
 						m_Srip += srip.Length() / BRUSH_ROW_COUNT;
 					}
 
-					AddForceWorld(hitPosition, fy + fh/* + rfv*/, ddt);
+					// Stretch the friction circle laterally after the brush slip update.
+					// Project onto the road so camber cannot add normal force.
+					constexpr float lateralGrip = 1.5f;
+					const Vector3 lateral = tireRight - hitNormal * Vector3::Dot(tireRight, hitNormal);
+					const float lateralSq = Vector3::Dot(lateral, lateral);
+					if (lateralSq > 1e-6f)
+						fh += lateral * ((lateralGrip - 1.0f) * Vector3::Dot(fh, lateral) / lateralSq);
+
+					AddForceWorld(hitPosition, fy + fh, ddt);
 
 				}
 				else if (brush.Hit)

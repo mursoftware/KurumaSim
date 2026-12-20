@@ -2135,11 +2135,22 @@ void RenderManager::DrawUI(bool Debug, bool save)
 			//ID3D12DescriptorHeap* dh[] = { m_ImGUISRVDescriptorHeap.Get() };
 			//m_GraphicsCommandList->SetDescriptorHeaps(1, dh);
 		}
+		ImDrawList* hud = ImGui::GetForegroundDrawList();
 		ImGui::Render();
 
 		if (Debug)
 		{
 			ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), m_GraphicsCommandList.Get());
+		}
+		else if (hud->VtxBuffer.Size)
+		{
+			// Keep the driving HUD visible when F1 hides debug windows.
+			ImDrawData data = *ImGui::GetDrawData();
+			data.CmdLists = &hud;
+			data.CmdListsCount = 1;
+			data.TotalVtxCount = hud->VtxBuffer.Size;
+			data.TotalIdxCount = hud->IdxBuffer.Size;
+			ImGui_ImplDX12_RenderDrawData(&data, m_GraphicsCommandList.Get());
 		}
 
 		m_DrawCallSamples[m_NextDrawCallSample] = DrawCallTimer::FinishFrame();

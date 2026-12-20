@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Scene.h"
+#include "LapTimer.h"
 
 
 
@@ -18,7 +19,9 @@ private:
 	class Car*		m_Car{};
 	class SmokeManager* m_SmokeManager{};
 
+	LapTimer		m_Timer{};
 	bool			m_Replay{};
+	bool			m_RacingLineVisible = true;
 
 public:
 
@@ -26,6 +29,7 @@ public:
 	~GameScene();
 
 	void Load();
+	int RunTelemetry(const wchar_t* path, int seconds, int hz);
 
 	void Update() override;
 	void DrawEnvStatic(int Index) override;

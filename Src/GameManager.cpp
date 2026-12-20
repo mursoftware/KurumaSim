@@ -13,9 +13,10 @@ GameManager* GameManager::m_Instance{};
 
 
 
-GameManager::GameManager()
+GameManager::GameManager(bool batch)
 {
 	m_Instance = this;
+	if (batch) return;
 
 
 
@@ -70,7 +71,7 @@ void GameManager::WaitDraw()
 {
 	m_RunningDraw = false;
 
-	m_DrawThread.join();
+	if (m_DrawThread.joinable()) m_DrawThread.join();
 	m_RenderManger.WaitGPU();
 }
 

@@ -28,6 +28,7 @@ public:
 	void SetGear(int Gear) { m_Gear = Gear; }
 	int GetGearCount() { return m_GearCount; }
 	float GetGearRatio() { return m_GearRatio; }
+	float GetForwardRatio(int gear) const { return m_GearRatioMap[gear] * m_GearRatioFinal; }
 
 
 	float GetOutputTorque1() override;

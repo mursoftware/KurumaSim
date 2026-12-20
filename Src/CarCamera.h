@@ -9,6 +9,7 @@ class CarCamera : public Camera
 private:
 
 	std::vector<Vector3> m_Location;
+	std::vector<unsigned int> m_LocationStation;
 
 	bool m_Tsukuba{};
 	int m_CourseView{};

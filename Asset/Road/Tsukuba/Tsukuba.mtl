@@ -89,6 +89,14 @@ Roughness 0.82
 d 1
 map_Kd Dunlop.dds
 
+newmtl GTBoard
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd GTBoard.dds
+
 newmtl GateFace
 Kd 1 1 1
 Ks 0.035 0.035 0.035
@@ -96,6 +104,14 @@ Metallic 0
 Roughness 0.82
 d 1
 map_Kd GateFace.dds
+
+newmtl Glass
+Kd 1 1 1
+Ks 0.046 0.046 0.046
+Metallic 0.08
+Roughness 0.32
+d 1
+map_Kd Glass.dds
 
 newmtl Grass
 Kd 1 1 1
@@ -173,6 +189,14 @@ Roughness 0.82
 d 1
 map_Kd M50.dds
 
+newmtl Matsunaga
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Matsunaga.dds
+
 newmtl Mint
 Kd 1 1 1
 Ks 0.04 0.04 0.04
@@ -205,6 +229,30 @@ Metallic 0
 Roughness 0.82
 d 1
 map_Kd PitBlue.dds
+
+newmtl PitLimit
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd PitLimit.dds
+
+newmtl Potenza
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Potenza.dds
+
+newmtl Roof
+Kd 1 1 1
+Ks 0.037 0.037 0.037
+Metallic 0.15
+Roughness 0.58
+d 1
+map_Kd Roof.dds
 
 newmtl Sev
 Kd 1 1 1
@@ -255,6 +303,14 @@ Roughness 0.82
 d 1
 map_Kd TireFace.dds
 
+newmtl TrackBoards
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd TrackBoards.dds
+
 newmtl Tread
 Kd 1 1 1
 Ks 0.035 0.035 0.035
@@ -287,6 +343,14 @@ Roughness 0.82
 d 1
 map_Kd Tree4.dds
 
+newmtl TreeWinter
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd TreeWinter.dds
+
 newmtl Tuft
 Kd 1 1 1
 Ks 0.035 0.035 0.035
@@ -295,6 +359,14 @@ Roughness 0.82
 d 1
 map_Kd Tuft.dds
 map_Ns Grass.dds
+
+newmtl Wakos
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Wakos.dds
 
 newmtl Wall
 Kd 1 1 1

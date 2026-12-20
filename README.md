@@ -25,6 +25,8 @@ KurumaSim v0.1.5 [Download](https://github.com/mursoftware/KurumaSim/releases/do
 | --- | --- |
 | Enter | Next Sceen |
 | F3 | Replay |
+| F5 | Toggle AutoPlay |
+| F7 | Toggle Racing Line |
 | F11 | Toggle Full Screen |
 | F1 | Toggle Debug Window |
 
@@ -49,6 +51,25 @@ KurumaSim v0.1.5 [Download](https://github.com/mursoftware/KurumaSim/releases/do
 | W/S | ChangeCamera |
 
 ## Development CLI
+
+### AutoPlay telemetry
+
+Run the built executable from the project root in PowerShell with `TSUKUBA = 1` in `Setting.ini`. This starts a fresh AutoPlay run with the game's 600 Hz vehicle physics. The window stays hidden and drawing is skipped. The normal DirectX and audio initialization still runs.
+
+```powershell
+$log = "drive-$(Get-Date -Format yyyyMMdd-HHmmss).csv"
+$run = Start-Process .\KurumaSimulator.exe -ArgumentList "--telemetry $log --seconds 145 --hz 60" -Wait -PassThru
+if ($run.ExitCode) { throw "Telemetry failed ($($run.ExitCode))" }
+.\Tools\Measure-Telemetry.ps1 $log -From 1700 -To 1999 | Format-Table
+```
+
+Use a new filename in an existing directory. `--seconds` accepts 1–3600 whole simulation seconds (default 75). `--hz` must divide 600 evenly (default 60). Exit codes are 2 for invalid options or capture conflicts, 3 for a missing Tsukuba line, 4 for an existing or inaccessible file and 5 for a write failure.
+
+Each row contains the state after a physics step and the driving commands for that step. Positions and velocities use world coordinates. Positive lateral error is right of the line. Steering angles are measured at the steering wheel. Station 0 marks the start of the 2045-point lap. Lap 0 is the approach to the timing line.
+
+Omit `-From` and `-To` to summarize the whole track. The example selects the final corner. Steering travel sums absolute steering angle changes in degrees. Compare runs at the same sample rate. Lap time stays blank until the next crossing.
+
+### Python helper
 
 `Tools/kuruma.py` is a development-only helper. It is a standalone Python script and is not included in the Visual Studio project or the game build.
 

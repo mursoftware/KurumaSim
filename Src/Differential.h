@@ -28,6 +28,7 @@ public:
 	void Update(float dt);
 	void DrawDebug(const char* DebugName);
 
+	float GetTractionRatio() const { return m_TractionRatio; }
 	float GetOutputTorque1() override;
 	float GetOutputTorque2() override;
 	float GetInputAngularSpeed1() override;

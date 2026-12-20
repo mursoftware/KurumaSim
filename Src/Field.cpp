@@ -133,7 +133,7 @@ Vector3 ColorTemperatureToRGB(float temperatureInKelvins)
 
 
 
-void Field::Draw(Camera* DrawCamera, bool capture)
+void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
 {	
 
 	{
@@ -219,7 +219,13 @@ void Field::Draw(Camera* DrawCamera, bool capture)
 
 
 
-			OBJECT_CONSTANT constant;
+			struct FieldConstants
+			{
+				OBJECT_CONSTANT Object;
+				unsigned Colors[8];
+			} data{};
+			static_assert(sizeof(FieldConstants) <= 512);
+			auto& constant = data.Object;
 			constant.WVP = Matrix44::Transpose(scale * world * view * projection);
 			fieldClip = constant.WVP;
 			constant.OldWVP = Matrix44::Transpose(scale * world * oldView * oldProjection);
@@ -228,20 +234,28 @@ void Field::Draw(Camera* DrawCamera, bool capture)
 			constant.ShadowWVP[1] = Matrix44::Transpose(scale * world * shadowView1 * shadowProjection1);
 			constant.ShadowWVP[2] = Matrix44::Transpose(scale * world * shadowView2 * shadowProjection2);
 			constant.Param = { DrawCamera->GetViewMode() == 6 ? 1.0f : 0.0f, 0.0f, 0.3f, 1.0f };
-			render->SetConstant(2, &constant, sizeof(constant));
+			if (m_Tsukuba && !capture && guide && guide->Start >= 0)
+			{
+				constant.Param.Y = guide->Start + 1.0f;
+				memcpy(data.Colors, guide->Colors, sizeof(data.Colors));
+			}
+			render->SetConstant(2, &data, sizeof(data));
 
 		}
 
 		{
 			BodyRB* bodyRB = GameManager::GetInstance()->GetScene()->GetGameObject<Car>()->GetBodyRB();
 
-			BLOB_SHADOW_CONSTANT constant;
-
-			constant.BodyW = Matrix44::Inverse(bodyRB->GetMatrix());
-			//constant.BodyW = bodyRB->GetMatrix();
-			constant.BodyW = Matrix44::Transpose(constant.BodyW);
+			struct FieldShadow
+			{
+				Matrix44 BodyW;
+				unsigned Points[112];
+			} constant{};
+			static_assert(sizeof(FieldShadow) == 512);
+			constant.BodyW = Matrix44::Transpose(Matrix44::Inverse(bodyRB->GetMatrix()));
+			if (guide && m_Tsukuba && !capture)
+				memcpy(constant.Points, guide->Points, sizeof(constant.Points));
 			render->SetConstant(4, &constant, sizeof(constant));
-
 
 			render->SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 8, bodyRB->GetShadowTexture()->ShaderResourceView.Index);
 

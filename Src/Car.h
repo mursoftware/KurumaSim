@@ -23,6 +23,8 @@ struct INPUT_STATE
 	float	Steering;
 	float	Accel;
 	float	Brake;
+	float	TractionLimit = 1.0f;
+	float	BlipThrottle = -1.0f;
 	bool	ShiftUp;
 	bool	ShiftDown;
 	bool	ShiftUpRelease;
@@ -96,6 +98,13 @@ class Car : public GameObject
 
 		bool								m_Replay{};
 		int									m_ReplayFrame{};
+		bool								m_AutoPlay{};
+		int								m_AutoShiftCooldown{};
+	float							m_DownshiftTime{};
+		float							m_FilteredSlip{};
+		float							m_TargetSpeed{}, m_TargetSteering{};
+		float							m_TractionLimit = 1.0f;
+	int								m_AutoLineIndex = -1;
 		static std::vector<INPUT_STATE>		m_InputHistory;
 
 
@@ -120,6 +129,7 @@ class Car : public GameObject
 		void InitPositionRotation(Vector3 Position, float Rotation, class Field* Ground = nullptr);
 
 		void Update( bool Control, bool Input, float dt );
+		void WriteTelemetry(std::ostream& out, class Field* field);
 		void PreDraw() override;
 		void DrawDepth(class Camera* DrawCamera, int LodLevel=4);
 		void Draw(class Camera* DrawCamera, int LodLevel=0);
@@ -140,6 +150,8 @@ class Car : public GameObject
 
 
 		void SetReplay(bool Replay);
+		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_FilteredSlip = 0; m_DownshiftTime = 0; m_TractionLimit = 1.0f; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; }
+		bool IsAutoPlay() const { return m_AutoPlay; }
 		void SetSoundEnable(bool SoundEnable) { m_SoundEnable = SoundEnable; }
 		void SetJackUp(bool JackUp) { m_JackUp = JackUp; }
 

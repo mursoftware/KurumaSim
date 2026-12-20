@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RenderManager.h"
+#include "AutoPlay.h"
 
 
 
@@ -92,6 +93,8 @@ struct COLLISION_RAY_CANDIDATE
 
 
 
+
+
 class Model
 {
 private:
@@ -126,6 +129,7 @@ private:
 	std::vector<COLLISION_FACE>		m_CollisionFaceList;
 
 	std::vector<Vector3>			m_PositionList;
+	std::vector<RACING_LINE_POINT>	 m_RacingLine;
 
 	template <class Visitor>
 	bool VisitCollisionFaces(Vector3 lower, Vector3 upper, const Visitor& visit) const;
@@ -160,6 +164,7 @@ public:
 
 
 	std::vector<Vector3>* GetPositionList() { return &m_PositionList; }
+	const std::vector<RACING_LINE_POINT>& GetRacingLine() const { return m_RacingLine; }
 
 
 	float GetSize() { return m_Size; }

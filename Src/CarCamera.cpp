@@ -59,7 +59,7 @@ void CarCamera::Update()
 
 
 
-	// Stationary course views are independent of the six trackside replay cameras.
+	// Stationary course views are independent of the trackside replay cameras.
 	if (capturePath || (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6)))
 	{
 		struct Shot { Vector3 eye, target; float lens; };
@@ -158,14 +158,13 @@ void CarCamera::Update()
 
 	GameScene* scene = (GameScene*)gameManager->GetScene();
 	Car* car = scene->GetGameObject<Car>();
+	Field* field = scene->GetGameObject<Field>();
 	Vector3 playerPosition = car->GetPosition();
 	//	Vector3 playerRotation = player->getRotation();
 
 	Vector3 playerDirection = car->GetDirection();
 	Vector3 playerRight = car->GetRight();
 	//float playerSpeed = player->GetSpeed();
-	Vector3 playerVelocity = car->GetVelocity();
-	playerVelocity.Y = 0.0f;
 
 
 
@@ -282,33 +281,108 @@ void CarCamera::Update()
 	}
 	else if (m_ViewMode == 4)
 	{
-		//replay camera
-
-
+		// Replay camera: keep the car centered above trackside barriers.
 		m_Up = Vector3(0.0f, 1.0f, 0.0f);
-		m_Target += (playerPosition + playerVelocity * 0.3f - m_Target) * 0.01f;
 
-		float minLength = 10000.0;
+		float minLength = 10000.0f;
 
 
 		Vector3 oldPosition = m_Position;
-
-		for (auto location : m_Location)
+		const auto& racingLine = field->GetModel()->GetRacingLine();
+		const bool canUseLineDistance = !racingLine.empty()
+			&& m_LocationStation.size() == m_Location.size();
+		if (canUseLineDistance && !m_Location.empty())
 		{
-			float length = (playerPosition - location).Length();
-			if (length < minLength)
+			// Compare route stations so a nearby parallel section cannot steal the shot.
+			size_t carStation = 0;
+			float nearestLineDistanceSq = FLT_MAX;
+			for (size_t station = 0; station < racingLine.size(); ++station)
 			{
-				m_Position = location;
-				minLength = length;
+				const Vector3 delta = playerPosition - racingLine[station].Position;
+				const float distanceSq = delta.LengthSq();
+				if (distanceSq < nearestLineDistanceSq)
+				{
+					carStation = station;
+					nearestLineDistanceSq = distanceSq;
+				}
+			}
+
+			size_t nearestCamera = 0;
+			size_t nearestStationDistance = racingLine.size();
+			for (size_t camera = 0; camera < m_Location.size(); ++camera)
+			{
+				const size_t cameraStation = m_LocationStation[camera] % racingLine.size();
+				const size_t stationDifference = cameraStation > carStation
+					? cameraStation - carStation : carStation - cameraStation;
+				const size_t lineDistance = min(stationDifference, racingLine.size() - stationDifference);
+				if (lineDistance < nearestStationDistance)
+				{
+					nearestCamera = camera;
+					nearestStationDistance = lineDistance;
+				}
+			}
+			m_Position = m_Location[nearestCamera];
+		}
+		else
+		{
+			for (auto location : m_Location)
+			{
+				float length = (playerPosition - location).Length();
+				if (length < minLength)
+				{
+					m_Position = location;
+					minLength = length;
+				}
 			}
 		}
+
+		if (m_Location.empty())
+		{
+			m_Position = playerPosition - playerDirection * 8.0f + playerRight * 4.0f + Vector3(0.0f, 5.4f, 0.0f);
+		}
+		else
+		{
+			// Keep the authored trackside height so fences and low walls stay below the lens.
+			m_Position.Y = max(m_Position.Y, playerPosition.Y + 5.4f);
+		}
+
+		m_Target = playerPosition + Vector3(0.0f, 0.55f, 0.0f);
+
+		// If a solid track barrier crosses the shot, lift the camera until the view clears.
+		const Vector3 basePosition = m_Position;
+		Vector3 hitPosition, hitNormal;
+		bool clearView = false;
+		for (float lift = 0.0f; lift <= 12.0f; lift += 1.5f)
+		{
+			m_Position = basePosition + Vector3(0.0f, lift, 0.0f);
+			if (!field->RayHitCheck(m_Position, m_Target - m_Position, &hitPosition, &hitNormal))
+			{
+				clearView = true;
+				break;
+			}
+		}
+
+		// Use a high rear three-quarter angle if the fixed trackside point stays blocked.
+		if (!clearView)
+		{
+			const Vector3 fallbackPosition = playerPosition - playerDirection * 10.0f
+				+ playerRight * 5.0f + Vector3(0.0f, 8.0f, 0.0f);
+			for (float lift = 0.0f; lift <= 12.0f; lift += 2.0f)
+			{
+				m_Position = fallbackPosition + Vector3(0.0f, lift, 0.0f);
+				if (!field->RayHitCheck(m_Position, m_Target - m_Position, &hitPosition, &hitNormal))
+					break;
+			}
+		}
+
+		minLength = (playerPosition - m_Position).Length();
 
 		if ((oldPosition - m_Position).LengthSq() > 1.0f)
 			changeViewMode = true;
 
 		m_FocalLength = minLength * 5.0f;
 
-		m_FocalLength = min(m_FocalLength, 300.0f);
+		m_FocalLength = min(m_FocalLength, 600.0f);
 		m_FocalLength = max(m_FocalLength, 35.0f);
 	}
 	else if (m_ViewMode == 5)
@@ -581,10 +655,28 @@ void CarCamera::SetLoacation(Field* CameraField)
 	m_Tsukuba = CameraField->IsTsukuba();
 	Model* model = CameraField->GetModel();
 	std::vector<Vector3>* cameraPositionList = model->GetPositionList();
+	const auto& racingLine = model->GetRacingLine();
 
 	for (auto cameraPosition : *cameraPositionList)
 	{
 		m_Location.push_back(cameraPosition);
+		if (!racingLine.empty())
+		{
+			size_t nearestStation = 0;
+			float nearestDistanceSq = FLT_MAX;
+			for (size_t station = 0; station < racingLine.size(); ++station)
+			{
+				Vector3 delta = cameraPosition - racingLine[station].Position;
+				delta.Y = 0.0f;
+				const float distanceSq = delta.LengthSq();
+				if (distanceSq < nearestDistanceSq)
+				{
+					nearestStation = station;
+					nearestDistanceSq = distanceSq;
+				}
+			}
+			m_LocationStation.push_back((unsigned int)nearestStation);
+		}
 	}
 
 }

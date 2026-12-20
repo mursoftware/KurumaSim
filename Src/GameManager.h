@@ -72,7 +72,7 @@ private:
 public:
 	static GameManager* GetInstance() { return m_Instance; }
 
-	GameManager();
+	explicit GameManager(bool batch = false);
 	~GameManager();
 
 

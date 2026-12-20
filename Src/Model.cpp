@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <map>
 #include <cmath>
+#include <cfloat>
 #include <shlwapi.h>
 #pragma comment(lib, "shlwapi.lib")
 
@@ -15,6 +16,28 @@
 namespace
 {
 	constexpr float COLLISION_CELL_SIZE = 5.0f;
+
+	// CPU counterpart of Noise.hlsl perlinNoise2 for the Tsukuba rubber lane.
+	float RoadNoise(float x, float z)
+	{
+		const float ix = floorf(x), iz = floorf(z);
+		const float u = x - ix, v = z - iz;
+		auto gradient = [&](float dx, float dz)
+		{
+			auto random = [](float phase)
+			{
+				const float r = sinf(phase) * 43758.5453123f;
+				return 2.0f * (r - floorf(r)) - 1.0f;
+			};
+			const float a = ix + dx, b = iz + dz;
+			return random(a * 127.1f + b * 311.7f) * (u - dx)
+				+ random(a * 269.5f + b * 183.3f) * (v - dz);
+		};
+		const float sx = u * u * (3 - 2 * u), sz = v * v * (3 - 2 * v);
+		const float top = gradient(0, 0) * (1 - sx) + gradient(1, 0) * sx;
+		const float bottom = gradient(0, 1) * (1 - sx) + gradient(1, 1) * sx;
+		return top * (1 - sz) + bottom * sz;
+	}
 }
 
 
@@ -233,15 +256,67 @@ void Model::LoadThread()
 			}
 
 		}
+
+		// Recover the rubber lane from the same packed UVs the shader reads.
+		if (m_FileName.find("Tsukuba.obj") != std::string::npos)
+		{
+			constexpr int linePointCount = 2045;
+			std::vector<std::map<short, Vector3>> sections(linePointCount);
+			for (unsigned int subset = 0; subset < model.SubsetNum; ++subset)
+			{
+				const auto& road = model.SubsetArray[subset];
+				if (strncmp(road.Name, "#Road_", 6) != 0)
+					continue;
+				for (unsigned int i = road.StartIndex; i < road.StartIndex + road.IndexNum; ++i)
+				{
+					const auto& vertex = model.VertexArray[model.IndexArray[i]];
+					const Vector2 uv = vertex.TexCoord;
+					const int station = (int)roundf(uv.X * linePointCount / 164.0f);
+					if (station < 0 || station >= linePointCount)
+						continue;
+					const Vector3 position = vertex.Position;
+					sections[station].emplace(vertex.TexCoord.Y, position * m_Size);
+				}
+			}
+
+			m_RacingLine.clear();
+			m_RacingLine.reserve(linePointCount);
+			for (const auto& section : sections)
+			{
+				// Missing samples would shift all subsequent guide colours.
+				if (section.size() < 2)
+				{
+					m_RacingLine.clear();
+					break;
+				}
+				auto atV = [&](float v)
+				{
+					const float packed = v * 50.0f;
+					auto hi = section.lower_bound((short)ceilf(packed));
+					if (hi == section.end())
+						return section.rbegin()->second;
+					if (hi == section.begin())
+						return hi->second;
+					auto lo = std::prev(hi);
+					const float t = (packed - lo->first) / (hi->first - lo->first);
+					return lo->second + (hi->second - lo->second) * t;
+				};
+
+				// Solve V - 0.5 + wander(position) = 0, as in TsukubaPS.
+				Vector3 p = atV(0.5f);
+				for (int iteration = 0; iteration < 4; ++iteration)
+				{
+					const float wander = 0.011f * RoadNoise(p.X * 0.097f, p.Z * 0.097f)
+						+ 0.017f * RoadNoise(p.X * 0.027f, p.Z * 0.027f);
+					p = atV(0.5f - wander);
+				}
+				m_RacingLine.push_back({ p, p, 0, 0, section.begin()->second, section.rbegin()->second });
+			}
+			AutoPlay::Plan(m_RacingLine);
+		}
 	}
 
-
-
-
-
-
 	{
-
 		ComPtr<ID3D12Device> device = RenderManager::GetInstance()->GetDevice();
 
 		HRESULT hr;
