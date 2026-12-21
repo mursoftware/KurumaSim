@@ -587,6 +587,14 @@ def sponge_row(start,end,side,offsets):
         mat='SpongeIvory' if pale or mid//3%7==0 else 'SpongeGold'
         cover=(cover+random.integers(1,4))%4
         mirror=random.random()<.5
+        if mat=='SpongeIvory':
+            # A run of printed covers below the second half of the T1 sign.
+            # The first half alternates faded canvas and white replacement pads.
+            if side<0 and 195<=mid<297:
+                cover=0 if 227<=mid<268 else (3 if (a-start)//3%2 else 2)
+                mirror=False
+            elif cover==0:
+                cover=1
         def cloth(u,v):
             return (1-u if mirror else u,(cover+.025+.95*v)/4)
         scale=random.uniform(.91,1.05)
@@ -695,9 +703,7 @@ def barriers():
     # side, first station, end, module length, bottom, top, material
     signs=[(-1,0,120,4,.09,.91,'Wing'),(-1,1965,L,4,.09,.91,'Wing'),
            (-1,195,239,11,1.1,3.85,'Yokohama'),
-           (-1,239,299,12,1.1,3.85,'Advan'),
-           # Outside of the first hairpin, in sight from the apex (24-27 s).
-           (1,618,642,6,1.1,2.55,'Sev')]
+           (-1,239,299,12,1.1,3.85,'Advan')]
     # Cross sections in metres, positive depth towards the track.
     wall=[(.12,-.12),(.12,.94),(.07,1),(-.16,1),(-.16,-.12)]
     beam=[(.02,-.1)]
@@ -804,82 +810,112 @@ def barriers():
                         advert('Bridgestone',(u-4)%4,4,.09,.91)
                 offsets=outer
 
-def strut(a,b,size,name):
+def strut(a,b,size,name,mat='Steel'):
     axis=(b-a)/np.linalg.norm(b-a)
     u=np.cross(axis,xyz(0,1,0) if abs(axis[1])<.95 else xyz(1,0,0))
     u*=size*.5/np.linalg.norm(u)
     v=np.cross(axis,u)
     ring=[-u-v,u-v,u+v,-u+v]
-    quad('Steel',[a+r for r in reversed(ring)],name=name)
-    quad('Steel',[b+r for r in ring],name=name)
+    quad(mat,[a+r for r in reversed(ring)],name=name)
+    quad(mat,[b+r for r in ring],name=name)
     for p,q in zip(ring,ring[1:]+ring[:1]):
-        quad('Steel',[a+p,a+q,b+q,b+p],name=name)
+        quad(mat,[a+p,a+q,b+q,b+p],name=name)
 
 
-def sign_face(name,mat,c,direction,w,h,v=(0,1)):
+def sign_face(name,mat,c,direction,w,h,v=(0,1),u=(0,1)):
     a=xyz(-direction[1],0,direction[0])*w*.5
     b=xyz(0,h*.5,0)
     quad(mat,[c-a-b,c+a-b,c+a+b,c-a+b],
-         [(0,v[0]),(1,v[0]),(1,v[1]),(0,v[1])],name)
+         [(u[0],v[0]),(u[1],v[0]),(u[1],v[1]),(u[0],v[1])],name)
+
+
+def pit_print(name,label,c,direction,w,h):
+    # Pixel bounds from pit_signs(), with an inset to avoid bleeding at distance.
+    l,t,r,b={'TC':(8,8,2040,352),'Battlax':(8,386,2040,628),
+             'Coke':(8,678,1008,1016),'Mazda':(1036,678,2040,1016)}[label]
+    sign_face(name,'PitSigns',c,direction,w,h,(1-b/1024,1-t/1024),(l/2048,r/2048))
 
 
 def start_gate():
     def p(x,y,z):
         return pos(0)+xyz(x,y,z)
     for z in (-10.94,9.5):
-        for x in (-.49,.49):
-            box('Wall',p(x,3,z),(.23,6.25,.24),name='Gate')
-        for y in range(1,6):
-            dx=.49*(-1)**y
-            strut(p(dx,y,z),p(-dx,y+1,z),.09,'Gate')
+        # Each leg is a single painted tube with two circumferential collars.
+        for k in range(16):
+            a,b=k*pi/8,(k+1)*pi/8
+            for r,lo,hi in ((.31,-.35,7.3),(.335,1.72,1.79),(.335,4.09,4.16)):
+                quad('Paint',[p(r*cos(t),y,z+r*sin(t)) for t,y in
+                              ((a,lo),(a,hi),(b,hi),(b,lo))],name='Gate')
     box('Wall',p(0,6.66,-.65),(1.22,1.32,22),name='Gate')
     for side in (-1,1):
         sign_face('Gate','GateFace',p(.65*side,6.66,-.65),(-side,0),22,1.32)
         box('Steel',p(.53*side,5.94,-.65),(.12,.13,22),name='Gate')
     for z in np.arange(-11,10,.8):
         box('Steel',p(0,5.93,z),(1.16,.13,.09),name='Gate')
+    # Downward extension under the left orange panel. Clear over 4.5 m.
+    box('Dark',p(-.26,5.26,-3.16),(.6,1.26,1.34),name='Gate')
+    for z in (-3.77,-2.55):
+        box('Steel',p(-.58,5.26,z),(.06,1.28,.06),name='Gate')
+    for y in np.arange(4.75,5.84,.17):
+        box('Steel',p(-.585,y,-3.74),(.065,.075,.075),name='Gate')
     # At 4.96 s the signal remains ahead after passing under the banner.
     mast=14
     box('Wall',p(mast,2.45,9.5),(.26,5.2,.26),name='StartSignal')
     box('Paint',p(mast,4.44,8.91),(.84,.16,1.96),name='StartSignal')
-    box('Dark',p(mast,5.24,8.53),(.62,1.44,1.36),name='StartSignal')
-    # Red drum below the signal shelf visible at 5 and 67.6 s.
-    for k in range(24):
-        a,b=k*pi/12,(k+1)*pi/12
-        def rim(t,h):
-            return p(mast+.69*cos(t),h,9.5+.69*sin(t))
-        for mat,lo,hi in [('Paint',3.22,3.32),('Kerb',3.32,4.21),('Paint',4.21,4.35)]:
-            quad(mat,[rim(t,h)
-                      for t,h in ((a,lo),(a,hi),(b,hi),(b,lo))],name='SignalDrum')
-        for h in (3.22,4.35):
-            quad('Paint',[p(mast,h,9.5),rim(a,h),rim(b,h)],
-                 [(0,0),(1,0),(0,1)],'SignalDrum',h>4)
-    for z in (8.22,8.84):
-        for y in (4.94,5.57):
-            for k in range(16):
-                def lens(t,r):
-                    return p(mast-.36,y+r*sin(t),z+r*cos(t))
-                a,b=k*pi/8,(k+1)*pi/8
-                quad('Mint' if y<5 else 'Dark',
-                     [lens(a,.245),lens(b,.245),lens(b,.025),lens(a,.025)],
-                     name='StartSignal')
-            box('Dark',p(mast-.46,y+.255,z),(.34,.035,.55),name='StartSignal')
+    box('Dark',p(mast,5.32,8.64),(.62,1.6,1.63),name='StartSignal')
+    for y in (3.25,4.31):
+        box('Paint',p(mast,y,9.5),(1.63,.13,1.65),name='StartSignal')
+    box('Kerb',p(mast,3.78,9.5),(1.55,.97,1.56),name='StartSignal')
+    pit_print('StartSignal','Coke',p(mast-.787,3.78,9.5),(1,0),1.56,.95)
+    pit_print('StartSignal','Coke',p(mast,3.78,8.71),(0,1),1.55,.95)
+    for z in (8.12,8.64,9.16):
+        for y in (4.82,5.32,5.82):
+            for k in range(12):
+                a,b=k*pi/6,(k+1)*pi/6
+                quad('Mint' if y<5 else 'Glass',[p(mast-.33,y,z)]+[
+                    p(mast-.33,y+.185*sin(t),z+.185*cos(t)) for t in (a,b)],
+                    [(0,0),(1,0),(0,1)],'StartSignal')
+            box('Dark',p(mast-.46,y+.209,z),(.34,.035,.44),name='StartSignal')
 
 
 def dunlop_arch():
-    # Four facets follow the roof outside the bend, R35 2:05-2:07.
+    # Four sections of open bleachers, exposed below the yellow signs.
     roof=[(1014,969),(1026,960),(1039,952),(1053,946),(1068,942)]
     for a,b in zip(roof,roof[1:]):
         origin,axis,w=roof_axis(a,b)
         part=facade(origin,axis,-1,'DunlopBuilding')
-        part('Wall',0,.05,0,w,6.4,5.6)
-        part('Steel',0,3.35,0,w+.3,.25,6.2)
+        part('Wall',0,-.82,0,w,3.42,5.6)
+        for j in range(7):
+            z=-2.4+j*.8
+            y=.91+j*.31
+            part('Paint',0,y,z,w+.24,.32,.82)
+            part('Steel',0,y+.23,z,w-.37,.13,.41)
+        for y in (1.6,2.06):
+            part('Paint',0,y,-2.84,w,.058,.07)
         part('Steel',0,4.1,-2.9,w-.08,1.24,.18)
-        for x in (-w*.35,w*.35):
-            part('Steel',x,3.9,-2.74,.12,1.5,.12)
+        for x in (-w*.44,0,w*.44):
+            part('Paint',x,1.97,-2.77,.102,4.29,.102)
+            part('Paint',x,3.37,2.69,.082,1.24,.082)
+        part('Paint',0,3.93,2.69,w+.34,.082,.082)
         normal=np.array([axis[1],-axis[0]])
         c=origin+xyz(-3.04*normal[0],4.1,-3.04*normal[1])
         sign_face('TrackSign','Dunlop',c,normal,w-.13,1.22)
+    # Only the upper facade and the distinctive rising roofline show over
+    # the last section of seating from the first hairpin exit.
+    origin,axis,w=roof_axis((1042,932),(1074,924))
+    part=facade(origin,axis,-1,'DunlopBuilding')
+    part('Paint',0,3.69,0,w,3.13,1.58)
+    part('Glass',0,4.74,-.8,w-.76,.67,.084)
+    def edge(x,y,z):
+        dx,dz=x*axis+z*np.array([axis[1],-axis[0]])
+        return origin+xyz(dx,y,dz)
+    for x in np.linspace(-w/2,w/2,6):
+        h=5.45+2.12*(x/w+.5)
+        part('Paint',x,(h+4)/2,-.94,.15,h-4,.15)
+    for z in (-1.46,1.22):
+        strut(edge(-w/2-.25,5.45,z),edge(w/2+.25,7.57,z),.24,'DunlopBuilding')
+    quad('Steel',[edge(x,y,z) for x,y,z in [(-w/2,5.45,-1.46),(w/2,7.57,-1.46),
+                   (w/2,7.57,1.22),(-w/2,5.45,1.22)]],name='DunlopBuilding',flip=True)
     i=873
     forward=xyz(tangent[i,0],0,tangent[i,1])
     def arch(k,r,x):
@@ -1066,15 +1102,20 @@ def corner_scenery():
         for row in range(6):
             z=-2+.8*row
             stand('Cement',0,1+.29*row,z,w,.32,.8)
-            stand('Steel',0,1.31+.29*row,z,w-1,.19,.41)
+            stand('Paint',0,1+.29*row,z-.41,w,.32,.05)
+            stand('Blue',0,1.26+.29*row,z,w-.5,.11,.41)
+        stand('Paint',0,3.12,2.43,w,1.18,.13)
+        stand('Blue',0,3.42,2.35,w,.34,.05)
         for x in (-w*.44,0,w*.44):
             for z in (-2.4,2.4):
-                stand('Steel',x,3.4,z,.16,5,.16)
-            stand('Steel',x,5.83,0,.15,.31,6)
+                stand('Paint',x,3.4,z,.16,5,.16)
+            stand('Paint',x,5.83,0,.15,.31,6)
+        for x in np.arange(-w/2+.4,w/2,.8):
+            stand('Paint',x,1.62,-2.44,.044,1.05,.044)
         for z in (-2.9,0,2.9):
             stand('Steel',0,6,z,w,.21,.13)
         for y in (1.6,2.1):
-            stand('Steel',0,y,-2.44,w,.07,.07)
+            stand('Paint',0,y,-2.44,w,.07,.07)
         stand('Wall',0,6.17,0,w+.3,.19,6)
         stand('Steel',0,6.31,0,w+.4,.11,6.2)
 
@@ -1130,9 +1171,22 @@ def back_straight():
     origin,axis,w=roof_axis((1040,1432),(983,1462))
     shed=facade(origin,axis,-1,'TrackBuilding')
     shed('Mint',0,.95,0,w,8.7,17)
-    shed('Mint',0,5.41,0,w+.6,.22,18)
-    shed('Paint',-w/2+3,5.58,0,6,.14,18)
+    # Shallow barrel roof. Close the two arched ends, without an interior.
+    def roof_point(x,z,drop=0):
+        dx,dz=axis*x+np.array([axis[1],-axis[0]])*z
+        return origin+xyz(dx,5.46+1.85*(1-(z/9)**2)-drop,dz)
+    for z in range(-9,9,2):
+        quad('Mint',[roof_point(x,r) for x,r in
+             ((-w/2-.3,z),(w/2+.3,z),(w/2+.3,z+2),(-w/2-.3,z+2))],name='TrackBuilding')
+        for end in (-1,1):
+            x=end*w/2
+            a,b=[roof_point(x,r) for r in (z,z+2)]
+            quad('Mint',[a*xyz(1,0,1)+xyz(0,5.28,0),b*xyz(1,0,1)+xyz(0,5.28,0),
+                         b,a],name='TrackBuilding',flip=end<0)
+            strut(roof_point(x+end*.31,z,.04),roof_point(x+end*.31,z+2,.04),
+                  .135,'TrackBuilding','Paint')
     shed('Paint',0,5.21,-8.9,w+.6,.19,.16)
+    shed('Mint',0,5.35,-8.9,w+.6,.27,.21)
     for x in range(-18,19,3):
         shed('Dark',x,3.96,-8.5,2.84,1.12,.1)
         shed('Steel',x,3.96,-8.57,.08,1.12,.08)
@@ -1206,39 +1260,79 @@ def paddock_office():
     hut('Wall',0,3.07,0,w+.96,.27,8.9)
     hut('Steel',0,3.25,0,w+1,.11,8.98)
 
-    # The tall dark enclosure next to the timing pylon is visible above
-    # the pit roof on both the S approach and the finish straight (2:35–36).
+    # The ground floor shares the garage wall. Three glazed levels above
+    # the deck are visible from the final bend, the straight and the S.
     cover=facade(xyz(-4.7,0,23.56),np.array([1,0]),1,'ControlRoom')
     cover('Cement',0,4.08,0,11.5,.48,10.2)
-    cover('Dark',0,9.44,0,11.08,10.3,9.53)
+    cover('Glass',0,9.2,0,11.08,9.9,9.53)
+    for y in (4.75,7.84,10.93,13.73):
+        cover('Paint',0,y,0,11.36,1.27,9.83)
+        cover('Steel',0,y-.62,0,11.46,.084,9.94)
     for side in (-1,1):
-        for y in np.arange(4.46,14.6,1.65):
-            cover('Steel',0,y,side*4.81,11.2,.045,.054)
-            cover('Steel',side*5.59,y,0,.054,.045,9.66)
-        for x in np.linspace(-5.57,5.57,6):
-            cover('Steel',x,9.36,side*4.84,.055,10.38,.06)
-        for z in np.linspace(-4.84,4.84,6):
-            cover('Steel',side*5.59,9.36,z,.06,10.38,.055)
-    cover('Steel',0,14.62,0,11.3,.17,9.87)
-    for x in (-5.2,1.8,4.8):
-        cover('Steel',x,15.32,3,.07,1.58,.07)
+        for x in np.linspace(-5.49,5.49,9):
+            cover('Paint',x,9,side*4.77,.085,9,.12)
+        for z in np.linspace(-4.73,4.73,8):
+            cover('Paint',side*5.54,9,z,.13,9,.087)
+        for x in (-5.46,5.46):
+            cover('Paint',x,9,side*4.68,.28,9,.3)
+    cover('Blue',0,14.31,0,11.67,2.05,10.06)
+    for side in (-1,1):
+        pit_print('ControlRoom','TC',xyz(-4.7,14.31,23.56+side*5.056),(0,-side),11.63,2.02)
+    pit_print('ControlRoom','TC',xyz(-10.56,14.31,23.56),(1,0),10.02,2.02)
+    cover('Steel',0,15.39,0,11.78,.12,10.13)
+    for x,z,h in [(-4.8,-2.9,1.8),(-1.84,2.7,2.7),(3.9,.53,3.6)]:
+        cover('Steel',x,15.43+h/2,z,.069,h,.069)
+        cover('Steel',x,15.88,z,.19,1,.19)
+        cover('Steel',x,15.18+h,z,.064,.06,.95)
 
-    # Open stepped seating and rails immediately behind the SEV panels.
+    # At the first hairpin the SEV panels follow the back of the seats.
+    # The gap between the wire fence and the print exposes the blue benches.
     for i in (621,628,635,642):
-        stand=building(i,1,4.34,'HairpinStand')
+        offset=width[i]+rightgap[i]+4.34
+        origin=pos(i,offset)
+        stand=facade(origin,tangent[i],1,'HairpinStand')
         for j in range(6):
             z=-2.12+.84*j
-            stand('Cement',0,.24+.27*j,z,10.5+.27*j,.22,.86)
-            stand('Steel',0,.44+.27*j,z,9.92+.27*j,.18,.48)
+            stand('Steel',0,.93+.32*j,z,10.5+.27*j,.15,.86)
+            stand('Blue',0,1.15+.32*j,z,9.92+.27*j,.14,.46)
         for x in (-4.26,0,4.26):
             for z in (-2.2,2.2):
-                stand('Steel',x,-.62+.24*z,z,.16,3.56,.16)
-            stand('Steel',x,2.11,2.28,.09,1.19,.09)
-        for y in (2.08,2.6):
-            stand('Steel',0,y,2.28,12,.06,.07)
+                stand('Paint',x,.42+.35*z,z,.16,3.1,.16)
+            stand('Steel',x,3.57,2.64,.1,2.49,.1)
+        stand('Steel',0,4.04,2.69,12.12,1.55,.13)
+        for x in (-3,3):
+            dx,dz=x*tangent[i]+2.59*lateral[i]
+            sign_face('HairpinStand','Sev',origin+xyz(dx,4.04,dz),lateral[i],5.98,1.49)
+        for x in (-5.1,5.1):
+            for z in (-2.12,0,2.12):
+                stand('Paint',x,1.98+.38*z,z,.07,1.25,.07)
+            dx,dz=x*tangent[i]
+            a,b=2.12*lateral[i]
+            strut(origin+xyz(dx-a,1.79,dz-b),origin+xyz(dx+a,3.41,dz+b),
+                  .071,'HairpinStand','Paint')
 
 
 def service_buildings(site):
+    # Only the parapet and upper window bands of the distant south works
+    # appear above the first hairpin boards. No hidden floors or rear wall.
+    origin,axis,w=roof_axis((1003,1580),(920,1624))
+    inward=np.array([-axis[1],axis[0]])
+    if inward @ (pos(516)-origin)[[0,2]]<0:
+        inward=-inward
+    def face(mat,u,y,r,span,h):
+        x,z=u*axis+r*inward
+        sign_face('SouthWorks',mat,origin+xyz(x,y,z),-inward,span,h)
+    face('Steel',0,7.15,0,w,16.3)
+    face('Dark',0,15.42,.15,w+.38,.28)
+    for u in np.linspace(-w/2+.16,w/2-.16,9):
+        face('Dark',u,10.15,.12,.19,10.3)
+    for u in np.linspace(-w/2,w/2,9)[:-1]+w/16:
+        for shift in (-1.21,0,1.21):
+            face('Glass',u+shift,13.02,.16,.82,.82)
+        face('Glass',u,9.8,.16,3.36,1.52)
+        face('Steel',u,9.8,.21,.12,1.52)
+        face('Steel',u,15.79,0,1.13,.54)
+
     # Low roofs visible from the first hairpin, final bend and home straight.
     for a,b,depth,h,colour in [
             ((867,1176),(859,1205),15,3.5,3),
@@ -1258,12 +1352,28 @@ def service_buildings(site):
     origin,axis,w=roof_axis((1114,1046),(1173,1073))
     origin[1]=site.ground_levels(origin[None,[0,2]])[0]
     normal=np.array([axis[1],-axis[0]])
+    side=-1
     if normal @ (origin-pos(703))[[0,2]]<0:
         normal=-normal
-    board=facade(origin,axis,1,'InfieldBoard')
+        side=1
+    board=facade(origin,axis,side,'InfieldBoard')
     board('Steel',0,5.24,0,w,2.84,.19)
-    for x in np.linspace(-w/2+.2,w/2-.2,7):
-        board('Steel',x,2.9,0,.19,7.4,.29)
+    board('Blue',0,3.27,1.72,w+.64,.25,4.5)
+    board('Paint',0,3.67,-.52,w+.64,.068,.07)
+    bays=np.linspace(-w/2+.2,w/2-.2,7)
+    def frame(x,y,z):
+        dx,dz=x*axis+z*normal
+        return origin+xyz(dx,y,dz)
+    for x in bays:
+        for z in (-.25,3.51):
+            board('Paint',x,.82,z,.17,4.81,.19)
+        board('Paint',x,3.42,-.49,.09,.78,.09)
+        board('Steel',x,3.26,.18,.14,6.74,.17)
+        board('Steel',x,3.03,1.72,.13,.22,4.55)
+        strut(frame(x,.24,3.51),frame(x,3.03,-.25),.09,'InfieldBoard')
+    for a,b in zip(bays,bays[1:]):
+        for u,v in ((a,b),(b,a)):
+            strut(frame(u,.15,3.51),frame(v,3.08,3.51),.077,'InfieldBoard')
     sign_face('InfieldBoard','TrackBoards',origin+xyz(-.19*normal[0],5.24,-.19*normal[1]),
               normal,w,2.73,(.026,.21))
 
@@ -1336,23 +1446,32 @@ def surroundings():
         x=start+length/2
         block('Wall',x,1.8,z+6,length,4.6,8)
         block('Paint',x,4.17,z+4.8,length+.6,.32,11)
-        block('Yellow',x,4.44,z-.65,length+.6,.28,.18)
-        block('Kerb',x,4.64,z-.65,length+.6,.12,.18)
+        block('Paint',x,4.37,z-.74,length+.6,.39,.19)
+        for h in (4.96,5.54):
+            block('Steel',x,h,z-.55,length,.066,.07,'PitFascia')
+        for u in np.linspace(start,start+length,2*n+1):
+            block('Steel',u,4.94,z-.55,.071,1.23,.071,'PitFascia')
         for j in range(n):
             u=start+j*5
             block('Dark',u+2.5,1.88,z+1.94,4.68,3.68,.16)
             block('Wall',u+.14,1.85,z+.45,.28,4.4,.8)
             block('Steel',u+2.5,3.63,z+.46,4.7,.28,.32)
             block('Lamp',u+2.5,3.44,z+.46,2.2,.07,.15)
-            strut(xyz(u+.14,2.44,z+.1),xyz(u+.14,4,z-.65),.19,'PitBrace')
-            if u>=41:
-                block('Steel',u+2.5,4.99,z-.59,4.98,.6,.11,'PitFascia')
-                sign_face('PitFascia','Advan' if j%3==0 else 'Bridgestone',
-                          xyz(u+2.5,4.99,z-.69),(0,1),4.95,.58)
+            strut(xyz(u+.14,2.44,z+.1),xyz(u+.14,4,z-.65),.24,'PitBrace','Paint')
+            block('Steel',u+2.5,4.75,z-.84,4.98,.68,.1,'PitFascia')
+            front=xyz(u+2.5,4.75,z-.91)
+            if start<0:
+                pit_print('PitFascia','Mazda',front,(0,1),4.96,.66)
+            elif j%2==0:
+                pit_print('PitFascia','Battlax',front,(0,1),4.96,.66)
+            else:
+                sign_face('PitFascia','Bridgestone',front,(0,1),4.96,.66)
 
     def office(x,z,w,d,h,base=0):
         block('Wall',x,(h+base-3.4)/2,z,w,h+base+3.4,d,'Office')
-        block('Dark',x,h+base-1.28,z,w+.12,1.45,d+.12,'Office')
+        block('Glass',x,h+base-1.28,z,w+.12,1.45,d+.12,'Office')
+        for v in np.linspace(-d/2,d/2,int(d/1.5)+1):
+            block('Paint',x-w/2,h+base-1.28,z+v,.23,1.55,.11,'Office')
         for u in np.linspace(-w/2,w/2,int(w/2)+1):
             for side in (-1,1):
                 block('Paint',x+u,h+base-1.28,z+side*d/2,.12,1.55,.24,'Office')
@@ -1434,46 +1553,63 @@ def surroundings():
             h=2.25+.31*row
             r=.42+.82*row
             stand('Cement',0,h-.1,r,w,.2,.82)
-            stand('Steel',0,h-.26,r-.37,w,.32,.08)
+            stand('Paint',0,h-.16,r-.405,w,.32,.08)
             for u in (-w/3,0,w/3):
-                stand('Mint',u,h+.15,r,w/3-1.15,.26,.42)
-                stand('Steel',u,h+.36,r+.22,w/3-1.15,.34,.08)
+                stand('Blue',u,h+.12,r,w/3-1.15,.14,.41)
+        stand('Paint',0,5.64,8.17,w,1.28,.14)
+        stand('Blue',0,5.92,8.08,w,.32,.06)
         # Elevated stands with exposed rakers and braced bays (6, 68 s).
         bays=np.linspace(-w/2+.3,w/2-.3,9)
         for a,b in zip(bays,bays[1:]):
             for l,r in ((a,b),(b,a)):
-                strut(xyz(x+l,-.4,z-1.2),xyz(x+r,2.1,z-1.2),.105,'Grandstand')
+                strut(xyz(x+l,-.4,z-1.2),xyz(x+r,2.1,z-1.2),.105,'Grandstand','Paint')
         for u in bays:
-            stand('Steel',u,2.55,7.8,.24,11.8,.24)
-            stand('Steel',u,-.55,1.2,.19,5.5,.19)
-            strut(xyz(x+u,1.84,z),xyz(x+u,4.86,z-8),.22,'Grandstand')
-            strut(xyz(x+u,5.6,z-7.8),xyz(x+u,8.2,z-2),.16,'Grandstand')
-            stand('Steel',u,8.24,4.1,.18,.32,9.6)
-            stand('Steel',u,2.71,0,.08,1.3,.08)
-        stand('Steel',0,3.32,0,w,.09,.09)
+            stand('Paint',u,2.55,7.8,.24,11.8,.24)
+            stand('Paint',u,-.55,1.2,.19,5.5,.19)
+            strut(xyz(x+u,1.84,z),xyz(x+u,4.86,z-8),.22,'Grandstand','Paint')
+            strut(xyz(x+u,5.9,z-7.8),xyz(x+u,8.2,z-2),.16,'Grandstand','Paint')
+            stand('Paint',u,8.24,4.1,.18,.32,9.6)
+            stand('Paint',u,2.71,0,.08,1.3,.08)
+        stand('Paint',0,3.32,0,w,.09,.09)
         stand('Wall',0,8.52,4.1,w+1,.24,9.8)
-        stand('Steel',0,8.58,-.8,w+1,.31,.12)
+        stand('Paint',0,8.58,-.8,w+1,.31,.12)
         # Exposed roof purlins and cross rails on the front safety railing.
         for r in (1,3,5,7):
             stand('Steel',0,8.31,r,w,.2,.12)
         for h in (2.59,2.94):
-            stand('Steel',0,h,0,w,.045,.045)
+            stand('Paint',0,h,0,w,.045,.045)
         # Rear diagonal bracing and stair flights at the aisle ends.
         for a,b in zip(bays,bays[1:]):
             strut(xyz(x+a,.32,z-7.8),xyz(x+b,5.17,z-7.8),.13,'Grandstand')
         for end in (-1,1):
+            edge=end*w/2
+            # Upturned edge of the stepped deck, visible end-on from the bend.
+            for h,t in ((1.92,.42),(2.76,.064),(3.34,.074)):
+                strut(xyz(x+edge,h,z),xyz(x+edge,h+3.1,z-8.2),t,'Grandstand','Paint')
+            for j in range(11):
+                stand('Paint',edge,2.72+.31*j,.82*j,.063,1.24,.066)
             for j in range(12):
                 stand('Cement',end*(w/2+3.65-.3*j),.1+.18*j,1.4,.31,.18,2.8)
             for r in (.09,2.71):
-                for j in (0,5,11):
+                for j in (0,3,6,9,11):
                     stand('Paint',end*(w/2+3.65-.3*j),.67+.18*j,r,.06,1.04,.06)
-                strut(xyz(x+end*(w/2+3.65),1.19,z-r),xyz(x+end*(w/2+.35),3.17,z-r),.08,'Grandstand')
+                for h,t in ((-.05,.39),(.71,.052),(1.19,.08)):
+                    strut(xyz(x+edge+end*3.65,h,z-r),xyz(x+edge+end*.35,h+1.98,z-r),
+                          t,'Grandstand','Paint')
+        # The first bay has a tall white screen frame. The press box sits
+        # at the rear of the steps, leaving the lower rows in front of it.
+        for r in (0,2.72,5.44,8.16):
+            stand('Paint',-w/2,5.31,r,.14,6.18,.14)
+        for h in (4.89,6.55,8.19):
+            stand('Paint',-w/2,h,4.08,.13,.135,8.24)
         if x==3:
-            stand('Steel',0,4.55,1.98,6.6,.35,4.1)
-            stand('Glass',0,5.94,1.98,6.4,2.5,3.9)
-            for u in np.linspace(-3.19,3.19,6):
-                stand('Paint',u,5.94,0,.082,2.51,.1)
-            stand('Steel',0,7.27,1.98,6.85,.16,4.4)
+            stand('Paint',0,5.23,6.2,12.2,1.22,4.21)
+            stand('Glass',0,6.99,6.2,12,2.3,4.06)
+            for u in np.linspace(-5.97,5.97,11):
+                stand('Paint',u,6.99,4.14,.085,2.33,.1)
+            for r in np.linspace(4.2,8.2,5):
+                stand('Paint',-6,6.99,r,.1,2.33,.085)
+            stand('Paint',0,5.85,6.2,12.45,.2,4.47)
 
     # The 2nd hairpin mast is on the right beyond the fence end (3:08).
     # The final bend light stands by the green hall, past the trees (3:23).
@@ -1540,7 +1676,7 @@ def woodland(site):
     from shapely import Polygon
     roofs=[]
     for (name,mat),parts in groups.items():
-        if name not in ('Office','FinalShed','FinalStand','TrackBuilding',
+        if name not in ('Office','FinalShed','FinalStand','TrackBuilding','DunlopBuilding',
                         'Workshop','Grandstand','Shelter','HomeRoof','TurnPost'):
             continue
         for pts,_,_ in parts:

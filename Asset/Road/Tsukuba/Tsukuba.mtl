@@ -31,6 +31,14 @@ d 1
 map_Kd Asphalt.dds
 map_Ns TC_Detail.dds
 
+newmtl Blue
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Blue.dds
+
 newmtl Bridgestone
 Kd 1 1 1
 Ks 0.035 0.035 0.035
@@ -237,6 +245,14 @@ Metallic 0
 Roughness 0.82
 d 1
 map_Kd PitLimit.dds
+
+newmtl PitSigns
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd PitSigns.dds
 
 newmtl Potenza
 Kd 1 1 1

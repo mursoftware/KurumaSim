@@ -58,7 +58,7 @@ site_faces={}
 ground_names={'Ground'}
 site_names=ground_names | {'Workshop','InfieldPost','PaddockOffice','HairpinStand',
                            'Shelter','ControlRoom','TurnPost','Woodland','TreeLine',
-                           'HomeBoard','HomeRoof','InfieldBoard'}
+                           'HomeBoard','HomeRoof','InfieldBoard','SouthWorks'}
 removed={'Trunks','Winter','Parking','Yard','BayLines','Fields','Oval','OvalLine',
          'EastCourse','EastLine','Helipad','Bank','Pond','ServiceRoad'}
 vc=uv=normals=faces=cameras=0
@@ -120,7 +120,7 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
         if name.startswith('Sponge_'): sponge.append(ids)
         if name.startswith(('Gate_','StartSignal_','DunlopArch_','Streetlight_',
                             'BrakeBoard_','TrackSign_','ArchFoot_','FenceBrace_',
-                            'Canopy_','PitFascia_','Grandstand_','TimingTower_',
+                            'Canopy_','PitFascia_','Grandstand_','TimingTower_','DunlopBuilding_',
                             'PitSignal_','ExitHall_','PitMerge_','MergeCone_','#Divider_',
                             'ScreenGrid_','PowerLine_','CornerBoard_','HairpinPost_',
                             'SafetyMesh_','SoundWall_','Windbreak_','Floodlight_',
@@ -210,13 +210,16 @@ assert maps['Cement']==(1024,1024)
 assert {'Net','Wall','Armco','Steel'} <= maps.keys()
 assert maps['SpongeGold']==maps['SpongeIvory']==(2048,2048)
 assert advert_faces=={'Advert_Wing':432,'Advert_PitBlue':16,'Advert_Yokohama':88,
-                      'Advert_Advan':120,'Advert_Sev':48,'Advert_Bridgestone':128,
+                      'Advert_Advan':120,'Advert_Bridgestone':128,
                       'Advert_Potenza':64},advert_faces
 assert maps['Acoustic']==(1024,1024)
 assert all(maps[k[7:]]==(2048,512) for k in advert_faces)
 assert maps['Grass']==(4096,4096)
 assert all(maps[m]==(2048,2048) for m in ('Kerb','Chalk','KerbRubber','ChalkRubber','Stone','Mint','Paint','Lane'))
-assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==51
+assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==53
+assert maps['Blue']==(1024,1024) and maps['PitSigns']==(2048,1024)
+assert maps['Sev']==(2048,512) and len(site_faces['HairpinStand_Sev'])==8*2
+assert p[site_faces['HairpinStand_Sev']][...,1].min()>p[site_faces['HairpinStand_Blue']][...,1].max()
 assert maps['TreeBelt']==(2048,1024)
 assert maps['TrackBoards']==(1024,512)
 for key in ('HomeBoard_TrackBoards','InfieldBoard_TrackBoards'):
@@ -280,14 +283,26 @@ check_plan(p[site_faces['InfieldBoard_TrackBoards']].mean(axis=(0,1))[None],[(11
 heads=p[landmarks['Floodlight_Chalk']].reshape(-1,4,12,3,3).mean(axis=(1,2,3))
 check_plan(heads[2:3],[(1079,1122)],.3)
 for name,pixel in [('TrackBuilding_Mint',(1012,1447)),('FinalShed_Wall',(707,1307))]:
-    check_plan(p[landmarks[name]].reshape(1,-1,3).mean(axis=1),[pixel],1)
+    # Use the centre of the footprint. A triangle mean weights the detailed
+    # eave on the track side more heavily than the opposite side.
+    shell=p[landmarks[name]].reshape(-1,3)
+    check_plan(((shell.min(axis=0)+shell.max(axis=0))/2)[None],[pixel],1)
+roof=p[landmarks['TrackBuilding_Mint']].reshape(-1,3)
+assert 7.2<(roof[:,1].max()+pos(-36)[1])<7.4
 assert p[landmarks['TimingTower_Dark']][...,1].max()>14
 lines=p[landmarks['PowerLine_Steel']].reshape(2,6,16,12,3,3)
 assert lines[...,1].min()>19
 assert len(landmarks['ScreenGrid_Paint'])==96*8*2
 assert len(landmarks['FenceBrace_Steel'])==20*12
 assert len(landmarks['Canopy_Yellow'])==2*12
-assert len(landmarks['PitFascia_Advan'])+len(landmarks['PitFascia_Bridgestone'])==14*2
+assert len(landmarks['PitFascia_Bridgestone'])==10*2
+assert len(landmarks['PitFascia_PitSigns'])==(7+10)*2
+assert len(site_faces['ControlRoom_PitSigns'])==3*2
+assert len(landmarks['StartSignal_PitSigns'])==2*2
+assert p[landmarks['Gate_Dark']][...,1].min()-pos(0)[1]+pos(-36)[1]>4.5
+assert len(landmarks['DunlopBuilding_Steel'])>=4*7*12
+assert len(landmarks['Grandstand_Blue'])==2*(10*3+1)*12
+assert len(landmarks['FinalStand_Blue'])==4*(6+1)*12
 assert len(landmarks['Grandstand_Cement'])==2*(10+2*12)*12 # benches and two stair flights
 assert [len(landmarks['BrakeBoard_M'+str(n)]) for n in (50,100,150,200)]==[10,10,6,2]
 assert not set(maps).intersection({'Gantry','Bridge','Slogan','Garage','Bay','TreeCrown','Braking'})

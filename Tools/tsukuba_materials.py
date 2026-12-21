@@ -420,6 +420,19 @@ def sponge_covers():
         field=Image.fromarray(random.standard_normal((h,w),dtype='f'))
         return np.asarray(field.resize((1536,512),Image.Resampling.BICUBIC))
 
+    # Faded ink on the draped covers at T1. Warp the print with the sagging
+    # middle of the canvas before applying mud and rubber streaks.
+    stamp=Image.new('L',(1536,512))
+    print_text(stamp,'TSUKUBA',255,(419,163,1124,269),'ariblk.ttf',.23)
+    print_text(stamp,'CIRCUIT',255,(523,287,1025,348),'arialbd.ttf',.17,32)
+    draw=ImageDraw.Draw(stamp)
+    for j in range(3):
+        y0=122+41*j
+        for a,d in [(98,1),(1438,-1)]:
+            draw.polygon([(a+38*d*j,y0),(a+281*d,y0+68),(a+274*d,y0+95)],255)
+    sy=np.clip(((y-.083*np.sin(pi*x)**2+.023*np.sin(26*x))*511).astype('i'),0,511)
+    ink=np.asarray(stamp)[sy,np.arange(1536)]/255.
+    canvas=[(239,239,231),(201,177,139),(224,217,191),(231,225,209)]
     for name,base in [('SpongeGold',(159,87,49)),('SpongeIvory',(222,216,194))]:
         atlas=Image.new('RGB',(2048,2048))
         for row in range(4):
@@ -428,7 +441,12 @@ def sponge_covers():
             patch=grain(19,8)*.12+grain(98,32)*.08+grit*.07
             mud=np.clip(.12+.66*y**3+patch+.065*grain(310,5),0,.9)
             mud+=.48*(grit>2.55-1.28*y**3)
-            cloth=light[:,:,None]+np.array(base)
+            cloth=light[:,:,None]+np.array(canvas[row] if name=='SpongeIvory' else base)
+            if name=='SpongeIvory':
+                fold=y-.16-.33*np.maximum(0,np.sin(pi*x))**.75
+                cloth+=(11*np.sin(75*fold)*np.exp(-6*fold**2))[:,:,None]
+                if row==3:
+                    cloth-=(ink*np.clip(.79+grit*.083,0,1))[:,:,None]*[160,142,93]
             cloth+=(np.array([69,51,34])-cloth)*np.minimum(mud,.96)[:,:,None]
             # Offset, broken rubber scuffs rather than a continuous stripe.
             for _ in range((1,3,0,2)[row]):
@@ -470,41 +488,69 @@ def wall_signs():
     return {'Sev','Wing','PitBlue'}
 
 
+def circuit_mark(im,rect,ink):
+    # Narrow outlined TC monogram with two lines of lettering to its right.
+    x,y,w,h=rect
+    def point(u,v):
+        return round(x+u*w),round(y+v*h)
+    draw=ImageDraw.Draw(im)
+    for line in [[(.01,.03),(.34,.03)],[(.01,.18),(.11,.18),(.06,.94),
+            (.135,.94),(.184,.18),(.26,.18)],[(.46,.04),(.46,.19),(.386,.19),
+            (.316,.26),(.271,.41),(.265,.61),(.299,.74),(.35,.81),(.419,.81),
+            (.409,.96),(.321,.96),(.248,.89),(.198,.76),(.18,.57),(.2,.38),
+            (.25,.21),(.337,.08),(.406,.04),(.46,.04)]]:
+        draw.line([point(u,v) for u,v in line],ink,max(2,round(h*.047)),joint='curve')
+    for label,v,r in [('TSUKUBA',.36,.99),('CIRCUIT',.7,.86)]:
+        print_text(im,label,ink,(*point(.46,v),*point(r,v+.245)),'arialbd.ttf',.17)
+
+
+def pit_signs():
+    # Four prints share one atlas. Keep the gutters the colour of the print.
+    white='#f9f8f1'
+    im=Image.new('RGB',(2048,1024),'#123d8e')
+    circuit_mark(im,(189,44,1670,266),white)
+    draw=ImageDraw.Draw(im)
+    draw.rectangle((0,370,2047,1023),'#17191f')
+    draw.rectangle((0,603,2047,643),'#bf1823')
+    print_text(im,'BATTLAX',white,(337,414,1711,571),'ariblk.ttf',.28)
+    draw.rectangle((0,658,1023,1023),'#b40d1a')
+    print_text(im,'Coca-Cola',white,(122,725,902,938),'georgiaz.ttf',.13)
+    print_text(im,'MAZDA SPIRIT RACING',white,(1060,789,2012,893),'arialbd.ttf',0,24)
+    dds('PitSigns',im)
+
+
 def landmark_signs():
     global rng
     rng=np.random.default_rng(873)
     white='#f5f4ee'
-    im=Image.new('RGB',(4096,256),'#123981')
+    im=Image.new('RGB',(4096,256),'#123d8e')
     draw=ImageDraw.Draw(im)
-    def tc(x,ink):
-        print_text(im,'TC',ink,(x+48,34,x+284,218),'arialbd.ttf',.27)
-        print_text(im,'TSUKUBA',ink,(x+260,87,x+740,155),'ariblk.ttf',.25)
-        print_text(im,'CIRCUIT',ink,(x+263,163,x+480,201),'arialbd.ttf',.21)
-    tc(0,white)
-    tc(3328,white)
-    for x in (768,2304):
-        draw.rectangle((x,0,x+1023,255),'#e7530f')
-        draw.line([(x+290,0),(x+57,157),(x+96,214),(x+394,214),
-                   (x+438,180),(x+309,133),(x+200,167),(x+163,139),(x+401,0)],
-                  white,22,joint='curve')
-        print_text(im,'course','#341f19',(x+368,76,x+592,125),'arialbd.ttf',.24)
-        print_text(im,'2000','#251c15',(x+588,35,x+968,128),'arialbd.ttf',.23)
-    draw.rectangle((1792,0,2303,255),white)
-    for j in range(6):
-        for k in range(j%2,12,2):
-            draw.rectangle((1792+k*43,j*43,1834+k*43,j*43+42),'#202432')
+    for x in (0,3072):
+        circuit_mark(im,(187+x,31,650,191),white)
+    for x in (1024,2368):
+        draw.rectangle((x,0,x+703,255),'#e46a1d')
+        draw.line([(x+218,0),(x+94,133),(x+128,224),(x+405,224),
+                   (x+437,187),(x+351,151),(x+244,188),(x+174,129),(x+275,17)],
+                  white,20,joint='curve')
+        print_text(im,'course','#341f19',(x+244,69,x+429,121),'arialbd.ttf',.19)
+        print_text(im,'2000','#251c15',(x+448,39,x+656,122),'arialbd.ttf',.18)
+    draw.rectangle((1728,0,2367,255),white)
+    for j in range(4):
+        for k in range(j%2,6,2):
+            draw.rectangle((1728+k*64,j*64,1791+k*64,j*64+63),'#17181d')
+    circuit_mark(im,(2122,68,236,117),'#164287')
     panel('GateFace',im)
 
     # Unrolled sidewall. The mesh bends both the lettering and shoulder ribs.
     y=np.arange(512)[:,None]/511
-    grain=rng.normal(0,4,(512,8192))+16*np.sin(4*y)-45*np.cos(2*pi*y)
-    im=raster(grain[:,:,None]+np.array([105,112,119]))
+    grain=rng.normal(0,3,(512,8192))+7*np.sin(4*y)-16*np.cos(2*pi*y)
+    im=raster(grain[:,:,None]+np.array([46,51,56]))
     draw=ImageDraw.Draw(im)
-    for h,ink,w in [(4,white,6),(93,'#535a60',4),(411,'#d4d7d7',4),(500,'#42484d',8)]:
+    for h,ink,w in [(4,'#62676d',6),(82,'#535a60',4),(425,'#565c61',4),(500,'#42484d',8)]:
         draw.line((0,h,8191,h),ink,w)
     for x in range(0,8192,256):
-        draw.polygon([(x,70),(x+175,36),(x+202,6),(x+227,6),(x+198,60),(x,82)],'#a2abb1')
-    for x,w,b,t in [(2680,3120,116,389),(406,770,207,305),(7090,770,207,305)]:
+        draw.polygon([(x,70),(x+175,36),(x+202,6),(x+227,6),(x+198,60),(x,82)],'#484d51')
+    for x,w,b,t in [(2656,3280,96,407),(406,770,207,305),(7090,770,207,305)]:
         print_text(im,'DUNLOP','#30383d',(x-4,b-4,x+w+4,t+4),'georgiab.ttf',.23,14)
         print_text(im,'DUNLOP',white,(x,b,x+w,t),'georgiab.ttf',.23,14)
         r=t-b
@@ -534,10 +580,11 @@ def signage():
             d.polygon([(1128,430),(1354,48),(1946,48),(1720,430)],fill=red)
             print_text(im,'ADVAN',white,(103,156,1948,397),'ariblk.ttf',.28)
         elif name=='Yokohama':
-            for x in [64,105,146]:
-                d.polygon([(x,103),(x+31,103),(x+119,229),(x+173,103),(x+206,103),
-                           (x+135,273),(x+135,413),(x+101,413),(x+101,270)],fill=red)
-            print_text(im,'YOKOHAMA',white,(391,143,1965,372),'ariblk.ttf')
+            for x in (33,91,149):
+                d.polygon([(x,92),(x+39,92),(x+183,245),(x+21,420),
+                           (x-18,420),(x+142,245)],fill=red)
+                d.polygon([(x+180,186),(x+267,92),(x+305,92),(x+200,206)],fill=red)
+            print_text(im,'YOKOHAMA',white,(476,149,2002,362),'arialbd.ttf')
         elif name=='Bridgestone':
             print_text(im,'BRIDGESTONE','#202226',(70,135,1978,373),'ariblk.ttf',.23)
             d.polygon([(71,236),(93,126),(205,126)],fill=red)
@@ -839,6 +886,7 @@ def textures():
     wall_signs()
     sponge_covers()
     landmark_signs()
+    pit_signs()
     corner_signs()
     track_boards()
     site_materials()

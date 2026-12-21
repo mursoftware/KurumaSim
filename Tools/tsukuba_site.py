@@ -40,7 +40,8 @@ TREE_LINES = [
     (3, 117, [(1452,1353,11),(1491,1384,15),(1552,1349,11),(1593,1246,13),
               (1619,1178,14),(1639,1074,13),(1659,978,16),(1674,893,12),
               (1691,795,16),(1686,741,10)]),
-    (0, 95, [(1704,804,6),(1709,745,12),(1671,703,8),(1604,646,6)]),
+    (0, 95, [(1704,804,6),(1709,745,12),(1671,703,8),(1604,646,6),
+             (1591,617,10),(1553,577,7)]),
     # North of the Dunlop arch. Dip below the barriers at the hairpin,
     # so the isolated group of evergreens remains the dominant landmark.
     (3, 120, [(1504,552,8),(1418,508,6),(1356,464,11),(1260,424,14),(1201,409,8)]),
@@ -198,6 +199,9 @@ class Site:
             # and just outside the end of the covered stand (2:54 and 3:24).
             ([(1147,1283),(1123,1304),(1115,1320),(1116,1336)], 15.8, 1.),
             ([(946,1462),(921,1459),(905,1463)], 12., 1.),
+            # Short clump between the yellow panels and the rising roof
+            # on the Dunlop approach. Keep the rest of this skyline open.
+            ([(1017,943),(1033,933)], 9.4, 0.),
         ]
         protected = sh.union_all([self.footprint, *roofs])
         sh.prepare(protected)
