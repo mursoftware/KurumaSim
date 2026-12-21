@@ -9,6 +9,43 @@ LIMIT = 476.
 STEP = LIMIT / 32767
 EXTENT = (-364, -354, 440, 474)
 
+# Distant silhouettes on the outside of TC2000. Coordinates use the same
+# aerial pixels as the near trees. Heights are measured to the top of
+# each card. The cutout varies the actual crowns. Leave the infield open.
+# (atlas row, horizontal repeat in metres, [(u, v, height), ...])
+TREE_LINES = [
+    # West side. The small wood beside T1 is seen again through the fence
+    # on the way out of the final bend (R35 2:39 and 3:27–3:30).
+    (1, 104, [(625,608,5),(671,645,17),(702,689,19),(689,744,13),(664,767,4)]),
+    (0, 121, [(754,576,8),(678,623,13),(598,686,19),(541,681,16),
+              (515,734,18),(498,852,15),(470,942,16),
+              (428,1021,10),(454,1140,18)]),
+    (3, 78, [(566,1139,6),(618,1164,11),(668,1177,8),(695,1170,4)]),
+    (0, 112, [(636,1186,6),(578,1197,15),(498,1272,18),(479,1348,13),
+              (433,1390,17),(381,1504,11)]),
+    # South-west grove behind the open seats. A lower, more distant strip
+    # continues beyond the workshop roofs in the approach to the final bend.
+    (0, 128, [(653,1342,7),(660,1403,16),(667,1468,18),(685,1531,16),
+              (746,1590,15),(799,1572,14),(914,1667,18),(1013,1686,12),(1115,1670,19),
+              (1227,1653,15),(1286,1575,17),(1323,1473,13)]),
+    (2, 82, [(898,1464,9),(929,1476,15),(952,1472,12),(973,1481,5)]),
+    # Back straight. Keep the winter branches in front of a dark, lower
+    # understorey. The far edge rises behind the first hairpin signs.
+    (2, 93, [(1357,1276,8),(1259,1196,12),(1213,1209,13),(1168,1280,13),
+             (1127,1323,11),(1110,1337,2)]),
+    (1, 130, [(1110,1337,2),(1144,1359,17),(1250,1443,18),(1313,1494,21),
+              (1384,1449,15),(1452,1353,11)]),
+    # The east boundary seen through the 80R mesh and over the guardrail
+    # leaving the second hairpin. Keep the skyline below the power lines.
+    (3, 117, [(1452,1353,11),(1491,1384,15),(1552,1349,11),(1593,1246,13),
+              (1619,1178,14),(1639,1074,13),(1659,978,16),(1674,893,12),
+              (1691,795,16),(1686,741,10)]),
+    (0, 95, [(1704,804,6),(1709,745,12),(1671,703,8),(1604,646,6)]),
+    # North of the Dunlop arch. Dip below the barriers at the hairpin,
+    # so the isolated group of evergreens remains the dominant landmark.
+    (3, 120, [(1504,552,8),(1418,508,6),(1356,464,11),(1260,424,14),(1201,409,8)]),
+]
+
 
 def circuit_outline(edges, link):
     outer, inner = [Polygon(edge[:, [0, 2]]) for edge in edges]
@@ -115,6 +152,27 @@ class Site:
         delta = np.sum((xz-a[:,[0,2]])*n[:,[0,2]], axis=1)
         return a[:,1]-delta/n[:,1]
 
+    def tree_lines(self, roofs):
+        """Ground the long cards at each bend and carry U across the joins."""
+        protected = sh.union_all([self.footprint, *roofs])
+        for row, repeat, knots in TREE_LINES:
+            uvh = np.array(knots)
+            xz = self.xz(uvh[:,:2])
+            line = LineString(xz)
+            assert self.bounds.contains(line) and line.disjoint(protected), knots
+            distances = np.linalg.norm(np.diff(xz,axis=0),axis=1)
+            u = np.r_[0, np.cumsum(distances)]/repeat
+            ground = self.ground_levels(xz)
+            base = np.column_stack((xz[:,0],ground-.8,xz[:,1]))
+            top = base.copy()
+            top[:,1] = ground+uvh[:,2]
+            # Each 256 px strip in TreeBelt has a clear margin above the
+            # crowns (y=16) and a solid band below the trunks (y=235).
+            v0,v1 = 1-(row*256+np.array([235,16]))/1024
+            for i,(u0,u1) in enumerate(zip(u,u[1:])):
+                yield ([base[i],base[i+1],top[i+1],top[i]],
+                       [(u0,v0),(u1,v0),(u1,v1),(u0,v1)])
+
     def trees(self, roofs):
         """Trace only the silhouettes visible over the barriers from the car."""
         # Trunk lines in photo pixels, height in metres, deciduous fraction.
@@ -136,6 +194,10 @@ class Site:
             # The same short skyline is visible through the open right at
             # 80R and above the guardrail at the hairpin exit (3:04, 3:14).
             ([(1629,1092),(1616,1168)], 11.6, .08),
+            # Bare crowns across the first hairpin from the MATSUNAGA sign,
+            # and just outside the end of the covered stand (2:54 and 3:24).
+            ([(1147,1283),(1123,1304),(1115,1320),(1116,1336)], 15.8, 1.),
+            ([(946,1462),(921,1459),(905,1463)], 12., 1.),
         ]
         protected = sh.union_all([self.footprint, *roofs])
         sh.prepare(protected)

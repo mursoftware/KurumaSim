@@ -1239,10 +1239,11 @@ def paddock_office():
 
 
 def service_buildings(site):
-    # Only the low buildings seen at the first hairpin and the final bend.
+    # Low roofs visible from the first hairpin, final bend and home straight.
     for a,b,depth,h,colour in [
             ((867,1176),(859,1205),15,3.5,3),
-            ((1007,1495),(1044,1473),27,4.8,0)]:
+            ((1007,1495),(1044,1473),27,4.8,0),
+            ((744,735),(821,758),15,3.3,0)]:
         origin,axis,w=roof_axis(a,b)
         d=depth*scale
         origin[1]=site.elevation(origin[None,[0,2]])[0]
@@ -1577,10 +1578,12 @@ def woodland(site):
             quad(mat,[root-r,root+r,top+r,top-r],
                  [(u0,v),(u1,v),(u1,v+span),(u0,v+span)],'Woodland')
     print('trees',total,'deciduous',bare)
+    for points,uv in site.tree_lines(roofs):
+        quad('TreeBelt',points,uv,'TreeLine')
 
 
 def two_sided(name,mat):
-    return mat=='Tuft' or name in ('Woodland','SafetyMesh','Cable','Windbreak') or mat=='Acoustic'
+    return mat in ('Tuft','Acoustic') or name in ('Woodland','TreeLine','SafetyMesh','Cable','Windbreak')
 
 
 def export(visibility):

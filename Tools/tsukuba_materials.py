@@ -16,7 +16,7 @@ generated = set()
 
 
 # BC1 punch-through alpha has exactly two states, even in the smallest mip.
-CUTOUTS = ('Tree2','Tree3','Tree4','TreeWinter','Net','Tuft')
+CUTOUTS = ('Tree2','Tree3','Tree4','TreeWinter','TreeBelt','Net','Tuft')
 
 
 def dds(name, im):
@@ -756,6 +756,54 @@ def winter_trees():
             pen.line((cx+sx*x,cy+sy*y,cx+sx*u,cy+sy*v),
                      (tone+5,tone,tone-5,255),max(1,round(w*sx)))
     dds('TreeWinter',atlas)
+    tree_belts(atlas)
+
+
+def tree_belts(winter):
+    """Four horizontally repeating woodland edges, using the close trees."""
+    local = np.random.default_rng(841)
+    sheet = Image.open(sources/'TsukubaTrees.png').convert('RGBA')
+    w = sheet.width//3
+    leaves = [sheet.crop((i*w,0,(i+1)*w,sheet.height)) for i in range(3)]
+    bare = [winter.crop((x,y,x+1024,y+1024)) for y in (0,1024) for x in (0,1024)]
+    atlas = Image.new('RGBA',(2048,1024))
+    # Keep clear space above and below the UV window for the lower mips.
+    # From top to bottom: mixed trees, evergreens, winter wood, low scrub.
+    for row, deciduous in enumerate((.38,.12,.82,.24)):
+        strip = Image.new('RGBA',(atlas.width,256))
+        def plant(x, height, leafless, tone):
+            variants = bare if leafless else leaves
+            source = variants[local.integers(len(variants))]
+            width = round(height*local.uniform(.61,1.04))
+            tree = source.resize((width,height),Image.Resampling.LANCZOS)
+            if local.random()<.5:
+                tree = tree.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            # Desaturate distant leaves and give each crown a different tint.
+            rgba = np.array(tree)
+            rgb = rgba[:,:,:3].astype('f')
+            tint = local.uniform(.90,1.07,3)
+            rgb = (.67*rgb+.33*rgb.mean(axis=2,keepdims=True))*tone*tint
+            rgba[:,:,:3] = np.clip(rgb+[5,6,7],0,255)
+            tree = Image.fromarray(rgba)
+            left = round(x-width/2)
+            for u in (left-strip.width,left,left+strip.width):
+                if -width<u<strip.width:
+                    strip.alpha_composite(tree,(u,239-height))
+
+        # Vary the spacing and height in clumps. The second rank is visible
+        # through the bare branches. Short plants hide the bases of the trunks.
+        for count,scale,ratio,tone in [(31,.74,.06,.72),(26,1.,deciduous,.89),
+                                       (48,.50,deciduous*.6,.72),(83,.30,0.,.65)]:
+            knots = local.uniform(.68,1.03,10)
+            for i in range(count):
+                t = (i+local.uniform(.08,.92))/count
+                h = np.interp(t*len(knots),np.arange(len(knots)),knots,period=len(knots))
+                plant(t*strip.width,round(201*scale*h*local.uniform(.79,1.02)),
+                      local.random()<ratio, tone*local.uniform(.83,1.12))
+        # Continue below grade, including where a card spans a small hollow.
+        ImageDraw.Draw(strip).rectangle((0,224,strip.width-1,239),fill=(32,35,27,255))
+        atlas.paste(strip,(0,256*row))
+    dds('TreeBelt',atlas)
 
 
 def site_materials():

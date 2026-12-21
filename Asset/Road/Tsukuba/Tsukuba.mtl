@@ -343,6 +343,14 @@ Roughness 0.82
 d 1
 map_Kd Tree4.dds
 
+newmtl TreeBelt
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd TreeBelt.dds
+
 newmtl TreeWinter
 Kd 1 1 1
 Ks 0.035 0.035 0.035

@@ -51,12 +51,13 @@ sponge=[]
 tuft_faces=0
 tree_faces=0
 advert_uv=[]
+belt_uv=[]
 advert_faces={}
 landmarks={}
 site_faces={}
 ground_names={'Ground'}
 site_names=ground_names | {'Workshop','InfieldPost','PaddockOffice','HairpinStand',
-                           'Shelter','ControlRoom','TurnPost','Woodland',
+                           'Shelter','ControlRoom','TurnPost','Woodland','TreeLine',
                            'HomeBoard','HomeRoof','InfieldBoard'}
 removed={'Trunks','Winter','Parking','Yard','BayLines','Fields','Oval','OvalLine',
          'EastCourse','EastLine','Helipad','Bank','Pond','ServiceRoad'}
@@ -67,12 +68,15 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
     if k=='vt':
         if name.startswith('Advert_'):
             advert_uv.append(tuple(map(float,v)))
+        elif name=='TreeLine_TreeBelt':
+            belt_uv.append(tuple(map(float,v)))
         uv+=1
     if k=='vn': normals+=1
     if k=='vc': vc+=1
     if k=='o':
         name=v[0]
         assert name.split('_')[0] not in removed, name
+        if name=='TreeLine_TreeBelt': belt_start=uv
         if name.startswith('Advert_'):
             advert_start=uv
             advert_uv=[]
@@ -81,7 +85,9 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
         cameras+=name.startswith('@')
     if k=='usemtl':
         assert v[0] in maps
-        if v[0].startswith('Tree'):
+        if v[0]=='TreeBelt':
+            assert name=='TreeLine_TreeBelt', name
+        elif v[0].startswith('Tree'):
             assert name=='Woodland_'+v[0], name
     if k=='f':
         assert len(v)==3
@@ -210,7 +216,8 @@ assert maps['Acoustic']==(1024,1024)
 assert all(maps[k[7:]]==(2048,512) for k in advert_faces)
 assert maps['Grass']==(4096,4096)
 assert all(maps[m]==(2048,2048) for m in ('Kerb','Chalk','KerbRubber','ChalkRubber','Stone','Mint','Paint','Lane'))
-assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==50
+assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==51
+assert maps['TreeBelt']==(2048,1024)
 assert maps['TrackBoards']==(1024,512)
 for key in ('HomeBoard_TrackBoards','InfieldBoard_TrackBoards'):
     assert len(site_faces[key])==2
@@ -307,6 +314,32 @@ for mat in ('Tree2','Tree3','Tree4','TreeWinter'):
     axis=span/np.linalg.norm(span,axis=2,keepdims=True)
     assert np.all(np.abs((axis[:,0]*axis[:,1]).sum(axis=1))<.02)
 
+# A distant tree line uses one vertical card per span. The two triangles
+# on its back must share the front vertices, even across a sloping base.
+from tsukuba_site import TREE_LINES
+cards=np.array(site_faces['TreeLine_TreeBelt']).reshape(-1,4,3)
+assert np.array_equal(cards[:,:2],cards[:,2:,::-1])
+assert np.array_equal(cards[:,0,::2],cards[:,1,:2])
+bottom=p[cards[:,0,:2]]
+top=p[cards[:,1,2:0:-1]]
+tex=np.array(belt_uv)
+foot_uv=tex[cards[:,0,:2]-belt_start]
+tip_uv=tex[cards[:,1,2:0:-1]-belt_start]
+assert np.array_equal(foot_uv[...,0],tip_uv[...,0])
+assert np.all(foot_uv[:,1,0]>foot_uv[:,0,0])
+assert np.array_equal(bottom[...,[0,2]],top[...,[0,2]])
+assert np.all(top[...,1]>bottom[...,1])
+start=0
+for row,_,knots in TREE_LINES:
+    stop=start+len(knots)-1
+    for edge in (bottom,top,foot_uv,tip_uv):
+        assert np.array_equal(edge[start:stop-1,1],edge[start+1:stop,0])
+    assert np.allclose(1024*(1-foot_uv[start:stop,:,1]),256*row+235,atol=.01)
+    assert np.allclose(1024*(1-tip_uv[start:stop,:,1]),256*row+16,atol=.01)
+    start=stop
+assert start==len(cards)
+print('distant double-sided tree cards',len(cards))
+
 # Compare packed panels with the rail at representative video landmarks.
 # This catches a fence moved to the opposite side or over a sight line.
 def panel_top(name,side,i):
@@ -358,16 +391,21 @@ assert sh.coverage_is_valid(tiles)
 land=sh.coverage_union_all(tiles)
 assert sh.intersection(land,perimeter).area==0
 assert land.union(perimeter).equals(land.envelope)
-roots=np.array(roots)
+ground_index=sh.STRtree(tiles)
+def check_buried(samples, low, high):
+    xz=samples[:,[0,2]]/size*32767
+    assert sh.contains_xy(land,*xz.T).all()
+    under=ground_index.nearest(sh.points(xz))
+    a,b,c=p[ground_faces][under].transpose(1,0,2)
+    normal=np.cross(b-a,c-a)
+    depth=np.sum((a-samples)*normal,axis=1)/normal[:,1]
+    assert depth.min()>low and depth.max()<high, (depth.min(),depth.max())
+
 assert len(roots)==tree_faces//8
-root_xz=roots[:,[0,2]]/size*32767
-assert sh.contains_xy(land,*root_xz.T).all()
-under=sh.STRtree(tiles).nearest(sh.points(root_xz))
-a,b,c=p[ground_faces][under].transpose(1,0,2)
-normal=np.cross(b-a,c-a)
-depth=np.sum((a-roots)*normal,axis=1)/normal[:,1]
-assert depth.min()>.04 and depth.max()<.85, (depth.min(),depth.max())
-assert len(site_faces['Workshop_Roof'])==2*4
+check_buried(np.array(roots),.04,.85)
+# Also check for daylight under the distant trees between the knots.
+check_buried(np.linspace(bottom[:,0],bottom[:,1],17).reshape(-1,3),.2,1.3)
+assert len(site_faces['Workshop_Roof'])==3*4
 assert set(k for k in site_faces if k.split('_')[0] in ground_names)=={'Ground_Grass'}
 sh.prepare(perimeter)
 for name,ids in site_faces.items():
@@ -394,6 +432,9 @@ with tempfile.TemporaryDirectory(prefix='tsukuba_alpha_') as temp:
                 if name in CUTOUTS:
                     assert np.all((alpha==0)|(alpha==255)), (name,level)
                     if level==0: assert alpha.min()==0 and alpha.max()==255, name
+                    if name=='TreeBelt' and level==0:
+                        strips=alpha.reshape(4,256,w)
+                        assert not strips[:,15:18].any() and strips[:,234:237].all()
                 else:
                     assert alpha.min()==255, (name,level,alpha.min())
         raw.unlink()
