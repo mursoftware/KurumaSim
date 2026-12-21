@@ -977,8 +977,8 @@ void RenderManager::Initialize()
 
 		m_PipelineState["Depth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
 		m_PipelineState["TsukubaDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
-		m_PipelineState["ShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
-		m_PipelineState["TsukubaShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
+		m_PipelineState["ShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 1.0f);
+		m_PipelineState["TsukubaShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 1.0f);
 	}
 
 
@@ -2487,7 +2487,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 
 
 ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe)
+	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias)
 {
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc{};
@@ -2588,7 +2588,7 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 	pipelineStateDesc.RasterizerState.FrontCounterClockwise = FALSE;
 	pipelineStateDesc.RasterizerState.DepthBias = DepthBias;
 	pipelineStateDesc.RasterizerState.DepthBiasClamp = 0;
-	pipelineStateDesc.RasterizerState.SlopeScaledDepthBias = 0;
+	pipelineStateDesc.RasterizerState.SlopeScaledDepthBias = SlopeScaledDepthBias;
 	pipelineStateDesc.RasterizerState.DepthClipEnable = FALSE;
 	pipelineStateDesc.RasterizerState.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
 	pipelineStateDesc.RasterizerState.AntialiasedLineEnable = FALSE;
