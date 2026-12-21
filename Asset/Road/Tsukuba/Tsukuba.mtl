@@ -205,6 +205,14 @@ Roughness 0.82
 d 1
 map_Kd Matsunaga.dds
 
+newmtl Metalwork
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Metalwork.dds
+
 newmtl Mint
 Kd 1 1 1
 Ks 0.04 0.04 0.04
@@ -277,6 +285,14 @@ Metallic 0
 Roughness 0.82
 d 1
 map_Kd Sev.dds
+
+newmtl SitePanel
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd SitePanel.dds
 
 newmtl SpongeGold
 Kd 1 1 1
@@ -367,13 +383,13 @@ Roughness 0.82
 d 1
 map_Kd TreeBelt.dds
 
-newmtl TreeWinter
+newmtl TreeSummer
 Kd 1 1 1
 Ks 0.035 0.035 0.035
 Metallic 0
 Roughness 0.82
 d 1
-map_Kd TreeWinter.dds
+map_Kd TreeSummer.dds
 
 newmtl Tuft
 Kd 1 1 1

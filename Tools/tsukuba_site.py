@@ -29,8 +29,8 @@ TREE_LINES = [
               (746,1590,15),(799,1572,14),(914,1667,18),(1013,1686,12),(1115,1670,19),
               (1227,1653,15),(1286,1575,17),(1323,1473,13)]),
     (2, 82, [(898,1464,9),(929,1476,15),(952,1472,12),(973,1481,5)]),
-    # Back straight. Keep the winter branches in front of a dark, lower
-    # understorey. The far edge rises behind the first hairpin signs.
+    # Back straight. Keep a dark understorey behind the broadleaf crowns.
+    # The far edge rises behind the first hairpin signs.
     (2, 93, [(1357,1276,8),(1259,1196,12),(1213,1209,13),(1168,1280,13),
              (1127,1323,11),(1110,1337,2)]),
     (1, 130, [(1110,1337,2),(1144,1359,17),(1250,1443,18),(1313,1494,21),
@@ -177,7 +177,7 @@ class Site:
     def trees(self, roofs):
         """Trace only the silhouettes visible over the barriers from the car."""
         # Trunk lines in photo pixels, height in metres, deciduous fraction.
-        # The close winter wood has two staggered layers. End it before the
+        # The close wood has two staggered layers. End it before the
         # 50 m board to leave the green hall in view (R35 3:19–3:22).
         belts = [
             ([(1264,1105),(1240,1136),(1222,1164),(1186,1210),(1135,1275)], 14.8, 1.),
@@ -195,7 +195,7 @@ class Site:
             # The same short skyline is visible through the open right at
             # 80R and above the guardrail at the hairpin exit (3:04, 3:14).
             ([(1629,1092),(1616,1168)], 11.6, .08),
-            # Bare crowns across the first hairpin from the MATSUNAGA sign,
+            # Broadleaf crowns across the hairpin from the MATSUNAGA sign,
             # and just outside the end of the covered stand (2:54 and 3:24).
             ([(1147,1283),(1123,1304),(1115,1320),(1116,1336)], 15.8, 1.),
             ([(946,1462),(921,1459),(905,1463)], 12., 1.),
@@ -224,6 +224,6 @@ class Site:
                 trees.append((point, h, rng.random()<deciduous))
 
         levels = self.ground_levels(np.array([p for p,_,_ in trees]))
-        for ((x,z),h,bare), level in zip(trees,levels):
+        for ((x,z),h,broadleaf), level in zip(trees,levels):
             # Leave the transparent margin below the foot underground.
-            yield np.array([x,level-h*(.021 if bare else .035),z]), h, bare
+            yield np.array([x,level-h*(.021 if broadleaf else .035),z]), h, broadleaf

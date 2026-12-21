@@ -16,7 +16,20 @@ generated = set()
 
 
 # BC1 punch-through alpha has exactly two states, even in the smallest mip.
-CUTOUTS = ('Tree2','Tree3','Tree4','TreeWinter','TreeBelt','Net','Tuft')
+CUTOUTS = ('Tree2','Tree3','Tree4','TreeSummer','TreeBelt','Net','Tuft','Metalwork')
+
+# Pixel windows, left/top/right/bottom. Both atlases are 1024 square.
+# Full-width strips tile only along U. Leave gutters between adjacent strips.
+DETAILS = {
+    'lattice':  ('Metalwork',0,10,1024,502),
+    'rail':     ('Metalwork',0,528,1024,752),
+    'braces':   ('Metalwork',0,784,1024,1008),
+    'shutter':  ('SitePanel',8,8,504,504),
+    'screen':   ('SitePanel',520,8,1016,504),
+    'seat':     ('SitePanel',0,526,1024,647),
+    'riser':    ('SitePanel',0,655,1024,749),
+    'windows':  ('SitePanel',0,780,1024,1012),
+}
 
 
 def dds(name, im):
@@ -152,14 +165,17 @@ def ground():
 def terrain():
     global rng
     rng=np.random.default_rng(1537)
-    # Fine and dormant grass intermix on the photographed verges.
+    # Short summer turf. Keep the dry/scuffed border in the existing soil
+    # mask. The tile must also read well when there are no individual cards.
     n=4096
-    grass = material_field(1,n,320)*19 + noise(n,230)*4
-    straw = np.clip(.5+noise(n,10)*.22+noise(n,54)*.13,0,1)
-    im = Image.merge('RGB',tuple(raster(grass+c+straw*k) for c,k in
-                                  [(62,42),(74,22),(31,18)]))
+    grass = material_field(1,n,320)*17 + noise(n,230)*5
+    sun = np.clip(.43+noise(n,10)*.2+noise(n,54)*.14,0,1)
+    # A faint change of blade direction across adjacent mower passes.
+    grass += 3.4*np.tanh(2.5*np.sin(8*pi*np.arange(n,dtype='f')/n))[None,:]
+    im = Image.merge('RGB',tuple(raster(grass+c+sun*k) for c,k in
+                                  [(43,44),(79,24),(29,16)]))
     dds('Grass',im)
-    del grass,straw,im
+    del grass,sun,im
     stone = material_field(2,2048,320)*37 + noise(2048,11)*6
     dds('Stone',tint((147,117,84),stone))
 
@@ -202,9 +218,9 @@ def curbs():
 
 
 def tuft():
-    # Four independent strips of short fescue, with dry tips and shaded roots.
+    # Four independent strips of cut grass with lighter tips and shaded roots.
     local=np.random.default_rng(2951)
-    im=Image.new('RGBA',(2048,256),(93,91,48,0))
+    im=Image.new('RGBA',(2048,256),(64,91,35,0))
     d=ImageDraw.Draw(im)
     for row in range(4):
         for i in range(920):
@@ -215,7 +231,7 @@ def tuft():
             x+=512*row
             w=local.uniform(1,4)
             t=local.uniform(0,1)
-            tip=np.array([76+92*t,88+52*t,32+39*t])*local.uniform(.81,1.2)
+            tip=np.array([48+74*t,84+60*t,26+37*t])*local.uniform(.81,1.2)
             for j in range(5):
                 a,b=j/5,(j+1)/5
                 def pt(f,side):
@@ -225,12 +241,22 @@ def tuft():
     dds('Tuft',im)
 
 
-def foliage():
-    tuft()
+def leafy_trees():
+    """Build the source cutouts once, also used on the distant treeline."""
     atlas = Image.open(sources/'TsukubaTrees.png').convert('RGBA')
     w = atlas.width//3
     for i in range(3):
-        tree=atlas.crop((i*w,0,(i+1)*w,atlas.height))
+        pixels=np.array(atlas.crop((i*w,0,(i+1)*w,atlas.height)))
+        rgb=pixels[:,:,:3].astype('f')
+        # Tint sunlit leaves without tinting the bark or changing the mask.
+        leaf=np.clip((rgb[:,:,1]-rgb[:,:,2]-3)/23,0,1)
+        pixels[:,:,:3]=np.clip(rgb+leaf[:,:,None]*[-14,6,4],0,255)
+        yield Image.fromarray(pixels)
+
+
+def foliage():
+    tuft()
+    for i,tree in enumerate(leafy_trees()):
         # Keep edge pixels clear of wrap sampling and preserve the alpha channel.
         canvas=Image.new('RGBA',(1024,1024))
         canvas.paste(tree.resize((1000,1000),Image.Resampling.LANCZOS),(12,12))
@@ -337,14 +363,7 @@ def structures():
     a[-20:]=140
     # Keep the legacy RNG sequence for the following materials.
 
-    # Wire links use continuous diagonals and small specular edges.
-    mesh=Image.new('RGBA',(n,n))
-    draw=ImageDraw.Draw(mesh)
-    for i in range(-n,2*n,64):
-        for slope in (-1,1):
-            for dx,col,weight in [(-1,'#343b41',5),(0,'#8c9295',3),(1,'#ced2cf',1)]:
-                draw.line((i+dx,0,i+dx+slope*n,n),col,weight)
-    dds('Net',mesh)
+    wire_mesh()
     # Keep the RNG sequence of the old water pass for later materials.
     noise(n,90,500)
     noise(n,10,93)
@@ -365,6 +384,107 @@ def structures():
     radial=((x-.5)**2+(y-.5)**2)**.5
     lens=80*np.exp(-radial*radial*6)+9*np.cos(radial*270)+noise(n,n)*4
     dds('Lamp',tint((157,10,3),lens))
+
+
+def wire_mesh():
+    # One bay wide, repeating every 1.7 m vertically. Neighbouring half
+    # posts meet on the UV seam. A narrow side face shows at grazing angles.
+    w,n=2048,1024
+    mesh=Image.new('RGBA',(w,n))
+    draw=ImageDraw.Draw(mesh)
+    for i in range(-n,w+n,64):
+        for slope in (-1,1):
+            for dx,col,weight in [(-1,'#343b41',5),(0,'#8c9295',3),(1,'#ced2cf',1)]:
+                draw.line((i+dx,0,i+dx+slope*n,n),col,weight)
+    for y in range(0,n+1,256):
+        draw.line((0,y,w,y),'#545c60',13)
+        draw.line((0,y-2,w,y-2),'#9ca1a0',6)
+    for x in (0,w):
+        for i in range(-28,29):
+            tone=round(75+63*np.sqrt(1-(i/28)**2)-i*.68)
+            draw.line((x+i,0,x+i,n),(tone,tone+7,tone+12))
+        for y in range(0,n+1,256):
+            draw.rectangle((x-30,y-8,x+30,y+9),'#434b55')
+            draw.rectangle((x-30,y-8,x+30,y+4),'#969ea3')
+            draw.ellipse((x-5,y-6,x+5,y+4),'#505353')
+    dds('Net',mesh)
+
+
+def structure_details():
+    """Track-facing steelwork, roller shutters, windows and seat planks."""
+    frame=Image.new('RGBA',(1024,1024))
+    draw=ImageDraw.Draw(frame)
+    def steel(a,b,t):
+        draw.line([a,b],'#474e50',t)
+        draw.line([a,b],'#a6adb1',max(2,round(t*.74)))
+        draw.line([a,b],'#c9ced1',max(1,round(t*.17)))
+
+    # One truss bay, wrapped around a tapered transmission tower.
+    for x in (0,1023):
+        steel((x,9),(x,502),48)
+        steel((x,10),(1023-x,502),18)
+    for y in (10,502):
+        steel((0,y),(1023,y),16)
+    draw.rectangle((494,245,530,267),'#878e92')
+    # Balcony rails and the exposed cross braces below grandstands.
+    for x in range(0,1025,128):
+        steel((x,529),(x,752),16 if x%512==0 else 10)
+    for y in (534,621,735):
+        steel((0,y),(1023,y),12)
+    for x in (0,512):
+        steel((x,786),(x+512,1006),13)
+        steel((x,1006),(x+512,786),13)
+    for y in (790,1001):
+        steel((0,y),(1023,y),14)
+    dds('Metalwork',frame)
+
+    local=np.random.default_rng(3962)
+    sheet=Image.new('RGB',(1024,1024),'#878b8c')
+    draw=ImageDraw.Draw(sheet)
+    # Front of a 5 m service bay, with slats and inset handles.
+    draw.rectangle((0,0,511,511),'#4d565d')
+    for j in range(22):
+        y=16+j*22
+        c=round(133+local.normal(0,3)-26*(j/21)**4)
+        draw.rectangle((15,y,496,y+19),(c,c+4,c+7))
+        draw.line((15,y+2,496,y+2),'#bdc2c3',2)
+    for x in (92,378):
+        draw.rectangle((x,404,x+42,418),'#353d40')
+        draw.line((x,404,x+42,404),'#c4c8c8',3)
+    # Four metres of vertical acoustic battens and retaining strips.
+    for j in range(16):
+        x=520+j*31
+        c=int(local.integers(56,74))
+        draw.rectangle((x,0,x+30,511),(c,c+2,c+1))
+        draw.rectangle((x+11,0,x+16,511),'#575a5a')
+        draw.rectangle((x+12,0,x+15,511),'#bdc0bd')
+    for y in (28,180,332,484):
+        draw.rectangle((513,y,1023,y+8),'#b4b8b4')
+        draw.line((513,y+9,1023,y+9),'#333636',3)
+    # Enamelled bench slats, light fascia and the dark reveal below the seat.
+    draw.rectangle((0,512,1023,760),'#bec1bd')
+    for y in (540,563,586,609):
+        draw.rectangle((0,y,1023,y+21),'#234a93')
+        draw.line((0,y+1,1023,y+1),'#5d80b3',3)
+        draw.line((0,y+20,1023,y+20),'#122e5c',3)
+        for x in range(54,1024,256):
+            draw.ellipse((x,y+8,x+5,y+13),'#b2b6ab')
+    draw.rectangle((0,648,1023,680),'#234782')
+    draw.rectangle((0,681,1023,699),'#585e62')
+    draw.line((0,748,1023,748),'#80878b',12)
+    # Window ribbon, including seals, mullions, sill and a soft sky reflection.
+    for x in range(0,1024,256):
+        tint=int(local.integers(-9,10))
+        for y in range(770,1024):
+            c=round(40+min(38,(y-770)*.43)-31*(y>909)+tint)
+            draw.line((x,y,x+255,y),(c-10,c+3,c+14))
+        draw.rectangle((x+4,766,x+251,791),'#313940')
+        draw.line((x+3,769,x+3,1023),'#d6d7d1',15)
+        draw.line((x+14,779,x+14,1011),'#262929',7)
+    draw.rectangle((0,995,1023,1023),'#d8d8cf')
+    draw.line((0,992,1023,992),'#272b2f',5)
+    grain=local.normal(0,4,(1024,1024))+local.normal(0,2,(1,1024))
+    dds('SitePanel',raster(np.asarray(sheet,dtype='f')+grain[:,:,None]))
 
 
 def print_text(im, label, ink, rect, font='arialbd.ttf', slant=0, tracking=0):
@@ -412,6 +532,12 @@ def sponge_covers():
         r=(x-u+random.uniform(-.14,.14)*v)/random.uniform(.003,.015)
         light+=45*r*np.exp(-r*r-5*v)
     light+=8*np.cos(31*x+2*np.sin(6*y))-49*y**9
+    # Roll-off at the padded corners. A narrow glint at the upper fold
+    # and darker shoulders carry the profile between the five mesh edges.
+    side=np.minimum(x,1-x)
+    light+=14*np.exp(-((y-.11)/.032)**2)-18*np.exp(-((y-.98)/.11)**2)
+    light-=34*np.exp(-side*41)
+    light+=5*np.cos(2*pi*(y-.41))
     edge=np.minimum(np.minimum(x,1-x)*3,np.minimum(y,1-y))
     light-=44*np.exp(-edge*65)
     light-=28*np.exp(-((edge-.041)/.004)**2)
@@ -754,7 +880,7 @@ def track_boards():
     dds('TrackBoards',atlas)
 
 
-def winter_trees():
+def summer_trees():
     # Each quadrant contains a *whole* cutout. The central root is common
     # to both crossed cards, and has enough padding to survive the mip chain.
     local = np.random.default_rng(3214)
@@ -787,39 +913,60 @@ def winter_trees():
             grow(x,y,angle,local.uniform(126,177),local.uniform(9,16),7)
         for sign in (-1,1):
             grow(0,-27,sign*.56,local.uniform(62,103),6,5)
-        # Dark undergrowth belongs on the same two planes as the tree.
-        # Leave small openings between the stems and vary the lower edge.
-        for i in range(13):
-            start = local.uniform(-211,211)
-            grow(start,0,local.uniform(-.66,.66),local.uniform(24,72),
-                 local.uniform(2.3,5.1),4)
         a = np.array(lines)
-        sx = 478/abs(a[:,2]).max()
-        sy = 978/abs(a[:,3]).max()
+        sx = 416/abs(a[:,2]).max()
+        sy = 895/abs(a[:,3]).max()
         cx = 512+(tile%2)*1024
         cy = 1008+(tile//2)*1024
         for x,y,u,v,w,d in lines:
-            tone = int(local.uniform(41,64)+2.5*(9-d))
+            if d<2: continue
+            tone = int(local.uniform(39,58)+1.7*(9-d))
             pen.line((cx+sx*x,cy+sy*y,cx+sx*u,cy+sy*v),
                      (tone+5,tone,tone-5,255),max(1,round(w*sx)))
-    dds('TreeWinter',atlas)
+
+        # Bake clusters of leaves at the branch tips. A shared, irregular
+        # edge and varying light on each cluster survive the cutout mip chain.
+        crown=np.full((1024,1024),-2.,'f')
+        light=np.zeros_like(crown)
+        for x,y in a[a[:,5]==1,2:4][::3]:
+            x,y=round(512+sx*x),round(1008+sy*y)
+            r=int(local.uniform(33,77))
+            h=int(r*local.uniform(.65,1.1))
+            yy,xx=np.ogrid[-h:h+1,-r:r+1]
+            xx,yy=xx/r,yy/h
+            patch=np.s_[y-h:y+h+1,x-r:x+r+1]
+            profile=1.05-1.6*(xx*xx+yy*yy)
+            bright=local.uniform(-14,10)+13*profile-11*yy-4*xx
+            light[patch]=np.where(profile>crown[patch],bright,light[patch])
+            np.maximum(crown[patch],profile,out=crown[patch])
+        def field(n):
+            small=local.standard_normal((n,n),dtype='f')
+            return np.asarray(Image.fromarray(small).resize((1024,1024),Image.Resampling.BICUBIC))
+        bunch=field(61)
+        leaves=field(253)
+        flecks=field(838)
+        mask=crown+.29*bunch+.24*leaves+.09*flecks>.03
+        sun=light+11*bunch+13*leaves+9*flecks+np.linspace(11,-24,1024)[:,None]
+        colour=[(50,83,34),(61,96,37),(46,77,39),(58,91,43)][tile]
+        canopy=raster(colour+sun[:,:,None]*[1.,1.,.57])
+        canopy.putalpha(Image.fromarray(mask.astype('uint8')*255))
+        atlas.alpha_composite(canopy,(cx-512,cy-1008))
+    dds('TreeSummer',atlas)
     tree_belts(atlas)
 
 
-def tree_belts(winter):
+def tree_belts(summer):
     """Four horizontally repeating woodland edges, using the close trees."""
     local = np.random.default_rng(841)
-    sheet = Image.open(sources/'TsukubaTrees.png').convert('RGBA')
-    w = sheet.width//3
-    leaves = [sheet.crop((i*w,0,(i+1)*w,sheet.height)) for i in range(3)]
-    bare = [winter.crop((x,y,x+1024,y+1024)) for y in (0,1024) for x in (0,1024)]
+    evergreens = list(leafy_trees())
+    broadleaf = [summer.crop((x,y,x+1024,y+1024)) for y in (0,1024) for x in (0,1024)]
     atlas = Image.new('RGBA',(2048,1024))
     # Keep clear space above and below the UV window for the lower mips.
-    # From top to bottom: mixed trees, evergreens, winter wood, low scrub.
+    # From top to bottom: mixed trees, evergreens, broadleaf wood, low scrub.
     for row, deciduous in enumerate((.38,.12,.82,.24)):
         strip = Image.new('RGBA',(atlas.width,256))
-        def plant(x, height, leafless, tone):
-            variants = bare if leafless else leaves
+        def plant(x, height, deciduous, tone):
+            variants = broadleaf if deciduous else evergreens
             source = variants[local.integers(len(variants))]
             width = round(height*local.uniform(.61,1.04))
             tree = source.resize((width,height),Image.Resampling.LANCZOS)
@@ -838,7 +985,7 @@ def tree_belts(winter):
                     strip.alpha_composite(tree,(u,239-height))
 
         # Vary the spacing and height in clumps. The second rank is visible
-        # through the bare branches. Short plants hide the bases of the trunks.
+        # in the gaps between crowns. Short plants hide the bases of the trunks.
         for count,scale,ratio,tone in [(31,.74,.06,.72),(26,1.,deciduous,.89),
                                        (48,.50,deciduous*.6,.72),(83,.30,0.,.65)]:
             knots = local.uniform(.68,1.03,10)
@@ -869,7 +1016,7 @@ def site_materials():
     for k,colour in enumerate(((164,168,167),(96,141,165),(131,79,72),(97,142,130))):
         roof[256*k:256*(k+1)]=colour
     dds('Roof',raster(roof+detail[:,:,None]))
-    winter_trees()
+    summer_trees()
 
 
 def textures():
@@ -881,6 +1028,7 @@ def textures():
     curbs()
     foliage()
     structures()
+    structure_details()
     signage()
     pit_fittings()
     wall_signs()

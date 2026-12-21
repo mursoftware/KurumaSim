@@ -6,10 +6,10 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from Tsukuba import out, L, center, lengths, height, mc_lo, mc_hi, kerbs, pos, width, left
+from Tsukuba import out, L, center, lengths, height, mc_lo, mc_hi, kerbs, pos, width, left, GRASS_COUNT
 
 
-from tsukuba_materials import CUTOUTS
+from tsukuba_materials import CUTOUTS, DETAILS
 
 
 maps={}
@@ -50,6 +50,7 @@ shoulder=[]
 sponge=[]
 tuft_faces=0
 tree_faces=0
+physics_faces=0
 advert_uv=[]
 belt_uv=[]
 advert_faces={}
@@ -59,22 +60,30 @@ ground_names={'Ground'}
 site_names=ground_names | {'Workshop','InfieldPost','PaddockOffice','HairpinStand',
                            'Shelter','ControlRoom','TurnPost','Woodland','TreeLine',
                            'HomeBoard','HomeRoof','InfieldBoard','SouthWorks'}
-removed={'Trunks','Winter','Parking','Yard','BayLines','Fields','Oval','OvalLine',
+removed={'Trunks','Winter','GuardPost','Parking','Yard','BayLines','Fields','Oval','OvalLine',
          'EastCourse','EastLine','Helipad','Bank','Pond','ServiceRoad'}
 vc=uv=normals=faces=cameras=0
 for row in (out/'Tsukuba.obj').read_text().splitlines():
     k,*v=row.split()
     if k=='v': points.append(list(map(float,v)))
     if k=='vt':
+        if name=='SafetyMesh_Net':
+            # Every span must terminate on a printed half post.
+            assert float(v[0]) in (0.,1.)
         if name.startswith('Advert_'):
             advert_uv.append(tuple(map(float,v)))
         elif name=='TreeLine_TreeBelt':
             belt_uv.append(tuple(map(float,v)))
+        if name.endswith(('_Metalwork','_SitePanel')):
+            detail_uv.append(tuple(map(float,v)))
         uv+=1
     if k=='vn': normals+=1
     if k=='vc': vc+=1
     if k=='o':
         name=v[0]
+        if name.endswith(('_Metalwork','_SitePanel')):
+            detail_start=uv
+            detail_uv=[]
         assert name.split('_')[0] not in removed, name
         if name=='TreeLine_TreeBelt': belt_start=uv
         if name.startswith('Advert_'):
@@ -101,6 +110,14 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
             a,b,c=[advert_uv[q-advert_start] for q in ids]
             assert (b[0]-a[0])*(c[1]-a[1])>(b[1]-a[1])*(c[0]-a[0]),name
             advert_faces[name]+=1
+        if name.startswith('#'): physics_faces+=1
+        if name.endswith(('_Metalwork','_SitePanel')):
+            # Each triangle must stay inside one atlas strip. Only full-width
+            # regions are allowed to tile across the horizontal seam.
+            coords=[detail_uv[q-detail_start] for q in ids]
+            assert any(name.endswith('_'+mat) and all(
+                t-.01<=1024*(1-v)<=b+.01 and (r-l==1024 or l-.01<=1024*u<=r+.01)
+                for u,v in coords) for mat,l,t,r,b in DETAILS.values()),(name,coords)
         if name.startswith(('#MC_','#Kerb_')) and name.split('_')[1] in ('Kerb','Chalk','KerbRubber','ChalkRubber'):
             ribs.append(ids)
         if name.startswith(('#Kerb_','#Edge_','#Runoff_','#MC_')):
@@ -122,14 +139,15 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
                             'BrakeBoard_','TrackSign_','ArchFoot_','FenceBrace_',
                             'Canopy_','PitFascia_','Grandstand_','TimingTower_','DunlopBuilding_',
                             'PitSignal_','ExitHall_','PitMerge_','MergeCone_','#Divider_',
-                            'ScreenGrid_','PowerLine_','CornerBoard_','HairpinPost_',
-                            'SafetyMesh_','SoundWall_','Windbreak_','Floodlight_',
+                            'ScreenGrid_','PowerLine_','Pylon_','CornerBoard_','HairpinPost_',
+                            'SafetyMesh_','FencePost_','FenceArm_','SoundWall_','Windbreak_','Floodlight_',
                             'FinalStand_','FinalShed_','PitNose_','BoardBack_','TrackBuilding_')):
             landmarks.setdefault(name,[]).append(ids)
         if name.startswith('#Road'): road.append(ids)
         elif name.startswith('#MC'): branch.append(ids)
         faces+=1
-assert tuft_faces==4*22480*10
+assert tuft_faces==4*GRASS_COUNT
+print('visual triangles',faces-physics_faces,'including grass',tuft_faces)
 assert tree_faces>0 and tree_faces%8==0
 print('crossed tree cards (trees)',tree_faces//8)
 print('grass clumps',tuft_faces//4)
@@ -180,6 +198,7 @@ def pairs(tris):
         for x,y in ((a,b),(b,c),(c,a)):
             yield (x,y) if x<y else (y,x)
 blocks=p[sponge]
+assert 640*16<=len(blocks)<=640*26 # five edges and at most one extra section
 block_edges=Counter(pairs(blocks))
 assert all(a!=b and count==2 for (a,b),count in block_edges.items())
 # Each closed sponge has Euler characteristic 2 after vertex packing.
@@ -208,6 +227,10 @@ for seg in edges[mc_lo:mc_hi,-1,0]:
 assert maps['Asphalt']==(4096,4096)
 assert maps['Cement']==(1024,1024)
 assert {'Net','Wall','Armco','Steel'} <= maps.keys()
+assert maps['Net']==(2048,1024)
+for key in ('FencePost_Steel','FenceArm_Steel'):
+    strips=np.array(landmarks[key]).reshape(-1,4,3)
+    assert np.array_equal(strips[:,:2],strips[:,2:,::-1])
 assert maps['SpongeGold']==maps['SpongeIvory']==(2048,2048)
 assert advert_faces=={'Advert_Wing':432,'Advert_PitBlue':16,'Advert_Yokohama':88,
                       'Advert_Advan':120,'Advert_Bridgestone':128,
@@ -216,10 +239,11 @@ assert maps['Acoustic']==(1024,1024)
 assert all(maps[k[7:]]==(2048,512) for k in advert_faces)
 assert maps['Grass']==(4096,4096)
 assert all(maps[m]==(2048,2048) for m in ('Kerb','Chalk','KerbRubber','ChalkRubber','Stone','Mint','Paint','Lane'))
-assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==53
+assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==55
+assert maps['Metalwork']==maps['SitePanel']==(1024,1024)
 assert maps['Blue']==(1024,1024) and maps['PitSigns']==(2048,1024)
 assert maps['Sev']==(2048,512) and len(site_faces['HairpinStand_Sev'])==8*2
-assert p[site_faces['HairpinStand_Sev']][...,1].min()>p[site_faces['HairpinStand_Blue']][...,1].max()
+assert p[site_faces['HairpinStand_Sev']][...,1].min()>p[site_faces['HairpinStand_SitePanel']][...,1].max()
 assert maps['TreeBelt']==(2048,1024)
 assert maps['TrackBoards']==(1024,512)
 for key in ('HomeBoard_TrackBoards','InfieldBoard_TrackBoards'):
@@ -229,7 +253,7 @@ for mat in ('Bridgestone','Matsunaga','Circuit','GTBoard','Wakos'):
     board=p[landmarks['CornerBoard_'+mat]]
     assert board.shape==(2,3,3) and np.ptp(board[...,1])>3
 assert maps['PitLimit']==(512,512) and len(landmarks['PitNose_PitLimit'])==2
-assert len(landmarks['FinalStand_Cement'])==4*6*12
+assert len(landmarks['FinalStand_Cement'])==4*6*2 # two ends of each step
 assert len(landmarks['HairpinPost_Paint'])==12
 assert len(landmarks['BoardBack_Circuit'])==2
 # Check the exported roof corners against the curved outer fence.
@@ -290,9 +314,11 @@ for name,pixel in [('TrackBuilding_Mint',(1012,1447)),('FinalShed_Wall',(707,130
 roof=p[landmarks['TrackBuilding_Mint']].reshape(-1,3)
 assert 7.2<(roof[:,1].max()+pos(-36)[1])<7.4
 assert p[landmarks['TimingTower_Dark']][...,1].max()>14
-lines=p[landmarks['PowerLine_Steel']].reshape(2,6,16,12,3,3)
+lines=p[landmarks['PowerLine_Steel']].reshape(2,6,16,4,3,3)
 assert lines[...,1].min()>19
-assert len(landmarks['ScreenGrid_Paint'])==96*8*2
+assert np.array_equal(lines[:,:,:-1,0,1],lines[:,:,1:,0,0])
+assert len(landmarks['Pylon_Metalwork'])==3*(4*10+6)*4
+assert len(landmarks['ScreenGrid_SitePanel'])==96*4
 assert len(landmarks['FenceBrace_Steel'])==20*12
 assert len(landmarks['Canopy_Yellow'])==2*12
 assert len(landmarks['PitFascia_Bridgestone'])==10*2
@@ -300,20 +326,23 @@ assert len(landmarks['PitFascia_PitSigns'])==(7+10)*2
 assert len(site_faces['ControlRoom_PitSigns'])==3*2
 assert len(landmarks['StartSignal_PitSigns'])==2*2
 assert p[landmarks['Gate_Dark']][...,1].min()-pos(0)[1]+pos(-36)[1]>4.5
-assert len(landmarks['DunlopBuilding_Steel'])>=4*7*12
-assert len(landmarks['Grandstand_Blue'])==2*(10*3+1)*12
-assert len(landmarks['FinalStand_Blue'])==4*(6+1)*12
-assert len(landmarks['Grandstand_Cement'])==2*(10+2*12)*12 # benches and two stair flights
+for group,count in [('DunlopBuilding',4*7),('Grandstand',2*10*3),('FinalStand',4*6),
+                    ('HairpinStand',4*6)]:
+    ids=(site_faces if group=='HairpinStand' else landmarks)[group+'_SitePanel']
+    # Every seat bay has a single riser and tread, winding toward the sky.
+    rows=p[ids].reshape(count,4,3,3)
+    a,b,c=rows[:,2:].reshape(-1,3,3).transpose(1,0,2)
+    assert (np.cross(b-a,c-a)[:,1]>0).all()
 assert [len(landmarks['BrakeBoard_M'+str(n)]) for n in (50,100,150,200)]==[10,10,6,2]
 assert not set(maps).intersection({'Gantry','Bridge','Slogan','Garage','Bay','TreeCrown','Braking'})
-assert maps['TreeWinter']==maps['Glass']==(2048,2048)
+assert maps['TreeSummer']==maps['Glass']==(2048,2048) and 'TreeWinter' not in maps
 assert maps['Roof']==(1024,1024)
 assert not {'Bark','Crops','Soil','Water'}.intersection(maps)
 
 # Exactly two vertical, perpendicular cards with a common root and top.
 # Face order and back-face indices were checked during the OBJ read.
 roots=[]
-for mat in ('Tree2','Tree3','Tree4','TreeWinter'):
+for mat in ('Tree2','Tree3','Tree4','TreeSummer'):
     ids=np.array(site_faces['Woodland_'+mat]).reshape(-1,2,4,3)
     assert np.array_equal(ids[:,:,0,0],ids[:,:,1,0])
     assert np.array_equal(ids[:,:,0,2],ids[:,:,1,1])
@@ -375,12 +404,12 @@ for side,station,top in [
     actual=panel_top('SafetyMesh_Net',side,station)
     assert abs(actual-top)<.35,(side,station,top,actual)
 for station,top in [(145,3.85),(225,4.13),(1156,3.95),(1255,3.28),(1286,0)]:
-    actual=panel_top('SoundWall_Acoustic',-1,station)
+    actual=max(panel_top(name,-1,station) for name in ('SoundWall_Acoustic','ScreenGrid_SitePanel'))
     assert abs(actual-top)<.4,(station,top,actual)
 # Both marshal posts sit in real breaks in the noise barrier.
 for station in (192,1241):
     centre=(pos(station,-width[station]-left[station])-pos(-36))[[0,2]]
-    screens=p[landmarks['SoundWall_Acoustic']][...,[0,2]]
+    screens=p[landmarks['SoundWall_Acoustic']+landmarks['ScreenGrid_SitePanel']][...,[0,2]]
     assert sh.distance(sh.polygons(screens),sh.Point(centre)).min()>1.35
 assert panel_top('Windbreak_Wall',-1,996)>2
 assert panel_top('Windbreak_Acoustic',-1,1330)>2.6
@@ -442,8 +471,24 @@ with tempfile.TemporaryDirectory(prefix='tsukuba_alpha_') as temp:
             assert header[7]==max(w,h).bit_length()
             for level in range(header[7]):
                 count=max(1,w>>level)*max(1,h>>level)
-                alpha=np.frombuffer(stream.read(4*count),dtype='u1')[3::4]
+                pixels=np.frombuffer(stream.read(4*count),dtype='u1').reshape(-1,4)
+                alpha=pixels[:,3]
                 assert len(alpha)==count
+                # Summer foliage must have filled, green crowns in all four
+                # atlas cells, with a clear gutter so no neighbour leaks in.
+                if level==0 and name=='TreeSummer':
+                    for tile in pixels.reshape(2,1024,2,1024,4).transpose(0,2,1,3,4).reshape(4,1024,1024,4):
+                        mask=tile[:,:,3]>0
+                        assert .22<mask.mean()<.82
+                        assert not (mask[[0,-1]].any() or mask[:,[0,-1]].any())
+                        r,g,b=tile[::8,::8,:3][mask[::8,::8]].mean(axis=0)
+                        assert g>max(r,b)
+                if level==0 and name=='Grass':
+                    r,g,b=pixels[::127,:3].mean(axis=0)
+                    assert g>max(r,b)
+                if level==0 and name=='Net':
+                    mask=alpha.reshape(h,w)>0
+                    assert mask[:,[0,-1]].all() and mask.mean()<.5
                 if name in CUTOUTS:
                     assert np.all((alpha==0)|(alpha==255)), (name,level)
                     if level==0: assert alpha.min()==0 and alpha.max()==255, name

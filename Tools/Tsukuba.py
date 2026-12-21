@@ -2,9 +2,9 @@
 from pathlib import Path
 import numpy as np
 if __package__:
-    from .tsukuba_materials import textures
+    from .tsukuba_materials import DETAILS, textures
 else:
-    from tsukuba_materials import textures
+    from tsukuba_materials import DETAILS, textures
 from math import sin, cos, pi
 from collections import defaultdict
 
@@ -282,6 +282,20 @@ kerb_edges=[]
 def quad(mat,pts,uv=((0,0),(1,0),(1,1),(0,1)),name='Scenery',flip=False):
     groups[name,mat].append((pts,uv,flip))
 
+def detail(name,key,points,repeat=1,flip=False,part=(0,1)):
+    # Points run along the lower edge first, then back across the upper one.
+    mat,l,t,r,b=DETAILS[key]
+    u,v=[(l+s*(r-l)*repeat)/1024 for s in part]
+    lo,hi=1-b/1024,1-t/1024
+    quad(mat,points,[(u,lo),(v,lo),(v,hi),(u,hi)],name,flip)
+
+
+def band(name,key,c,axis,side,w,h,repeat=1):
+    dx=xyz(axis[0],0,axis[1])*w*.5
+    dy=xyz(0,h*.5,0)
+    detail(name,key,[c-dx-dy,c+dx-dy,c+dx+dy,c-dx+dy],repeat,side>0)
+
+
 def box(mat,c,size,dir=(1,0),name='Scenery'):
     x,y,z=np.array(size)/2
     u=xyz(dir[0],0,dir[1])*x
@@ -387,7 +401,9 @@ def chicane(i):
             uv=[(i/12,a[k]/14),(i/12,a[k+1]/14),((i+1)/12,b[k+1]/14),((i+1)/12,b[k]/14)]
         strip('#MC',mat,i,i+1,a[k],a[k+1],b[k],b[k+1],heights,2,uv)
 
-GRASS_COUNT=224800
+# A short strip on each card breaks up the outline of the verge. Mown grass
+# further away is part of Grass.dds and needs no additional geometry.
+GRASS_COUNT=6_144
 
 def ground_wear():
     # Share a continuous soil mask across grass and both gravel boundaries.
@@ -427,14 +443,20 @@ def ground_wear():
     print('soil mask near kerbs / away',wear[distance<.5].mean(),wear[distance>4].mean())
 
 def grass_clumps():
-    # Redistribute the existing blade budget towards intact, denser grass.
+    import shapely as sh
     local=np.random.default_rng(311)
     patches,coords=map(np.asarray,zip(*[(pts,uv) for name in ('#Kerb','#Runoff','#MC')
                         for pts,uv,_ in groups.get((name,'Grass'),[])
                         if np.linalg.norm(pts[0]-pts[1])>=.45]))
     cover=np.clip(1-(coords[:,:,0]+200)/10,0,1)
     a,b,c,d=patches.transpose(1,0,2)
-    weights=np.linalg.norm(np.cross(c-a,d-b),axis=1)*cover.mean(1)**2.6
+    # Retain every patch until the shared edges have been identified below.
+    # Fade out the cards across the first two metres beside the road.
+    verge=sh.points(patches.mean(axis=1)[:,[0,2]])
+    distance=np.minimum.reduce([sh.distance(verge,sh.LinearRing(center+side*width[:,None]*lateral))
+                                for side in (-1,1)])
+    weights=(np.linalg.norm(np.cross(c-a,d-b),axis=1)*cover.mean(1)**2.6
+             *np.clip(1-distance/2.2,0,1)**1.25)
     counts=np.diff(np.rint(np.r_[0,np.cumsum(weights)]*GRASS_COUNT/weights.sum()).astype(int))
     j=np.repeat(np.arange(len(counts)),counts)
     # Stagger neighbours and jitter each row, without regular metre-wide gaps.
@@ -449,10 +471,14 @@ def grass_clumps():
     keys=np.sort(edges,axis=2).reshape(-1,6)
     _,inverse,frequency=np.unique(keys,axis=0,return_inverse=True,return_counts=True)
     bottom,right,top,left=(frequency[inverse].reshape(-1,4)==1)[j].T
-    angle=local.uniform(0,pi,len(j))
-    half=local.uniform(.145,.235,len(j))
+    # Bias the strips across the direction of travel. Keep their endpoints
+    # inside narrow exposed strips even when a full blade patch would overhang.
+    angle=local.uniform(-1.23,1.23,len(j))
+    half=local.uniform(.33,.55,len(j))
     du=half*np.cos(angle)/length
     dv=half*np.sin(angle)/depth
+    du=np.where(left|right,np.clip(du,-.47,.47),du)
+    dv=np.where(bottom|top,np.clip(dv,-.47,.47),dv)
     def fit(t,delta,low,high,scale):
         # Shift the whole tuft inward at exposed edges instead of crushing it.
         margin=np.minimum(.48,np.abs(delta)+.025/scale)
@@ -466,7 +492,7 @@ def grass_clumps():
                 +c[j]*np.minimum(x,y)+d[j]*np.maximum(y-x,0))
     lo=point(u-du,v-dv)-xyz(0,.018,0)
     hi=point(u+du,v+dv)-xyz(0,.018,0)
-    up=np.column_stack([local.uniform(-.009,.029,len(j)),local.uniform(.085,.165,len(j)),
+    up=np.column_stack([local.uniform(-.009,.029,len(j)),local.uniform(.075,.135,len(j)),
                         local.uniform(-.016,.016,len(j))])
     fullness=(cover[j]*np.stack([1-np.maximum(u,v),np.maximum(u-v,0),
                                  np.minimum(u,v),np.maximum(v-u,0)],axis=1)).sum(1)
@@ -574,9 +600,9 @@ def roads():
         box('Dark',pos(i,-width[i]-left[i]+.8,5.4),(.25,.25,.25),name='@Camera%04d'%i)
 
 def sponge_row(start,end,side,offsets):
-    # Separate padded blocks follow the bank and curve of the verge.
-    section=[(.21,-.04,0),(.68,-.04,0),(.75,.055,.07),(.78,.46,.5),
-             (.75,.86,.93),(.66,.94,1),(.22,.94,1),(.14,.86,.93),(.14,.045,.06)]
+    # Keep the visible bevel and the gaps between pads. Seams, rounding
+    # and compression of the canvas are baked into the cover textures.
+    section=[(.15,-.04,0),(.76,-.04,0),(.76,.84,.91),(.65,.94,1),(.15,.94,1)]
     bounds=np.rint(np.linspace(start,end,round((end-start)/3)+1)).astype(int)
     random=np.random.default_rng(7200+start+side)
     cover=0
@@ -599,36 +625,35 @@ def sponge_row(start,end,side,offsets):
             return (1-u if mirror else u,(cover+.025+.95*v)/4)
         scale=random.uniform(.91,1.05)
         tilt=random.uniform(-.09,.09)
-        thickness=random.uniform(-.055,.065)
-        sag=random.uniform(.015,.115)
-        dent=random.uniform(.025,.145)
-        impact=random.uniform(.18,.82)
-        ends=random.uniform(.024,.084,2)
-        for k in range(a,b+1):
+        thickness=random.uniform(-.055,.055)
+        # Add a middle section only where a chord would cut the local bank
+        # or a change of radius by more than 5 cm.
+        def base(k):
+            return pos(k,side*offsets[k])
+        chord=base(a)+(base(b)-base(a))*(mid-a)/(b-a)
+        stations=(a,mid,b) if np.linalg.norm(base(mid)-chord)>.05 else (a,b)
+        for k in stations:
             u=(k-a)/(b-a)
             inset=.026 if k==a else (-.026 if k==b else 0)
             along=xyz(tangent[k,0],0,tangent[k,1])
             across=-side*xyz(lateral[k,0],0,lateral[k,1])
-            base=pos(k,side*offsets[k])+inset*along
-            pinch=ends[int(k==b)] if inset else 0
-            crush=dent*np.exp(-((u-impact)/.24)**2)
+            start_point=base(k)+inset*along
             ring=[]
-            for d,h,v in section:
-                front=(d-.14)/.64
-                depth=d+front*(thickness-pinch-crush*4*v*(1-v))
-                top=h*(scale+tilt*(u-.5))-v*v*(pinch+sag*4*u*(1-u)*front)
-                ring.append(base+across*depth+xyz(0,top,0))
+            for d,h,_ in section:
+                depth=d+thickness*(d-.15)/.61
+                top=h*(scale+tilt*(u-.5))
+                ring.append(start_point+across*depth+xyz(0,top,0))
             if k in (a,b):
                 for n in range(1,len(section)-1):
                     ids=(0,n,n+1)
-                    quad(mat,[ring[t] for t in ids],[cloth(section[t][0],section[t][2]) for t in ids],
+                    quad(mat,[ring[t] for t in ids],[cloth(.21*section[t][0],section[t][2]) for t in ids],
                          'Sponge',flip=(k==b) != (side>0))
             if k>a:
                 for n,(_,_,v) in enumerate(section):
                     m=(n+1)%len(section)
                     w=section[m][2]
                     if v==w:
-                        v,w=.25,.75
+                        v,w=.72,.92
                     quad(mat,[prev[n],ring[n],ring[m],prev[m]],
                          [cloth(last,v),cloth(u,v),cloth(u,w),cloth(last,w)],'Sponge',side>0)
             prev,last=ring,u
@@ -662,6 +687,12 @@ def catch_fences():
             inward=-side*xyz(lateral[k,0],0,lateral[k,1])
             return pos(k,side*offsets[k],h)+inward*(reach-.21)
 
+        def edge(k,a,b,depth,name):
+            # The front of the tube is printed on the net. The only extra
+            # geometry is its thickness as seen looking along the fence.
+            r=xyz(lateral[k,0],0,lateral[k,1])*(depth*.5)
+            quad('Steel',[a-r,a+r,b+r,b-r],name=name)
+
         posts={}
         for start,end,post,kick in FENCE_RUNS[side]:
             stations=np.arange(start,end+1)%L
@@ -672,25 +703,20 @@ def catch_fences():
             for k in anchors:
                 posts[k]=max(posts.get(k,0),post)
                 if kick:
-                    strut(point(k,post-.03),point(k,post+kick,kick*.53),.09,'FenceArm')
+                    edge(k,point(k,post-.03),point(k,post+kick,kick*.53),.095,'FenceArm')
             for i,j in zip(anchors,anchors[1:]):
-                span=np.linalg.norm(point(j,0)-point(i,0))
-
                 def screen(name,mat,h,y,r=0,t=0):
-                    u=span/1.7
                     quad(mat,[point(i,h,r),point(j,h,r),point(j,y,t),point(i,y,t)],
-                         [(0,h/1.7),(u,h/1.7),(u,y/1.7),(0,y/1.7)],name,side>0)
+                         [(0,h/1.7),(1,h/1.7),(1,y/1.7),(0,y/1.7)],name,side>0)
 
                 screen('SafetyMesh','Net',.97,post)
                 if kick:
                     screen('SafetyMesh','Net',post,post+kick,0,kick*.53)
                     screen('Cable','Steel',post+kick-.04,post+kick,.53*kick+.03,.53*kick+.03)
-                # Horizontal tension wires stay visible where the fine
-                # diamond mesh disappears into smaller mip levels.
-                for h in np.linspace(1,post,round((post-1)/.46)+1)[1:]:
-                    screen('Cable','Steel',h-(.04 if h==post else .021),h,.03,.03)
+                # Only the top cable needs its own silhouette at a distance.
+                screen('Cable','Steel',post-.04,post,.03,.03)
         for k,h in posts.items():
-            box('Steel',point(k,h/2),(.105,h+.08,.105),tangent[k],'FencePost')
+            edge(k,point(k,.93),point(k,h+.015),.105,'FencePost')
             if side<0 and 810<=k<864:
                 strut(point(k,h-.03),point(k,-.2,-1.29),.08,'FenceBrace')
 
@@ -756,21 +782,17 @@ def barriers():
             # the lower return. The tall back-straight fence begins later.
             if side<0 and (1144<=i<1240 or 1243<=i<1272):
                 top=3.95 if i<1240 else 3.28
-                panel('SoundWall','Acoustic',[(-.13,.94),(-.13,top)])
+                if i<1240:
+                    u=(i-1144)%4/4
+                    detail('ScreenGrid','screen',[point(i,-.13,.94),point(j,-.13,.94),
+                           point(j,-.13,top),point(i,-.13,top)],part=(u,u+.25))
+                else:
+                    panel('SoundWall','Acoustic',[(-.13,.94),(-.13,top)])
                 panel('SoundWall','Steel',[(-.10,top-.08),(-.10,top)])
                 start=1144 if i<1240 else 1243
                 if (i-start)%4==0:
                     box('Steel',point(i,-.08,(top+.94)/2),
                         (.115,top-.84,.13),tangent[i],'SoundWall')
-                if i<1240:
-                    for y in (1.05,1.98,2.91,3.84):
-                        panel('ScreenGrid','Paint',[(-.08,y),(-.08,y+.045)])
-                    a,b=point(i,-.1,1.02),point(j,-.1,1.02)
-                    for u in (.125,.375,.625,.875):
-                        c=a+(b-a)*u
-                        r=(b-a)*.018
-                        up=xyz(0,2.88,0)
-                        quad('Paint',[c-r,c+r,c+r+up,c-r+up],name='ScreenGrid')
             # R35 3:04–3:08. Pale screening behind the curled 80R fence,
             # ending before the braking area. The opposite side stays open.
             if side<0 and 881<=i<1124:
@@ -786,8 +808,8 @@ def barriers():
                     advert(mat,(i-start)%span,span,low,high)
                     if low>1 and (i-start)%3==0:
                         box('Steel',point(i,0,high/2),(.11,high,.11),tangent[i],'SignPost')
-            if i%4==0:
-                box('Steel',point(i,-.05,.5),(.095,1.08,.095),tangent[i],'GuardPost')
+            # The fixings on the course side are in Armco.dds. A second
+            # row of solid posts would be buried inside the barrier.
             if side==1 and (i>=1970 or i<130):
                 outer=offsets
                 offsets=width+rightgap
@@ -878,6 +900,36 @@ def start_gate():
             box('Dark',p(mast-.46,y+.209,z),(.34,.035,.44),name='StartSignal')
 
 
+def steps(name,foot,axis,side,w,rows,depth,rise,*,flare=0,bays=1):
+    """Continuous stepped silhouette. A bay count of zero is a plain stair."""
+    across=xyz(axis[0],0,axis[1])
+    back=side*xyz(-axis[1],0,axis[0])
+    up=xyz(0,rise,0)
+    def point(j,x):
+        return foot+j*(depth*back+up)+x*(w+j*flare)*across
+    cuts=[-.5]
+    for k in range(1,bays):
+        cuts.extend([k/bays-.5-.56/w,k/bays-.5+.56/w])
+    cuts.append(.5)
+    for j in range(rows):
+        for i,(a,b) in enumerate(zip(cuts,cuts[1:])):
+            l,r=point(j,a),point(j,b)
+            front=[l,r,r+up,l+up]
+            tread=[l+up,r+up,point(j+1,b),point(j+1,a)]
+            if bays and i%2==0:
+                repeats=max(1,round((b-a)*w/4))
+                detail(name,'riser',front,repeats,side>0)
+                detail(name,'seat',tread,repeats,side>0)
+            else:
+                for pts in (front,tread):
+                    quad('Cement',pts,name=name,flip=side>0)
+        for end in (-.5,.5):
+            p=point(j,end)
+            quad('Cement',[p,p+up,point(j+1,end)],[(0,0),(0,1),(1,1)],name,side*end<0)
+    quad('Steel',[point(0,-.5),point(0,.5),point(rows,.5),point(rows,-.5)],
+         name=name,flip=side<0)
+
+
 def dunlop_arch():
     # Four sections of open bleachers, exposed below the yellow signs.
     roof=[(1014,969),(1026,960),(1039,952),(1053,946),(1068,942)]
@@ -885,11 +937,9 @@ def dunlop_arch():
         origin,axis,w=roof_axis(a,b)
         part=facade(origin,axis,-1,'DunlopBuilding')
         part('Wall',0,-.82,0,w,3.42,5.6)
-        for j in range(7):
-            z=-2.4+j*.8
-            y=.91+j*.31
-            part('Paint',0,y,z,w+.24,.32,.82)
-            part('Steel',0,y+.23,z,w-.37,.13,.41)
+        normal=np.array([axis[1],-axis[0]])
+        foot=origin+xyz(-2.8*normal[0],.84,-2.8*normal[1])
+        steps('DunlopBuilding',foot,axis,-1,w+.2,7,.8,.31)
         for y in (1.6,2.06):
             part('Paint',0,y,-2.84,w,.058,.07)
         part('Steel',0,4.1,-2.9,w-.08,1.24,.18)
@@ -897,7 +947,6 @@ def dunlop_arch():
             part('Paint',x,1.97,-2.77,.102,4.29,.102)
             part('Paint',x,3.37,2.69,.082,1.24,.082)
         part('Paint',0,3.93,2.69,w+.34,.082,.082)
-        normal=np.array([axis[1],-axis[0]])
         c=origin+xyz(-3.04*normal[0],4.1,-3.04*normal[1])
         sign_face('TrackSign','Dunlop',c,normal,w-.13,1.22)
     # Only the upper facade and the distinctive rising roofline show over
@@ -1036,11 +1085,16 @@ def roof_axis(a,b):
 
 
 def facade(origin,axis,side,name):
-    # Local x follows the facade, z points away from the track.
+    # Local x follows the facade, z points away from the track. Flush
+    # details have no depth and use a strip on the outward-facing wall.
     outward=side*np.array([-axis[1],axis[0]])
-    def part(mat,x,y,z,w,h,d):
+    def part(mat,x,y,z,w,h,d=None,*,repeat=1):
         dx,dz=axis*x+outward*z
-        box(mat,origin+xyz(dx,y,dz),(w,h,d),axis,name)
+        c=origin+xyz(dx,y,dz)
+        if d is None:
+            band(name,mat,c,axis,side if z<=0 else -side,w,h,repeat)
+        else:
+            box(mat,c,(w,h,d),axis,name)
     return part
 
 
@@ -1099,23 +1153,17 @@ def corner_scenery():
         origin,axis,w=roof_axis(a,b)
         stand=facade(origin+xyz(0,2,0),axis,-1,'FinalStand')
         stand('Wall',0,-2.3,0,w,6.6,5)
-        for row in range(6):
-            z=-2+.8*row
-            stand('Cement',0,1+.29*row,z,w,.32,.8)
-            stand('Paint',0,1+.29*row,z-.41,w,.32,.05)
-            stand('Blue',0,1.26+.29*row,z,w-.5,.11,.41)
+        foot=origin+xyz(-2.4*axis[1],2.99,2.4*axis[0])
+        steps('FinalStand',foot,axis,-1,w,6,.8,.29)
         stand('Paint',0,3.12,2.43,w,1.18,.13)
         stand('Blue',0,3.42,2.35,w,.34,.05)
         for x in (-w*.44,0,w*.44):
             for z in (-2.4,2.4):
                 stand('Paint',x,3.4,z,.16,5,.16)
             stand('Paint',x,5.83,0,.15,.31,6)
-        for x in np.arange(-w/2+.4,w/2,.8):
-            stand('Paint',x,1.62,-2.44,.044,1.05,.044)
+        stand('rail',0,1.62,-2.44,w,1.05,repeat=round(w/5))
         for z in (-2.9,0,2.9):
             stand('Steel',0,6,z,w,.21,.13)
-        for y in (1.6,2.1):
-            stand('Paint',0,y,-2.44,w,.07,.07)
         stand('Wall',0,6.17,0,w+.3,.19,6)
         stand('Steel',0,6.31,0,w+.4,.11,6.2)
 
@@ -1224,17 +1272,11 @@ def paddock_office():
     for i in range(8):
         bay=w/8
         x=-w/2+(i+.5)*bay
-        wing('Steel',x,1.31,-3.84,bay-.3,2.6,.14)
-        for y in (.52,.92,1.34,1.76,2.18):
-            wing('Cement',x,y,-3.94,bay-.34,.06,.08)
+        wing('shutter',x,1.31,-3.88,bay-.3,2.6)
         for side in (-1,1):
-            wing('Glass',x,4.52,side*3.82,bay-.43,1.87,.12)
+            wing('windows',x,4.52,side*3.87,bay-.43,1.87)
         wing('Wall',x-bay/2+.1,3,-3.96,.22,6,.32)
-        wing('Steel',x-bay/2+.09,3.54,-5.13,.088,1.17,.09)
-    for y in (3.33,3.67,4.02):
-        wing('Steel',0,y,-5.13,w,.061,.064)
-    for x in np.arange(-w/2,w/2,.45):
-        wing('Steel',x,3.49,-5.13,.04,1.03,.046)
+    wing('rail',0,3.49,-5.13,w,1.15,repeat=11)
     for x in (-w/2,w/2):
         wing('Glass',x,4.52,0,.12,1.68,6.65)
     # Short raised block at the north end, projecting eaves and fascia.
@@ -1253,10 +1295,8 @@ def paddock_office():
     hut('Cement',0,.84,0,w,3.84,7.6)
     hut('Wall',0,2.34,0,w+.08,1.26,7.7)
     for z in (-1,1):
-        hut('Glass',0,1.9,z*3.88,w-.84,1.27,.13)
+        hut('windows',0,1.9,z*3.91,w-.84,1.27,repeat=2)
         hut('Steel',0,2.61,z*4.04,w+.33,.15,.62)
-        for x in np.linspace(-w*.47,w*.47,7):
-            hut('Wall',x,1.87,z*3.98,.14,1.43,.18)
     hut('Wall',0,3.07,0,w+.96,.27,8.9)
     hut('Steel',0,3.25,0,w+1,.11,8.98)
 
@@ -1291,10 +1331,8 @@ def paddock_office():
         offset=width[i]+rightgap[i]+4.34
         origin=pos(i,offset)
         stand=facade(origin,tangent[i],1,'HairpinStand')
-        for j in range(6):
-            z=-2.12+.84*j
-            stand('Steel',0,.93+.32*j,z,10.5+.27*j,.15,.86)
-            stand('Blue',0,1.15+.32*j,z,9.92+.27*j,.14,.46)
+        dx,dz=-2.54*lateral[i]
+        steps('HairpinStand',origin+xyz(dx,.87,dz),tangent[i],1,10.36,6,.84,.32,flare=.27)
         for x in (-4.26,0,4.26):
             for z in (-2.2,2.2):
                 stand('Paint',x,.42+.35*z,z,.16,3.1,.16)
@@ -1447,10 +1485,7 @@ def surroundings():
         block('Wall',x,1.8,z+6,length,4.6,8)
         block('Paint',x,4.17,z+4.8,length+.6,.32,11)
         block('Paint',x,4.37,z-.74,length+.6,.39,.19)
-        for h in (4.96,5.54):
-            block('Steel',x,h,z-.55,length,.066,.07,'PitFascia')
-        for u in np.linspace(start,start+length,2*n+1):
-            block('Steel',u,4.94,z-.55,.071,1.23,.071,'PitFascia')
+        band('PitFascia','rail',xyz(x,4.94,z-.55),(1,0),1,length,1.23,n)
         for j in range(n):
             u=start+j*5
             block('Dark',u+2.5,1.88,z+1.94,4.68,3.68,.16)
@@ -1469,12 +1504,10 @@ def surroundings():
 
     def office(x,z,w,d,h,base=0):
         block('Wall',x,(h+base-3.4)/2,z,w,h+base+3.4,d,'Office')
-        block('Glass',x,h+base-1.28,z,w+.12,1.45,d+.12,'Office')
-        for v in np.linspace(-d/2,d/2,int(d/1.5)+1):
-            block('Paint',x-w/2,h+base-1.28,z+v,.23,1.55,.11,'Office')
-        for u in np.linspace(-w/2,w/2,int(w/2)+1):
-            for side in (-1,1):
-                block('Paint',x+u,h+base-1.28,z+side*d/2,.12,1.55,.24,'Office')
+        y=h+base-1.28
+        band('Office','windows',xyz(x-w/2-.064,y,z),(0,1),-1,d,1.53,round(d/6))
+        for side in (-1,1):
+            band('Office','windows',xyz(x,y,z-side*(d/2+.064)),(1,0),side,w,1.53,round(w/6))
         block('Steel',x,h+base+.12,z,w+1.3,.25,d+1.4,'Office')
         block('Paint',x,h+base-.08,z,w+.9,.18,d+1,'Office')
 
@@ -1510,15 +1543,11 @@ def surroundings():
     hall('Wall',0,1.35,0,w,9.3,7.6)
     hall('Paint',0,6.24,0,w+.88,.55,8.5)
     hall('Steel',0,6.56,0,w+.94,.11,8.58)
-    hall('Dark',0,4.55,-3.84,w-1,1.38,.12)
+    hall('windows',0,4.55,-3.93,w-1,1.38,repeat=3)
     hall('Paint',0,3.76,-3.99,w,.17,.48)
     hall('Paint',0,5.37,-4,w,.17,.55)
-    for x in np.linspace(-w/2+.5,w/2-.5,13):
-        hall('Steel',x,4.55,-3.94,.09,1.49,.1)
     for x in np.linspace(-w*.4,w*.4,5):
-        hall('Steel',x,1.27,-3.84,w/5-.42,3.65,.11)
-        for h in np.arange(.1,3,.29):
-            hall('Wall',x,h,-3.93,w/5-.45,.045,.07)
+        hall('shutter',x,1.27,-3.93,w/5-.42,3.65)
         hall('Paint',x-w/10+.08,2.9,-3.99,.22,6.3,.4)
     for z in (-1.8,.3,2.4):
         hall('Dark',-w/2-.04,4.55,z,.11,1.32,1.84)
@@ -1549,20 +1578,12 @@ def surroundings():
     for x,w,z in [(3,34,-20.8),(63,46,-17.9)]:
         def stand(mat,u,y,r,a,b,c):
             block(mat,x+u,y,z-r,a,b,c,'Grandstand')
-        for row in range(10):
-            h=2.25+.31*row
-            r=.42+.82*row
-            stand('Cement',0,h-.1,r,w,.2,.82)
-            stand('Paint',0,h-.16,r-.405,w,.32,.08)
-            for u in (-w/3,0,w/3):
-                stand('Blue',u,h+.12,r,w/3-1.15,.14,.41)
+        steps('Grandstand',xyz(x,2.04,z),(1,0),-1,w,10,.82,.31,bays=3)
         stand('Paint',0,5.64,8.17,w,1.28,.14)
         stand('Blue',0,5.92,8.08,w,.32,.06)
         # Elevated stands with exposed rakers and braced bays (6, 68 s).
         bays=np.linspace(-w/2+.3,w/2-.3,9)
-        for a,b in zip(bays,bays[1:]):
-            for l,r in ((a,b),(b,a)):
-                strut(xyz(x+l,-.4,z-1.2),xyz(x+r,2.1,z-1.2),.105,'Grandstand','Paint')
+        band('Grandstand','braces',xyz(x,.82,z-1.2),(1,0),-1,w-.6,2.5,4)
         for u in bays:
             stand('Paint',u,2.55,7.8,.24,11.8,.24)
             stand('Paint',u,-.55,1.2,.19,5.5,.19)
@@ -1579,8 +1600,7 @@ def surroundings():
         for h in (2.59,2.94):
             stand('Paint',0,h,0,w,.045,.045)
         # Rear diagonal bracing and stair flights at the aisle ends.
-        for a,b in zip(bays,bays[1:]):
-            strut(xyz(x+a,.32,z-7.8),xyz(x+b,5.17,z-7.8),.13,'Grandstand')
+        band('Grandstand','braces',xyz(x,2.74,z-7.8),(1,0),-1,w-.6,4.85,4)
         for end in (-1,1):
             edge=end*w/2
             # Upturned edge of the stepped deck, visible end-on from the bend.
@@ -1588,8 +1608,7 @@ def surroundings():
                 strut(xyz(x+edge,h,z),xyz(x+edge,h+3.1,z-8.2),t,'Grandstand','Paint')
             for j in range(11):
                 stand('Paint',edge,2.72+.31*j,.82*j,.063,1.24,.066)
-            for j in range(12):
-                stand('Cement',end*(w/2+3.65-.3*j),.1+.18*j,1.4,.31,.18,2.8)
+            steps('StandStairs',xyz(x+edge+end*3.8,.01,z-1.4),(0,1),end,2.8,12,.3,.18,bays=0)
             for r in (.09,2.71):
                 for j in (0,3,6,9,11):
                     stand('Paint',end*(w/2+3.65-.3*j),.67+.18*j,r,.06,1.04,.06)
@@ -1643,15 +1662,12 @@ def surroundings():
         for k in range(10):
             for i in range(4):
                 j=(i+1)%4
-                strut(leg(k,i),leg(k+1,i),.26,'Pylon')
-                strut(leg(k,i),leg(k,j),.14,'Pylon')
-                strut(leg(k,i),leg(k+1,j),.14,'Pylon')
-                strut(leg(k,j),leg(k+1,i),.14,'Pylon')
+                detail('Pylon','lattice',[leg(k,i),leg(k,j),leg(k+1,j),leg(k+1,i)],flip=True)
         for y,w in [(32,9),(38,11),(44,8)]:
             for side in (-1,1):
                 end=foot+xyz(0,y,0)+across*side*w
-                for dy in (0,2.5):
-                    strut(foot+xyz(0,y+dy,0),end,.22,'Pylon')
+                detail('Pylon','braces',[foot+xyz(0,y,0),end,end+xyz(0,.18,0),
+                                         foot+xyz(0,y+2.5,0)])
                 anchor=end-xyz(0,2,0)
                 strut(end,anchor,.32,'Pylon')
                 # Six conductors over the second hairpin (R35 2:14-2:19).
@@ -1661,7 +1677,8 @@ def surroundings():
                     a=start
                     for t in np.linspace(0,1,17)[1:]:
                         b=start+t*(anchor-start)-xyz(0,4*sag*t*(1-t),0)
-                        strut(a,b,.105,'PowerLine')
+                        up=xyz(0,.058,0)
+                        quad('Steel',[a-up,b-up,b+up,a+up],name='PowerLine')
                         a=b
                 previous[y,side]=anchor
     woodland(site)
@@ -1689,22 +1706,22 @@ def woodland(site):
 
     # Two perpendicular alpha-tested cards per tree, including trunk and
     # branches. Both faces reuse the same four vertices on export.
-    total=bare=0
-    for root,h,winter in site.trees(roofs):
+    total=deciduous=0
+    for root,h,broadleaf in site.trees(roofs):
         total+=1
         angle=random.uniform(0,pi)
         radius=h*random.uniform(.34,.46)
         top=root+xyz(0,h,0)
-        if winter:
-            mat='TreeWinter'
+        if broadleaf:
+            mat='TreeSummer'
         else:
             # The isolated crown over the far hairpin is dark evergreen.
             u,v=site.pixels(root[[0,2]])
             mat='Tree4' if u>1400 and v<600 else 'Tree'+str(random.integers(2,5))
-        bare+=winter
+        deciduous+=broadleaf
         for theta in (angle,angle+pi/2):
             r=axis(theta)*radius
-            if winter:
+            if broadleaf:
                 tile=random.integers(4)
                 u,v=(tile%2)*.5,(tile//2)*.5
                 span=.5
@@ -1713,13 +1730,15 @@ def woodland(site):
             u0,u1=(u,u+span) if random.random()<.5 else (u+span,u)
             quad(mat,[root-r,root+r,top+r,top-r],
                  [(u0,v),(u1,v),(u1,v+span),(u0,v+span)],'Woodland')
-    print('trees',total,'deciduous',bare)
+    print('trees',total,'deciduous',deciduous)
     for points,uv in site.tree_lines(roofs):
         quad('TreeBelt',points,uv,'TreeLine')
 
 
 def two_sided(name,mat):
-    return mat in ('Tuft','Acoustic') or name in ('Woodland','TreeLine','SafetyMesh','Cable','Windbreak')
+    return mat in ('Tuft','Acoustic','Metalwork') or name in (
+        'Woodland','TreeLine','SafetyMesh','Cable','FencePost','FenceArm',
+        'Windbreak','ScreenGrid','PowerLine')
 
 
 def export(visibility):
