@@ -46,6 +46,7 @@ float occlusion(PS_INPUT input)
         float2 uv = p.xy * float2(.5,-.5) + .5;
         if (all(abs(p.xy)<.99) && p.z>0 && p.z<1)
         {
+         
             uint w,h;
             shadowMaps[i].GetDimensions(w,h);
             // Compare each texel before filtering to avoid depth interpolation at silhouettes.
