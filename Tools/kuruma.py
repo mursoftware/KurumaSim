@@ -44,7 +44,7 @@ def find_msbuild() -> str | None:
     return next((line.strip() for line in result.stdout.splitlines() if line.strip()), None)
 
 
-def build() -> int:
+def build(configuration: str = "Debug") -> int:
     msbuild = find_msbuild()
     if not msbuild:
         print("MSBuild was not found. Install Visual Studio Build Tools with the C++ workload.", file=sys.stderr)
@@ -56,18 +56,20 @@ def build() -> int:
         str(SOLUTION),
         "/m",
         "/nologo",
-        "/p:Configuration=Debug",
+        f"/p:Configuration={configuration}",
         "/p:Platform=x64",
+        "/p:PreferredToolArchitecture=x64",
         f"/p:OutDir={OUTPUT_DIR}{os.sep}",
+        f"/p:IntDir={OUTPUT_DIR / ('kuruma-' + configuration.lower())}{os.sep}",
     ]
-    print("Building KurumaSimulator (Debug | x64)...")
+    print(f"Building KurumaSimulator ({configuration} | x64)...")
     result = subprocess.run(command, cwd=ROOT, check=False)
     return result.returncode
 
 
 def run() -> int:
     if not APP.is_file():
-        print("Debug executable not found. Run `python Tools/kuruma.py build` first.", file=sys.stderr)
+        print("Executable not found. Run `python Tools/kuruma.py build` first.", file=sys.stderr)
         return 1
     print(f"Launching {APP.relative_to(ROOT)}")
     return subprocess.run([str(APP)], cwd=ROOT, check=False).returncode
@@ -151,8 +153,9 @@ def main() -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="show available development tools")
-    commands.add_parser("build", help="build the Debug x64 executable")
-    commands.add_parser("run", help="run the existing Debug executable")
+    build_parser = commands.add_parser("build", help="build the x64 executable")
+    build_parser.add_argument("--config", choices=("Debug", "Release"), default="Debug")
+    commands.add_parser("run", help="run the existing x64 executable")
     commands.add_parser("dev", help="build and launch the Debug executable")
     commands.add_parser("check-track", help="run the Tsukuba asset checker")
     shot = commands.add_parser("render", help="save a fixed Tsukuba F6 view as PNG")
@@ -188,7 +191,7 @@ def main() -> int:
     if args.command == "doctor":
         return doctor()
     if args.command == "build":
-        return build()
+        return build(args.config)
     if args.command == "run":
         return run()
     if args.command == "dev":

@@ -44,7 +44,7 @@ namespace AutoPlay
 		return fminf(1.0f, (target - rpm) / 550.0f + 0.25f);
 	}
 
-	constexpr float Braking = 8.1f;
+	constexpr float Braking = 9.2f;
 	inline void Plan(std::vector<RACING_LINE_POINT>& line)
 	{
 		const size_t n = line.size();
@@ -147,10 +147,10 @@ namespace AutoPlay
 			line[i].Curvature = turn / fmaxf(0.1f, (a.Length() + b.Length()) * 0.5f);
 			const float angle = fabsf(turn);
 			const float radius = 0.5f * (a.Length() + b.Length()) / fmaxf(angle, 0.0001f);
-			line[i].Speed = fminf(68.0f, sqrtf(1.53f * 9.80665f * radius));
-			// Reserve grip for corrections through fast bends.
+			line[i].Speed = fminf(74.0f, sqrtf(1.66f * 9.80665f * radius));
+			// Keep a small correction margin at speed while using more of the tyre grip.
 			const float reserve = fminf(1.0f, fmaxf(0, (line[i].Speed - 29.0f) / 9.0f));
-			line[i].Speed *= 1 - 0.035f * reserve * fminf(1.0f, fabsf(line[i].Curvature) * 160.0f);
+			line[i].Speed *= 1 - 0.020f * reserve * fminf(1.0f, fabsf(line[i].Curvature) * 160.0f);
 			line[i].Distance = (line[(i + 1) % n].Smooth - line[i].Smooth).Length();
 		}
 		// A longer reference arc keeps small changes in local curvature from
@@ -180,7 +180,7 @@ namespace AutoPlay
 				// when the next section already demands substantial lateral force.
 				const float lateral = next * next * fabsf(point.BroadCurvature);
 				const float load = fminf(1.0f, lateral / 13.0f);
-				const float decel = Braking * (1.0f - 0.65f * load * load);
+				const float decel = Braking * (1.0f - 0.54f * load * load);
 				point.Speed = fminf(point.Speed, sqrtf(next * next + 2 * decel * point.Distance));
 			}
 		};

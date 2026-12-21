@@ -15,7 +15,8 @@
 
 
 
-GameScene::GameScene()
+GameScene::GameScene(bool soundEnabled)
+	: m_SoundEnabled(soundEnabled)
 {
 }
 
@@ -87,7 +88,7 @@ void GameScene::Load()
 
 
 
-	m_Car = AddGameObject<Car>();
+	m_Car = AddGameObject<Car>(m_SoundEnabled);
 	m_Car->InitPositionRotation(Vector3(0.0f, 0.45f, 0.0f), -PI * 0.5f, m_Field);
 
 
@@ -399,7 +400,6 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz)
 		"lateral_m,heading_error_deg,yaw_deg_s,curvature_m_inv,lateral_mps,filtered_slip,"
 		"target_steer_deg,steer_deg,throttle,brake,tcs_limit,clutch,gear,rpm\n";
 	out.precision(9);
-	m_Car->SetSoundEnable(false);
 	m_Car->SetAutoPlay(true);
 	const auto& line = m_Field->GetModel()->GetRacingLine();
 	constexpr float dt = 1.0f / 600;

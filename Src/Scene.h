@@ -2,6 +2,7 @@
 
 #include "InputManager.h"
 #include "GameObject.h"
+#include <utility>
 
 
 class Scene
@@ -82,10 +83,10 @@ public:
 
 
 
-	template <class T>
-	T* AddGameObject()
+	template <class T, class... Args>
+	T* AddGameObject(Args&&... args)
 	{
-		std::unique_ptr<T> gameObject = std::make_unique<T>();
+		std::unique_ptr<T> gameObject = std::make_unique<T>(std::forward<Args>(args)...);
 		T* p = gameObject.get();
 
 		m_GameObject.push_back(std::move(gameObject));

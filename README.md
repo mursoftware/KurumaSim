@@ -54,11 +54,11 @@ KurumaSim v0.1.5 [Download](https://github.com/mursoftware/KurumaSim/releases/do
 
 ### AutoPlay telemetry
 
-Run the built executable from the project root in PowerShell with `TSUKUBA = 1` in `Setting.ini`. This starts a fresh AutoPlay run with the game's 600 Hz vehicle physics. The window stays hidden and drawing is skipped. The normal DirectX and audio initialization still runs.
+Run the built executable from the project root in PowerShell with `TSUKUBA = 1` in `Setting.ini`. Use `python Tools/kuruma.py build --config Release` for faster telemetry runs. This starts a fresh AutoPlay run with the game's 600 Hz vehicle physics. The window stays hidden and drawing is skipped. DirectX initializes, and CLI telemetry does not start car audio.
 
 ```powershell
 $log = "drive-$(Get-Date -Format yyyyMMdd-HHmmss).csv"
-$run = Start-Process .\KurumaSimulator.exe -ArgumentList "--telemetry $log --seconds 145 --hz 60" -Wait -PassThru
+$run = Start-Process .\.codex-debug\KurumaSimulator.exe -ArgumentList "--telemetry $log --seconds 145 --hz 60" -Wait -PassThru
 if ($run.ExitCode) { throw "Telemetry failed ($($run.ExitCode))" }
 .\Tools\Measure-Telemetry.ps1 $log -From 1700 -To 1999 | Format-Table
 ```
@@ -79,7 +79,7 @@ python Tools/kuruma.py dev
 python Tools/kuruma.py check-track
 ```
 
-`dev` builds and launches the Debug x64 game. Its executable is written to `.codex-debug/`, which is ignored by Git. `check-track` runs the existing Tsukuba asset checker and requires its Python packages and Microsoft's `texconv` tool. Run `python Tools/kuruma.py --help` for all commands.
+`dev` builds and launches the Debug x64 game. `build --config Release` creates an optimized executable for telemetry runs. The executable is written to `.codex-debug/`, which is ignored by Git. `check-track` runs the existing Tsukuba asset checker and requires its Python packages and Microsoft's `texconv` tool. Run `python Tools/kuruma.py --help` for all commands.
 
 
 ## Capture and compare Tsukuba views

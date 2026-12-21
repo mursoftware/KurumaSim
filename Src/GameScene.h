@@ -22,10 +22,11 @@ private:
 	LapTimer		m_Timer{};
 	bool			m_Replay{};
 	bool			m_RacingLineVisible = true;
+	bool			m_SoundEnabled;
 
 public:
 
-	GameScene();
+	explicit GameScene(bool soundEnabled = true);
 	~GameScene();
 
 	void Load();

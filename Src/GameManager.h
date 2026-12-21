@@ -6,6 +6,7 @@
 #include "RenderManager.h"
 #include "SoundManager.h"
 #include "Scene.h"
+#include <utility>
 
 
 class GameManager
@@ -80,10 +81,10 @@ public:
 
 
 
-	template <class T>
-	T* SetScene()
+	template <class T, class... Args>
+	T* SetScene(Args&&... args)
 	{
-		m_Scene = std::make_unique<T>();
+		m_Scene = std::make_unique<T>(std::forward<Args>(args)...);
 		m_Scene->Load();
 
 		return (T*)m_Scene.get();

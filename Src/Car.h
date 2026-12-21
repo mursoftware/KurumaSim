@@ -80,6 +80,7 @@ class Car : public GameObject
 
 
 		bool			m_SoundEnable{};
+		bool			m_SoundInitialized{};
 		int				m_SoundIndexBrake{};
 		int				m_SoundIndexEngineNoise{};
 		int				m_SoundIndexEngineRedNoise{};
@@ -123,7 +124,7 @@ class Car : public GameObject
 
 
 	public:
-		Car();
+		explicit Car(bool soundEnable = true);
 		~Car();
 
 		void InitPositionRotation(Vector3 Position, float Rotation, class Field* Ground = nullptr);

@@ -19,9 +19,9 @@ std::vector<INPUT_STATE>		Car::m_InputHistory;
 
 
 
-Car::Car()
+Car::Car(bool soundEnable)
+	: m_SoundEnable(soundEnable)
 {
-	m_SoundEnable = true;
 
 
 
@@ -133,6 +133,7 @@ Car::Car()
 		m_SoundIndexBrake = soundManager->Play( "sound\\brake.wav", true, 0.0f );
 
 		m_EngineSound.Initialize(soundManager->GetXAudio());
+		m_SoundInitialized = true;
 	}
 
 }
@@ -141,7 +142,7 @@ Car::Car()
 
 Car::~Car()
 {
-	//if( m_SoundEnable )
+	if (m_SoundInitialized)
 	{
 		SoundManager* soundManager = SoundManager::GetInstance();
 

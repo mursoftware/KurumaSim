@@ -173,7 +173,7 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
         if (!telemetry.path.empty())
         {
             GameManager simulation(true);
-            return simulation.SetScene<GameScene>()->RunTelemetry(
+            return simulation.SetScene<GameScene>(false)->RunTelemetry(
                 telemetry.path.c_str(), telemetry.seconds, telemetry.hz);
         }
         GameManager gameManager;
