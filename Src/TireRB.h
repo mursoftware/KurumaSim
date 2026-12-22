@@ -59,7 +59,9 @@ public:
 	void SetBodyRB(RigidBody* BodyRB) { m_BodyRB = BodyRB; }
 	void Load(const char * FileName, const char * PartName, float ScaleX);
 	void InitBursh();
-	void Update(float dt);
+	void Update(float dt, float differentialTorque);
+	void ApplyDriveImpulse(float impulse);
+	float GetSpinInertia() const { return m_Inertia.X; }
 	void DrawDebug(const char* DebugName);
 	void PreDraw();
 	void Draw(class Camera* DrawCamera, int LodLevel = 2);

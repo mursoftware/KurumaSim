@@ -101,6 +101,7 @@ class Car : public GameObject
 		int									m_ReplayFrame{};
 		bool								m_AutoPlay{};
 		int								m_AutoShiftCooldown{};
+		bool							m_AutoUpshiftPending{};
 	float							m_DownshiftTime{};
 		float							m_FilteredSlip{};
 		float							m_TargetSpeed{}, m_TargetSteering{};
@@ -151,7 +152,7 @@ class Car : public GameObject
 
 
 		void SetReplay(bool Replay);
-		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_FilteredSlip = 0; m_DownshiftTime = 0; m_TractionLimit = 1.0f; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; }
+		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_FilteredSlip = 0; m_DownshiftTime = 0; m_TractionLimit = 1.0f; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
 		void SetSoundEnable(bool SoundEnable) { m_SoundEnable = SoundEnable; }
 		void SetJackUp(bool JackUp) { m_JackUp = JackUp; }

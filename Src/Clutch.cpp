@@ -16,42 +16,22 @@ void Clutch::Load(const char * FileName, const char * PartName)
 
 
 
-void Clutch::Update(float dt)
+float Clutch::Solve(float dt, float engineInertia, float drivenInverseInertia)
 {
-
-
-	m_InputAngularSpeed1 = m_InputDriveTrain1->GetOutputAngularSpeed1();
-	m_OutputAngularSpeed1 = m_OutputDriveTrain1->GetInputAngularSpeed1();
-
-
-
-	float clutchMaxTorque = m_ClutchMaxTorque * m_Clutch;
-	float clutchRotationSpeed = m_InputAngularSpeed1 - m_OutputAngularSpeed1;
-	float speed = (m_ClutchRotationSpeed + clutchRotationSpeed) * 0.5f;
-
-	if (m_ClutchRatio == 0.0f || clutchMaxTorque <= 0.0f)
+	const float capacity = GetCapacity();
+	m_RequiredTorque = 0.0f;
+	m_OutputTorque1 = 0.0f;
+	if (drivenInverseInertia > 0.0f && capacity > 0.0f)
 	{
-		m_OutputTorque1 = 0.0f;
-		m_ClutchRotationSpeedIntegration = 0.0f;
+		// Solve after external loads, using equal and opposite impulses.
+		const float slip = m_InputDriveTrain1->GetOutputAngularSpeed1()
+			- m_OutputDriveTrain1->GetInputAngularSpeed1();
+		m_RequiredTorque = slip / (dt * (1.0f / engineInertia + drivenInverseInertia));
+		m_OutputTorque1 = max(-capacity, min(m_RequiredTorque, capacity));
 	}
-	else
-	{
-		m_ClutchRotationSpeedIntegration += speed * dt;
-		const float torque = speed * 300.0f / fabs(m_ClutchRatio) + m_ClutchRotationSpeedIntegration * 1000.0f;
-		m_OutputTorque1 = max(-clutchMaxTorque, min(torque, clutchMaxTorque));
-		if (m_OutputTorque1 != torque)
-			m_ClutchRotationSpeedIntegration = 0.0f;
-	}
-	
-
-
 	m_InputTorque1 = -m_OutputTorque1;
-
-	m_ClutchRotationSpeed = clutchRotationSpeed;
-
-
+	return m_OutputTorque1 * dt;
 }
-
 
 
 void Clutch::DrawDebug()
@@ -60,11 +40,16 @@ void Clutch::DrawDebug()
 	{
 		char buf[64]{};
 
-		sprintf(buf, "InputAngularSpeed1 %.0f", m_InputAngularSpeed1);
-		ImGui::ProgressBar(m_InputAngularSpeed1 / 1000.0f, ImVec2(0, 16), buf);
+		// Read the actual shaft speeds after the physics step has applied the impulse.
+		constexpr float rpmPerRadPerSec = 30.0f / PI;
+		const float engineSpeed = m_InputDriveTrain1->GetOutputAngularSpeed1();
+		const float drivenSpeed = m_OutputDriveTrain1->GetInputAngularSpeed1();
 
-		sprintf(buf, "OutputAngularSpeed1 %.0f", m_OutputAngularSpeed1);
-		ImGui::ProgressBar(m_OutputAngularSpeed1 / 1000.0f, ImVec2(0, 16), buf);
+		sprintf(buf, "Clutch input %.1f rpm", engineSpeed * rpmPerRadPerSec);
+		ImGui::ProgressBar(engineSpeed / 1000.0f, ImVec2(0, 16), buf);
+
+		sprintf(buf, "Clutch output %.1f rpm", drivenSpeed * rpmPerRadPerSec);
+		ImGui::ProgressBar(drivenSpeed / 1000.0f, ImVec2(0, 16), buf);
 
 		sprintf(buf, "Clutch %.2f", m_Clutch);
 		ImGui::ProgressBar(m_Clutch, ImVec2(0, 16), buf);

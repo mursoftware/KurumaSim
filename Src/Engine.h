@@ -31,6 +31,7 @@ public:
 	void SetThrottle(float Throttle) { m_Throttle = Throttle; }
 
 	float GetOutputTorque1() override;
+	float GetInertia() const { return m_Inertia; }
 	float GetLimiter() const { return m_Limiter; }
 	float GetOutputAngularSpeed1() override { return m_OutputAngularSpeed1; }
 

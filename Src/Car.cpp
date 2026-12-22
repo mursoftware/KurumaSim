@@ -162,6 +162,7 @@ void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 	m_FilteredSlip = 0;
 	m_TractionLimit = 1.0f;
 	m_AutoShiftCooldown = 0;
+	m_AutoUpshiftPending = false;
 	m_DownshiftTime = 0;
 	const Quaternion rotation = Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f));
 	auto initPose = [&](Vector3 position)
@@ -386,12 +387,16 @@ void Car::Update( bool Control, bool Input, float dt )
 			inputState.ShiftDown = inputState.ShiftUp = false;
 			inputState.ShiftDownRelease = inputState.ShiftUpRelease = false;
 			const bool slowing = inputState.Brake > 0.04f;
-			if (m_AutoShiftCooldown == 0)
+			if (m_AutoShiftCooldown == 0 && !m_AutoUpshiftPending)
 			{
-				if (gear <= 0 || (m_DownshiftTime == 0 && !slowing && gear < m_Transmission.GetGearCount() && rpm > 6650.0f))
+				if (gear <= 0)
 				{
 					inputState.ShiftUpRelease = true;
 					m_AutoShiftCooldown = 55;
+				}
+				else if (m_DownshiftTime == 0 && !slowing && gear < m_Transmission.GetGearCount() && rpm > 6650.0f)
+				{
+					m_AutoUpshiftPending = true;
 				}
 				else if (gear > 1 && (m_DownshiftTime > 0 || slowing || rpm < 3500.0f))
 				{
@@ -408,6 +413,23 @@ void Car::Update( bool Control, bool Input, float dt )
 						if (inputState.ShiftDownRelease)
 							m_AutoShiftCooldown = 120;
 					}
+				}
+			}
+
+			// Keep the throttle closed while disengaging and re-engaging the clutch.
+			if (m_AutoUpshiftPending || (m_ShitUp && m_ClutchRatio < 1.0f))
+			{
+				inputState.Accel = 0.0f;
+				inputState.TractionLimit = 0.0f;
+			}
+			if (m_AutoUpshiftPending)
+			{
+				inputState.ShiftUp = m_ClutchRatio > 0.0f;
+				inputState.ShiftUpRelease = !inputState.ShiftUp;
+				if (inputState.ShiftUpRelease)
+				{
+					m_AutoUpshiftPending = false;
+					m_AutoShiftCooldown = 55;
 				}
 			}
 		}
@@ -536,25 +558,32 @@ void Car::Update( bool Control, bool Input, float dt )
 	const bool settling = m_Frame < 60;
 	const bool bodyHeld = m_JackUp || settling;
 
-	//drive train
-	{
+	m_Engine.SetThrottle(m_Throttle);
+	m_Engine.Update(dt);
+	m_Clutch.SetClutch(settling ? 0.0f : m_ClutchRatio);
 
-		m_Engine.SetThrottle(m_Throttle);
-		m_Engine.Update(dt);
+	const float gearRatio = m_Transmission.GetGearRatio();
+	const float frontSplit = m_DifferentialCenter.GetTractionRatio();
+	const float frontLeftSplit = m_DifferentialFront.GetTractionRatio();
+	const float rearLeftSplit = m_DifferentialRear.GetTractionRatio();
+	TireRB* const wheels[] = { &m_TireFLRB, &m_TireFRRB, &m_TireRLRB, &m_TireRRRB };
+	const float splits[] = {
+		frontSplit * frontLeftSplit,
+		frontSplit * (1.0f - frontLeftSplit),
+		(1.0f - frontSplit) * rearLeftSplit,
+		(1.0f - frontSplit) * (1.0f - rearLeftSplit)
+	};
 
-		m_Clutch.SetClutchRatio(m_Transmission.GetGearRatio());
-		m_Clutch.SetClutch(settling ? 0.0f : m_ClutchRatio);
-		m_Clutch.Update(dt);
-
-		m_Transmission.Update(dt);
-
-		m_DifferentialCenter.Update(dt);
-
-		m_DifferentialFront.Update(dt);
-		m_DifferentialRear.Update(dt);
-
-
-	}
+	// The previous clutch load sets the LSD limits. Only the LSD torque
+	// corrections are integrated here, before solving the new clutch impulse.
+	m_DifferentialCenter.Update(dt);
+	m_DifferentialFront.Update(dt);
+	m_DifferentialRear.Update(dt);
+	const float previousDriveTorque = m_Transmission.GetOutputTorque1();
+	const float wheelTorques[] = {
+		m_DifferentialFront.GetOutputTorque1(), m_DifferentialFront.GetOutputTorque2(),
+		m_DifferentialRear.GetOutputTorque1(), m_DifferentialRear.GetOutputTorque2()
+	};
 
 
 	//gravity
@@ -599,10 +628,8 @@ void Car::Update( bool Control, bool Input, float dt )
 
 	//Tire grounding/update
 	{
-		m_TireFLRB.Update(dt);
-		m_TireFRRB.Update(dt);
-		m_TireRLRB.Update(dt);
-		m_TireRRRB.Update(dt);
+		for (int i = 0; i < 4; ++i)
+			wheels[i]->Update(dt, wheelTorques[i] - previousDriveTorque * splits[i]);
 	}
 
 
@@ -680,6 +707,19 @@ void Car::Update( bool Control, bool Input, float dt )
 		m_BodyRB.AddTorqueWorld(m_TireRRRB.GetPosition(), -torqueR, dt);
 
 	}
+	// The same gear and torque split map wheel speed back to the clutch.
+	float drivenInverseInertia = 0.0f;
+	for (int i = 0; i < 4; ++i)
+	{
+		const float ratio = gearRatio * splits[i];
+		drivenInverseInertia += ratio * ratio / wheels[i]->GetSpinInertia();
+	}
+	const float engineInertia = m_Engine.GetInertia();
+	const float clutchImpulse = m_Clutch.Solve(dt, engineInertia, drivenInverseInertia);
+	m_Engine.SetOutputAngularSpeed1(m_Engine.GetOutputAngularSpeed1() - clutchImpulse / engineInertia);
+	for (int i = 0; i < 4; ++i)
+		wheels[i]->ApplyDriveImpulse(clutchImpulse * gearRatio * splits[i]);
+
 	if (bodyHeld)
 		m_BodyRB.Init(m_BodyRB.GetPosition(), m_BodyRB.GetRotation());
 
@@ -1051,5 +1091,7 @@ void Car::WriteTelemetry(std::ostream& out, Field* field)
 		<< Vector3::Dot(v, GetRight()) << ',' << m_FilteredSlip << ','
 		<< m_TargetSteering * 450 << ',' << -m_SteeringAngle * m_SteeringGearRatio * deg << ','
 		<< m_Throttle << ',' << m_Brake << ',' << m_TractionLimit << ',' << m_ClutchRatio << ','
-		<< m_Transmission.GetGear() << ',' << m_Engine.GetOutputAngularSpeed1() * 30 / PI << '\n';
+		<< m_Transmission.GetGear() << ',' << m_Engine.GetOutputAngularSpeed1() * 30 / PI << ','
+		<< m_Transmission.GetGearRatio() << ',' << m_Transmission.GetInputAngularSpeed1() * 30 / PI << ','
+		<< m_Clutch.GetRequiredTorque() << ',' << m_Clutch.GetOutputTorque1() << ',' << m_Clutch.GetCapacity() << '\n';
 }

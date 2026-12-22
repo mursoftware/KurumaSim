@@ -29,44 +29,11 @@ void Transmission::Load(const char * FileName, const char * PartName)
 
 
 
-void Transmission::Update(float dt)
+void Transmission::SetGear(int gear)
 {
-	//gear ratio
-	{
-		switch (m_Gear)
-		{
-		case -1:
-			m_GearRatio = m_GearRatioMap[0];
-			break;
-		case 0:
-			m_GearRatio = 0.0f;
-			break;
-		default:
-			m_GearRatio = m_GearRatioMap[m_Gear];
-			break;
-		}
-
-		//final gear
-		m_GearRatio *= m_GearRatioFinal;
-	}
-
-
-
-	float inputTorque1 = m_InputDriveTrain1->GetOutputTorque1();
-	float outputAngularSpeed1 = m_OutputDriveTrain1->GetInputAngularSpeed1();
-
-	if (m_Gear == 0)
-	{
-		//m_InputAngularSpeed1 += inputTorque1 / 0.1f;
-		m_InputAngularSpeed1 = 0.0f;
-	}
-	else
-	{
-		m_InputAngularSpeed1 = outputAngularSpeed1 * m_GearRatio;
-	}
-
+	m_Gear = gear;
+	m_GearRatio = gear == 0 ? 0.0f : GetForwardRatio(gear == -1 ? 0 : gear);
 }
-
 
 
 void Transmission::DrawDebug()
@@ -100,13 +67,5 @@ float Transmission::GetOutputTorque1()
 
 float Transmission::GetInputAngularSpeed1()
 {
-	float outputAngularSpeed1 = m_OutputDriveTrain1->GetInputAngularSpeed1();
-
-	if (m_Gear != 0)
-	{
-		m_InputAngularSpeed1 = outputAngularSpeed1 * m_GearRatio;
-	}
-
-	return	m_InputAngularSpeed1;
+	return m_OutputDriveTrain1->GetInputAngularSpeed1() * m_GearRatio;
 }
-

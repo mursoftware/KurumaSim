@@ -84,7 +84,14 @@ void TireRB::InitBursh()
 
 
 
-void TireRB::Update(float dt)
+void TireRB::ApplyDriveImpulse(float impulse)
+{
+	m_AngularVelocity.X += impulse / m_Inertia.X;
+	m_BodyRB->AddTorqueWorld(GetPosition(), GetMatrix().Right() * -impulse, 1.0f);
+}
+
+
+void TireRB::Update(float dt, float differentialTorque)
 {
 	GameScene* scene = (GameScene*)GameManager::GetInstance()->GetScene();
 	Field* field = scene->GetGameObject<Field>();
@@ -102,17 +109,6 @@ void TireRB::Update(float dt)
 
 
 
-	float inputTorque1 = 0.0f;
-	if (m_InputDriveTrain1)
-		inputTorque1 = m_InputDriveTrain1->GetOutputTorque1();
-
-	if (m_InputDriveTrain2)
-		inputTorque1 = m_InputDriveTrain2->GetOutputTorque2();
-
-
-
-
-
 	StorePositionRotation();
 
 
@@ -124,8 +120,7 @@ void TireRB::Update(float dt)
 
 	for (int d = 0; d < 5; d++)
 	{
-		AddTorqueWorld(GetMatrix().Right() * inputTorque1, ddt);
-		m_BodyRB->AddTorqueWorld(GetPosition(), GetMatrix().Right() * -inputTorque1, ddt);
+		ApplyDriveImpulse(differentialTorque * ddt);
 
 
 		Matrix44 matrix = GetMatrix();

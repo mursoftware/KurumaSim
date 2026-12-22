@@ -74,7 +74,7 @@ void Engine::Update(float dt)
 
 
 	//Engine speed
-	float acc = (m_OutputTorque1 + m_OutputDriveTrain1->GetInputTorque1()) / m_Inertia;
+	float acc = m_OutputTorque1 / m_Inertia;
 	m_OutputAngularSpeed1 += (m_Acc + acc) * 0.5f * dt;
 	m_Acc = acc;
 
