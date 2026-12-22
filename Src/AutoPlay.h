@@ -147,7 +147,7 @@ namespace AutoPlay
 			line[i].Curvature = turn / fmaxf(0.1f, (a.Length() + b.Length()) * 0.5f);
 			const float angle = fabsf(turn);
 			const float radius = 0.5f * (a.Length() + b.Length()) / fmaxf(angle, 0.0001f);
-			line[i].Speed = fminf(74.0f, sqrtf(1.66f * 9.80665f * radius));
+			line[i].Speed = fminf(74.0f, sqrtf(1.25f * 9.80665f * radius));
 			// Keep a small correction margin at speed while using more of the tyre grip.
 			const float reserve = fminf(1.0f, fmaxf(0, (line[i].Speed - 29.0f) / 9.0f));
 			line[i].Speed *= 1 - 0.020f * reserve * fminf(1.0f, fabsf(line[i].Curvature) * 160.0f);
@@ -167,7 +167,7 @@ namespace AutoPlay
 		{
 			const auto& p = line[k % n];
 			auto& next = line[(k + 1) % n];
-			next.Speed = fminf(next.Speed, sqrtf(p.Speed * p.Speed + 13.2f * p.Distance));
+			next.Speed = fminf(next.Speed, sqrtf(p.Speed * p.Speed + 9.0f * p.Distance));
 		}
 		auto limitBraking = [&]()
 		{
@@ -207,8 +207,17 @@ namespace AutoPlay
 		const float t = fminf(1, fmaxf(0, Vector3::Dot(position - line[i].Smooth, segment)
 			/ fmaxf(0.001f, Vector3::Dot(segment, segment))));
 		const float a = line[i].Speed, b = line[(i + 1) % n].Speed;
-		const float c = line[(i + 3) % n].Speed, d = line[(i + 4) % n].Speed;
-		const float planned = fminf(a + (b - a) * t, c + (d - c) * t);
+		// Give the brake controller a speed-dependent preview of falling targets.
+		size_t preview = i;
+		float distance = t * line[i].Distance + fmaxf(3.0f, velocity.Length() * 0.15f);
+		for (size_t steps = 0; steps + 1 < n && distance > line[preview].Distance; ++steps)
+		{
+			distance -= line[preview].Distance;
+			preview = (preview + 1) % n;
+		}
+		const float fraction = fminf(1.0f, distance / fmaxf(0.001f, line[preview].Distance));
+		const float c = line[preview].Speed, d = line[(preview + 1) % n].Speed;
+		const float planned = fminf(a + (b - a) * t, c + (d - c) * fraction);
 
 		// Project lateral error briefly ahead, ignoring straight-line offsets.
 		const Vector3 incoming = line[i].Smooth - line[(i + n - 6) % n].Smooth;
@@ -220,7 +229,9 @@ namespace AutoPlay
 		const Vector3 error = line[i].Smooth + segment * t - position - velocity * 0.25f;
 		const float outside = Vector3::Cross(tangent, error).Y / length * (turn > 0 ? 1 : -1);
 		const float bend = fminf(1, fabsf(turn) / fmaxf(0.01f, incoming.Length() * outgoing.Length() * 0.08f));
-		return planned * (1 - bend * fminf(0.16f, fmaxf(0, outside - 0.42f) * 0.12f));
+		const float departure = fabsf(Vector3::Cross(tangent, error).Y / length);
+		const float recovery = fmaxf(0.35f, 1.0f - 0.18f * fmaxf(0, departure - 0.8f));
+		return planned * fminf(recovery, 1 - bend * fminf(0.16f, fmaxf(0, outside - 0.42f) * 0.12f));
 	}
 
 	inline float SmoothSteering(float current, float target, float dt, float speed)
@@ -229,7 +240,7 @@ namespace AutoPlay
 		const float step = (target - current) * (1.0f - expf(-dt / 0.015f));
 		// Interpolate steering wheel rates across the full speed range.
 		constexpr struct { float kmh, degreesPerSecond; } rates[] = {
-			{ 0, 800 }, { 54, 210 }, { 100, 160 }, { 180, 110 }, { 240, 90 }
+			{ 0, 800 }, { 54, 520 }, { 100, 440 }, { 180, 260 }, { 240, 180 }
 		};
 		const float kmh = fmaxf(0.0f, speed * 3.6f);
 		float rate = rates[0].degreesPerSecond;
@@ -276,7 +287,7 @@ namespace AutoPlay
 		const float pathCurve = curve(i) + fminf(1, fabsf(fraction)) * (curve(adjacent) - curve(i));
 		const float desiredYaw = speed * pathCurve;
 		const float corner = fminf(1.0f, fabsf(desiredYaw) * speed / 10.0f);
-		const float damping = fmaxf(-0.04f, fminf(0.04f, (yawRate - desiredYaw) * 0.055f));
+		const float damping = fmaxf(-0.08f, fminf(0.08f, (yawRate - desiredYaw) * 0.12f));
 		const float correction = (0.15f + 0.8f * corner) * filteredSlip + blend * damping;
 		forward += Vector3(forward.Z, 0, -forward.X) * correction;
 		forward /= fmaxf(0.001f, forward.Length());
