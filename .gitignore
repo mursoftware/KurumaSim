@@ -47,3 +47,4 @@
 !/Asset/Road/Tsukuba/Tsukuba.obj
 /Asset/Road/Tsukuba/*.objbin
 /Tools/__pycache__/
+/AGENTS.md
