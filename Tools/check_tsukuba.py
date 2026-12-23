@@ -135,9 +135,9 @@ for row in (out/'Tsukuba.obj').read_text().splitlines():
 
         if name.startswith('#Pit_'): pit.append(ids)
         if name.startswith('Sponge_'): sponge.append(ids)
-        if name.startswith(('Gate_','StartSignal_','DunlopArch_','Streetlight_',
+        if name.startswith(('CGate_','#Barrier_Wall','#Runoff_Lane','HomeRail_','Gate_','StartSignal_','DunlopArch_','Streetlight_',
                             'BrakeBoard_','TrackSign_','ArchFoot_','FenceBrace_',
-                            'Canopy_','PitFascia_','Grandstand_','TimingTower_','DunlopBuilding_',
+                            'Canopy_','PitFascia_','Grandstand_','Substand_','StraightHouse_','TimingTower_','DunlopBuilding_',
                             'PitSignal_','ExitHall_','PitMerge_','MergeCone_','#Divider_',
                             'ScreenGrid_','PowerLine_','Pylon_','CornerBoard_','HairpinPost_',
                             'SafetyMesh_','FencePost_','FenceArm_','SoundWall_','Windbreak_','Floodlight_',
@@ -232,14 +232,16 @@ for key in ('FencePost_Steel','FenceArm_Steel'):
     strips=np.array(landmarks[key]).reshape(-1,4,3)
     assert np.array_equal(strips[:,:2],strips[:,2:,::-1])
 assert maps['SpongeGold']==maps['SpongeIvory']==(2048,2048)
-assert advert_faces=={'Advert_Wing':432,'Advert_PitBlue':16,'Advert_Yokohama':88,
+assert advert_faces=={'Advert_Wing':408,'Advert_PitBlue':16,'Advert_Yokohama':88,
                       'Advert_Advan':120,'Advert_Bridgestone':128,
                       'Advert_Potenza':64},advert_faces
 assert maps['Acoustic']==(1024,1024)
 assert all(maps[k[7:]]==(2048,512) for k in advert_faces)
 assert maps['Grass']==(4096,4096)
 assert all(maps[m]==(2048,2048) for m in ('Kerb','Chalk','KerbRubber','ChalkRubber','Stone','Mint','Paint','Lane'))
-assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==55
+assert maps['TC_Detail']==(2048,2048) and maps['Tuft']==(2048,256) and len(maps)==57
+assert maps['TrackHouse']==(512,512)
+assert maps['Restaurant']==(512,256)
 assert maps['Metalwork']==maps['SitePanel']==(1024,1024)
 assert maps['Blue']==(1024,1024) and maps['PitSigns']==(2048,1024)
 assert maps['Sev']==(2048,512) and len(site_faces['HairpinStand_Sev'])==8*2
@@ -300,8 +302,41 @@ for foot,i in zip(cones,(135,143,151)):
     assert np.allclose(foot,pos(i,merge_line(i)+.065,.034)-pos(-36),atol=.02)
 seats=p[landmarks['FinalStand_Cement']].reshape(4,-1,3)
 check_plan(seats.mean(axis=1),[(926,1444),(904,1443),(882,1440),(860,1435)],1)
-check_plan(p[landmarks['Grandstand_Wall']].reshape(2,-1,3).mean(axis=1),
-           [(775,1051),(802,950)],1)
+roof_main=p[landmarks['Grandstand_Wall']].reshape(-1,3)
+# The 1005 x 862 crop is half the scale of the gate close-up.
+# Check both roof footprints against the fence at the end of the main stand.
+for key,corners in [('Substand_Wall',[(337,724),(365,731),(422,480),(394,474)]),
+                    ('StraightHouse_Mint',[(322,56),(399,80),(367,170),(295,149)])]:
+    plan=(p[landmarks[key]].reshape(-1,3)+pos(-36))[:,[0,2]]
+    uv=(plan-[24.2,-10.9])@np.array([[.222,-.975],[.975,.222]])*5+[361,810]
+    assert np.linalg.norm(uv[:,None,:]-corners,axis=2).min(axis=0).max()<5,key
+terrace=p[landmarks['StraightHouse_Mint']][...,1].max()
+ridge=p[landmarks['StraightHouse_Dark']][...,1].max()
+assert 5.1<ridge-terrace<5.4
+# Keep the aerial dimensions and longitudinal station. The transverse
+# reference is the actual line of posts, including the final corner taper.
+posts=p[landmarks['FencePost_Steel']].reshape(-1,12,3).mean(axis=1)+pos(-36)
+posts=posts[(posts[:,0]>-40)&(posts[:,0]<35)&(posts[:,2]<-9)&(posts[:,2]>-18)]
+posts=posts[posts[:,0].argsort()]
+def check_eave(vertices,x,width,depth,yaw):
+    c,sn=np.cos(yaw),np.sin(yaw)
+    plan=(vertices+pos(-36))[:,[0,2]]
+    local=plan@np.array([[c,-sn],[sn,c]])
+    assert np.allclose(np.ptp(local,axis=0),[width,depth],atol=.06)
+    assert abs((plan[:,0].max()+plan[:,0].min())/2-x)<.05
+    edge=plan[local[:,1]>local[:,1].max()-.06]
+    xx=np.linspace(edge[:,0].min(),edge[:,0].max(),80)
+    zz=edge[:,1].mean()+(xx-edge[:,0].mean())*sn/c
+    gap=np.interp(xx,posts[:,0],posts[:,2])-zz
+    print('eave to fence (m)',x,gap.min(),gap.max())
+    assert gap.min()>.12
+    return gap
+assert check_eave(roof_main,6.46,35.45,10.9,.03).max()<1.4
+restaurant=p[site_faces['HomeRoof_Roof']].reshape(-1,3)
+# The long eave follows the track, so the fence gap widens towards the gate.
+gap=check_eave(restaurant,-22.25,14.1,6.9,0)
+assert gap[0]<.5 and 2<gap[-1]<2.5
+assert 4.8<(restaurant[:,1]+pos(-36)[1]).max()<4.9
 check_plan(p[site_faces['HomeBoard_TrackBoards']].mean(axis=(0,1))[None],[(766,1122)],.3)
 check_plan(p[site_faces['InfieldBoard_TrackBoards']].mean(axis=(0,1))[None],[(1143.5,1059.5)],.3)
 heads=p[landmarks['Floodlight_Chalk']].reshape(-1,4,12,3,3).mean(axis=(1,2,3))
@@ -326,7 +361,7 @@ assert len(landmarks['PitFascia_PitSigns'])==(7+10)*2
 assert len(site_faces['ControlRoom_PitSigns'])==3*2
 assert len(landmarks['StartSignal_PitSigns'])==2*2
 assert p[landmarks['Gate_Dark']][...,1].min()-pos(0)[1]+pos(-36)[1]>4.5
-for group,count in [('DunlopBuilding',4*7),('Grandstand',2*10*3),('FinalStand',4*6),
+for group,count in [('DunlopBuilding',4*7),('Grandstand',10*3),('Substand',5*4),('FinalStand',4*6),
                     ('HairpinStand',4*6)]:
     ids=(site_faces if group=='HairpinStand' else landmarks)[group+'_SitePanel']
     # Every seat bay has a single riser and tread, winding toward the sky.
@@ -334,6 +369,13 @@ for group,count in [('DunlopBuilding',4*7),('Grandstand',2*10*3),('FinalStand',4
     a,b,c=rows[:,2:].reshape(-1,3,3).transpose(1,0,2)
     assert (np.cross(b-a,c-a)[:,1]>0).all()
 assert [len(landmarks['BrakeBoard_M'+str(n)]) for n in (50,100,150,200)]==[10,10,6,2]
+plates=p[landmarks['BrakeBoard_Steel']].reshape(-1,36,3)
+assert len(plates)==14 and np.allclose(np.ptp(plates[:,:,1],axis=1),.51,atol=.02)
+for n,station,w in [(50,157,.73),(100,107,.95),(150,57,.95)]:
+    plate=p[landmarks['BrakeBoard_M'+str(n)][:2]].reshape(-1,3)
+    mount=pos(station,-width[station]-left[station]-.22+w/2,1.88)-pos(-36)
+    assert np.linalg.norm(plate.mean(axis=0)-mount)<.06
+    assert abs(np.ptp(plate[:,2])-w)<.02
 assert not set(maps).intersection({'Gantry','Bridge','Slogan','Garage','Bay','TreeCrown','Braking'})
 assert maps['TreeSummer']==maps['Glass']==(2048,2048) and 'TreeWinter' not in maps
 assert maps['Roof']==(1024,1024)
@@ -394,7 +436,7 @@ def panel_top(name,side,i):
     return (faces[near,:,1]-base[1]).max(initial=0)
 
 for side,station,top in [
-        (-1,48,3.25),(-1,105,3.84),(-1,170,0),(-1,334,2.66),(-1,496,0),
+        (-1,48,3.25),(-1,105,3.84),(-1,155,3.84),(-1,170,0),(-1,334,2.66),(-1,496,0),
         (1,350,2.55),(1,491,2.85),(1,629,3.34),(1,687,2.03),
         (-1,765,2.41),(1,765,0),(-1,917,3.84),(1,939,0),
         (-1,1060,3.84),(1,1085,3.7),(1,1116,0),(-1,1136,0),
@@ -403,7 +445,7 @@ for side,station,top in [
         (-1,1618,0),(-1,1655,0),(-1,1764,3.15),(-1,1910,3.25)]:
     actual=panel_top('SafetyMesh_Net',side,station)
     assert abs(actual-top)<.35,(side,station,top,actual)
-for station,top in [(145,3.85),(225,4.13),(1156,3.95),(1255,3.28),(1286,0)]:
+for station,top in [(145,0),(166,3.85),(225,4.13),(1156,3.95),(1255,3.28),(1286,0)]:
     actual=max(panel_top(name,-1,station) for name in ('SoundWall_Acoustic','ScreenGrid_SitePanel'))
     assert abs(actual-top)<.4,(station,top,actual)
 # Both marshal posts sit in real breaks in the noise barrier.
@@ -417,6 +459,23 @@ assert 1.8<panel_top('Windbreak_Dark',-1,1440)<2
 for name in ('Windbreak_Wall','Windbreak_Acoustic','Windbreak_Dark'):
     assert panel_top(name,-1,1590)==0
     assert panel_top(name,1,766)==0
+# C gate must remain driveable after the simulator packs the vertices.
+# Test the asphalt itself and all parts of the barrier across the throat.
+def gate_plan(name):
+    return (p[landmarks[name]]+pos(-36))[...,[0,2]]
+
+lane=gate_plan('#Runoff_Lane')
+lane=lane[(np.abs(lane[:,:,0]-115)<7).all(axis=1)&(lane[:,:,1]<-7).all(axis=1)]
+assert sh.coverage_is_valid(sh.polygons(lane))
+apron=sh.coverage_union_all(sh.polygons(lane))
+passage=sh.box(113.2,-20.8,116.8,-7.7)
+assert apron.covers(passage)
+assert apron.covers(sh.box(111.3,-7.73,118.7,-7.69))
+for name in ('#Barrier_Wall','SafetyMesh_Net','HomeRail_Steel','FencePost_Steel',
+             'CGate_Mint','CGate_Paint','CGate_Metalwork'):
+    parts=gate_plan(name)
+    near=parts[(np.abs(parts[:,:,0]-115)<15).any(axis=1)]
+    assert not sh.intersects(sh.linestrings(near[:,[0,1,2,0]]),passage).any(),name
 print('packed fence sections and openings OK')
 
 # Background triangles must tile the land up to the packed course perimeter.

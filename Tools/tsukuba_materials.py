@@ -410,6 +410,29 @@ def wire_mesh():
     dds('Net',mesh)
 
 
+def restaurant_material():
+    # Continuous double stripe above the recessed glazing. Separate strips
+    # let the same fascia follow both gable slopes and wrap the end wall.
+    im=Image.new('RGB',(512,256),'#f2efe1')
+    draw=ImageDraw.Draw(im)
+    for y in (5,26):
+        draw.rectangle((0,y,511,y+10),'#e35e36')
+    draw.rectangle((0,44,511,48),'#aaa89c')
+    for y in range(54,256):
+        c=round(50+26*np.exp(-((y-151)/36)**2))
+        draw.line((0,y,511,y),(c-7,c+1,c))
+    for x in (4,92,171,256,341,420,507):
+        draw.rectangle((x-4,54,x+5,255),'#262a2b')
+        draw.rectangle((x-3,54,x+2,255),'#e2e1d5')
+    for y in (134,238):
+        draw.rectangle((0,y,511,y+4),'#e8e5d9')
+    for side in (-1,1):
+        for ink,width in [('#faf6e7',11),('#b02547',6)]:
+            draw.line((256+side*10,76,256+side*112,121),ink,width)
+    grain=np.random.default_rng(312).normal(0,3,(256,512,1))
+    dds('Restaurant',raster(np.asarray(im,dtype='f')+grain))
+
+
 def structure_details():
     """Track-facing steelwork, roller shutters, windows and seat planks."""
     frame=Image.new('RGBA',(1024,1024))
@@ -502,6 +525,39 @@ def print_text(im, label, ink, rect, font='arialbd.ttf', slant=0, tracking=0):
                             Image.Resampling.BICUBIC)
     l,t,r,b=rect
     im.paste(ink,rect,mask.resize((r-l,b-t),Image.Resampling.LANCZOS))
+
+
+def house_material():
+    # Three elevations, the roadside board and a tiled roof in one atlas.
+    im=Image.new('RGB',(512,512),'#e5e3d9')
+    draw=ImageDraw.Draw(im)
+    def window(x,y,w,h,panes):
+        draw.rectangle((x-2,y-2,x+w+2,y+h+2),'#c3beb3')
+        draw.rectangle((x,y,x+w,y+h),'#29272a')
+        for k in range(panes):
+            a=x+2+k*w//panes
+            b=x+(k+1)*w//panes-2
+            for j in range(3,h-1):
+                v=45+int(j/h*40)+(k%2)*8
+                draw.line((a,y+j,b,y+j),(v,v+1,v+4))
+        draw.rectangle((x-3,y-5,x+w+3,y-3),'#f4f1e8')
+    for x in (37,155,276,393):
+        window(x,34,82,62,3)
+    for x,w,h in [(25,29,57),(70,29,57),(134,54,58),(218,20,27),
+                  (260,27,27),(313,29,27),(382,62,57)]:
+        window(x,153,w,h,1 if w<40 else 2)
+    for x,w in ((32,22),(115,92),(257,21),(322,93),(455,25)):
+        window(x,269,w,77,1 if w<40 else 3)
+    draw.rectangle((0,360,511,511),'#263f74')
+    for y in range(360,512,10):
+        for x in range(256,512,8):
+            draw.rectangle((x,y,x+7,y+9),'#303139')
+            draw.line((x+1,y,x+1,y+8),'#505156',2)
+            draw.line((x,y+9,x+7,y+9),'#202128')
+    print_text(im,'REVOLUTION',(234,192,82),(17,389,237,435))
+    print_text(im,'RACING CAR MAINTENANCE',(235,235,224),(26,452,228,476))
+    grain=np.random.default_rng(159).normal(0,3,(512,512,1))
+    dds('TrackHouse',raster(np.asarray(im,dtype='f')+grain))
 
 
 def panel(name,im):
@@ -685,16 +741,24 @@ def landmark_signs():
     return {'GateFace','TireFace'}
 
 
+def distance_boards():
+    # The two-digit plate is narrower. Keep a common physical stroke width,
+    # baseline and condensed numerals, with a half-height M on the right.
+    for dist in (50,100,150,200):
+        im=Image.new('RGB',(2048,512),'#286039')
+        scale=2048/(730 if dist==50 else 950)
+        for j,ch in enumerate(str(dist)):
+            x=65+220*j
+            l,r=(x+35,x+131) if ch=='1' else (x,x+161)
+            print_text(im,ch,'#faf9e8',(round(l*scale),56,round(r*scale),448),'bahnschrift.ttf')
+        print_text(im,'M','#faf9e8',(round(2048-183*scale),230,round(2048-65*scale),440))
+        panel('M'+str(dist),im)
+
+
 def signage():
     global rng
     rng=np.random.default_rng(1630)
-    for dist in (50,100,150,200):
-        im=Image.new('RGB',(2048,512),'#e6e4d8')
-        d=ImageDraw.Draw(im)
-        d.rounded_rectangle((24,12,2024,500),radius=32,outline='#232f43',width=12)
-        pad=414 if dist==50 else 196
-        print_text(im,str(dist),'#152030',(pad,67,2048-pad,443),'bahnschrift.ttf',0,7)
-        panel('M'+str(dist),im)
+    distance_boards()
     white='#f0eee5'
     red='#c72232'
     for name,base in [('Advan','#1c1b1e'),('Yokohama','#1e1e22'),('Potenza','#17181c'),
@@ -1029,6 +1093,8 @@ def textures():
     foliage()
     structures()
     structure_details()
+    restaurant_material()
+    house_material()
     signage()
     pit_fittings()
     wall_signs()

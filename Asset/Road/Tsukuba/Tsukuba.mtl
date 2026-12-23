@@ -270,6 +270,14 @@ Roughness 0.82
 d 1
 map_Kd Potenza.dds
 
+newmtl Restaurant
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd Restaurant.dds
+
 newmtl Roof
 Kd 1 1 1
 Ks 0.037 0.037 0.037
@@ -342,6 +350,14 @@ Metallic 0
 Roughness 0.82
 d 1
 map_Kd TrackBoards.dds
+
+newmtl TrackHouse
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.82
+d 1
+map_Kd TrackHouse.dds
 
 newmtl Tread
 Kd 1 1 1
