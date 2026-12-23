@@ -40,11 +40,8 @@
 /Asset/Car/DB06/DB06_tire.blend
 
 /KurumaSimulator/
-/.codex-review-build/obj/KurumaSimulator.tlog
-/.codex-review-build
+/.codex-review-build/
 /.codex-debug/
 
-!/Asset/Road/Tsukuba/Tsukuba.obj
-/Asset/Road/Tsukuba/*.objbin
-/Tools/__pycache__/
+/Tools/
 /AGENTS.md
