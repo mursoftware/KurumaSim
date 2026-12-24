@@ -86,7 +86,7 @@ void InputManager::Update()
 		m_TriggerRight = (float)state.Gamepad.bRightTrigger / 255;
 
 
-		float gamma = 0.5f;
+		float gamma = 1.0f;
 		float stea, gammastea;
 		stea = (float)state.Gamepad.sThumbLX / SHRT_MAX;
 		gammastea = powf(fabs(stea), 1.0f / gamma);

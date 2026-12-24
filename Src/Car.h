@@ -77,6 +77,7 @@ class Car : public GameObject
 		bool		m_TcsEnabled = true;
 		bool		m_AbsEnabled = true;
 		bool		m_EscEnabled = true;
+		float		m_EscStrength = 5.0f;
 		bool		m_TcsActive{};
 		float		m_TcsThrottleLimit = 1.0f;
 		float		m_AbsBrakeScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -113,9 +114,9 @@ class Car : public GameObject
 		bool								m_AutoPlay{};
 		int								m_AutoShiftCooldown{};
 		bool							m_AutoUpshiftPending{};
-	float							m_DownshiftTime{};
+		float							m_DownshiftTime{};
 		float							m_TargetSpeed{}, m_TargetSteering{};
-	int								m_AutoLineIndex = -1;
+		int								m_AutoLineIndex = -1;
 		static std::vector<INPUT_STATE>		m_InputHistory;
 
 
@@ -129,7 +130,9 @@ class Car : public GameObject
 
 		float			m_KeybordSteering{};
 
-		float			m_SteeringGearRatio{};
+		float			m_SteeringGearRatio = 15.1f;
+		float			m_VariableSteeringRatio = 0.2f;
+		float			m_ActiveSteeringGearRatio{};
 
 
 

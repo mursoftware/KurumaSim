@@ -6,7 +6,7 @@
 #include "GameManager.h"
 #include "RigidBody.h"
 #include "Car.h"
-#include "GameScene.h"
+#include "AutoPlay.h"
 #include "Field.h"
 #include "CarCamera.h"
 #include "SmokeManager.h"
@@ -118,8 +118,6 @@ Car::Car(bool soundEnable)
 	{
 		m_ClutchRatio = 1.0f;
 		m_LodBias = 0;
-
-		m_SteeringGearRatio = 20.0f;
 	}
 
 
@@ -222,7 +220,7 @@ void Car::Update( bool Control, bool Input, float dt )
 
 	SoundManager* soundManager = SoundManager::GetInstance();
 	GameManager* gameManager = GameManager::GetInstance();
-	GameScene* scene = (GameScene*)gameManager->GetScene();
+	Scene* scene = gameManager->GetScene();
 
 
 
@@ -315,9 +313,10 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-	if (m_AutoPlay && !m_Replay)
+	Field* field = scene ? scene->GetGameObject<Field>() : nullptr;
+	if (m_AutoPlay && !m_Replay && field)
 	{
-		const std::vector<RACING_LINE_POINT>& line = scene->GetGameObject<Field>()->GetModel()->GetRacingLine();
+		const std::vector<RACING_LINE_POINT>& line = field->GetModel()->GetRacingLine();
 		if (line.size() > 32)
 		{
 			const std::size_t count = line.size();
@@ -345,8 +344,9 @@ void Car::Update( bool Control, bool Input, float dt )
 			const Vector3 front = (m_TireFLRB.GetPosition() + m_TireFRRB.GetPosition()) * 0.5f;
 			const Vector3 velocity = m_BodyRB.GetVelocity();
 			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
-				(front - rear).Length(), speed, m_SteeringGearRatio);
-			const float currentSteering = -m_SteeringAngle * m_SteeringGearRatio / (2.5f * PI);
+				(front - rear).Length(), speed, m_ActiveSteeringGearRatio);
+			const float currentSteering = -m_SteeringAngle * m_ActiveSteeringGearRatio
+				/ AutoPlay::SteeringWheelHalfRangeRadians;
 			m_TargetSteering = targetSteering;
 			inputState.Steering = AutoPlay::SmoothSteering(currentSteering, targetSteering, dt, speed);
 			// Allow for the proportional brake input to build up.
@@ -434,7 +434,13 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 		//steering
-		m_SteeringAngle = -inputState.Steering * 450.0f / 360.0f * 2.0f * PI / m_SteeringGearRatio;
+		Vector3 velocity = m_BodyRB.GetVelocity();
+		m_ActiveSteeringGearRatio = m_SteeringGearRatio * (1.0f + velocity.Length() * m_VariableSteeringRatio);
+
+
+
+		m_SteeringAngle = -inputState.Steering * AutoPlay::SteeringWheelHalfRangeRadians
+			/ m_ActiveSteeringGearRatio;
 
 
 
@@ -561,7 +567,7 @@ void Car::Update( bool Control, bool Input, float dt )
 	m_EscYawRate = Vector3::Dot(omega, up);
 	const Vector3 forward = m_BodyRB.GetMatrix().Front();
 	const float forwardSpeed = Vector3::Dot(velocity, forward);
-	if (m_EscEnabled && !bodyHeld && forwardSpeed > 5.0f)
+	if (m_EscEnabled && m_EscStrength > 0.0f && !bodyHeld && forwardSpeed > 5.0f)
 	{
 		const Vector3 front = (wheels[0]->GetPosition() + wheels[1]->GetPosition()) * 0.5f;
 		const Vector3 rear = (wheels[2]->GetPosition() + wheels[3]->GetPosition()) * 0.5f;
@@ -580,7 +586,8 @@ void Car::Update( bool Control, bool Input, float dt )
 			if (wheels[wheel]->IsGrounded())
 			{
 				const float speedBlend = min(1.0f, (forwardSpeed - 5.0f) / 5.0f);
-				brakeRequests[wheel] += (1.0f - brake) * speedBlend * min(0.45f, correction * 0.75f);
+				const float intervention = min(1.0f, min(0.45f, correction * 0.75f) * m_EscStrength);
+				brakeRequests[wheel] += (1.0f - brake) * speedBlend * intervention;
 				m_EscBrakeWheel = wheel;
 			}
 		}
@@ -749,7 +756,7 @@ void Car::Update( bool Control, bool Input, float dt )
 		if(m_Replay)
 			inputManager->SetTorque(0.0f);
 		else
-			inputManager->SetTorque((steeringTorqueL + steeringTorqueR) / m_SteeringGearRatio);
+			inputManager->SetTorque((steeringTorqueL + steeringTorqueR) / m_ActiveSteeringGearRatio);
 
 
 		Vector3 torqueL, torqueR;
@@ -788,7 +795,7 @@ void Car::Update( bool Control, bool Input, float dt )
 	{
 		m_SmokeInterval = 0;
 
-		SmokeManager* smokeManager = scene->GetGameObject<SmokeManager>();
+		SmokeManager* smokeManager = scene ? scene->GetGameObject<SmokeManager>() : nullptr;
 		if (smokeManager)
 		{
 			float srip;
@@ -826,7 +833,7 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-	if (m_SoundEnable)
+	if (m_SoundEnable && scene && scene->GetCurrentCamera())
 	{
 		Camera* camera = scene->GetCurrentCamera();
 		Vector3 cameraDirection = camera->GetPosition() - m_BodyRB.GetPosition();
@@ -905,11 +912,14 @@ void Car::DrawDebug()
 		ImGui::SliderInt("LodBias", &m_LodBias, -5, 5);
 
 
-		ImGui::SliderFloat("SteeringGearRatio", &m_SteeringGearRatio, 0.0f, 50.0f, "%.1f");
+		ImGui::SliderFloat("SteeringRatio", &m_SteeringGearRatio, 1.0f, 200.0f, "%.1f");
+		ImGui::SliderFloat("VGS", &m_VariableSteeringRatio, 0.0f, 1.0f, "%.2f");
+		ImGui::Text("ActiveSteeringRatio: %.1f", m_ActiveSteeringGearRatio);
 
 		ImGui::Checkbox("TCS", &m_TcsEnabled);
 		ImGui::SameLine();
 		ImGui::Text("%s (throttle limit %.0f%%)", m_TcsActive ? "Active" : "Idle", 100.0f * m_TcsThrottleLimit);
+
 		ImGui::Checkbox("ABS", &m_AbsEnabled);
 		const bool absActive = m_AbsBrakeScale[0] < 1.0f || m_AbsBrakeScale[1] < 1.0f
 			|| m_AbsBrakeScale[2] < 1.0f || m_AbsBrakeScale[3] < 1.0f;
@@ -918,6 +928,7 @@ void Car::DrawDebug()
 		ImGui::Text("Brake scale: FL %.0f%%  FR %.0f%%  RL %.0f%%  RR %.0f%%",
 			100.0f * m_AbsBrakeScale[0], 100.0f * m_AbsBrakeScale[1],
 			100.0f * m_AbsBrakeScale[2], 100.0f * m_AbsBrakeScale[3]);
+
 		ImGui::Checkbox("ESC", &m_EscEnabled);
 		ImGui::SameLine();
 		if (m_EscBrakeWheel >= 0)
@@ -928,6 +939,7 @@ void Car::DrawDebug()
 		}
 		else
 			ImGui::TextUnformatted("Idle");
+		ImGui::SliderFloat("ESC strength", &m_EscStrength, 0.0f, 50.0f, "%.2f");
 		ImGui::Text("Yaw rate: target %+.1f / actual %+.1f deg/s",
 			m_EscTargetYawRate * 180.0f / PI, m_EscYawRate * 180.0f / PI);
 
@@ -1169,7 +1181,8 @@ void Car::WriteTelemetry(std::ostream& out, Field* field)
 		<< v.X << ',' << v.Y << ',' << v.Z << ',' << v.Length() * 3.6f << ',' << m_TargetSpeed * 3.6f << ','
 		<< lateral << ',' << heading * deg << ',' << omega.Y * deg << ',' << line[i].Curvature << ','
 		<< Vector3::Dot(v, GetRight()) << ','
-		<< m_TargetSteering * 450 << ',' << -m_SteeringAngle * m_SteeringGearRatio * deg << ','
+		<< m_TargetSteering * AutoPlay::SteeringWheelHalfRangeDegrees << ','
+		<< -m_SteeringAngle * m_ActiveSteeringGearRatio * deg << ','
 		<< m_Throttle << ',' << m_Brake << ',' << m_TcsThrottleLimit << ',' << m_ClutchRatio << ','
 		<< m_Transmission.GetGear() << ',' << m_Engine.GetOutputAngularSpeed1() * 30 / PI << ','
 		<< m_Transmission.GetGearRatio() << ',' << m_Transmission.GetInputAngularSpeed1() * 30 / PI << ','

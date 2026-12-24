@@ -17,6 +17,9 @@ struct RACING_LINE_POINT
 
 namespace AutoPlay
 {
+	constexpr float SteeringWheelHalfRangeDegrees = 450.0f;
+	constexpr float SteeringWheelHalfRangeRadians = SteeringWheelHalfRangeDegrees * PI / 180.0f;
+
 	// Hold the downshift button until the clutch is open and revs match.
 	// A negative throttle means the ordinary clutch logic owns the pedal.
 	inline float Blip(float clutch, float rpm, float target, float elapsed, bool& release)
@@ -219,7 +222,7 @@ namespace AutoPlay
 
 	inline float SmoothSteering(float current, float target, float dt, float speed)
 	{
-		// Normalized steering spans +/-450 degrees at the steering wheel.
+		// Normalized steering spans the full steering-wheel travel.
 		const float step = (target - current) * (1.0f - expf(-dt / 0.015f));
 		// Interpolate steering wheel rates across the full speed range.
 		constexpr struct { float kmh, degreesPerSecond; } rates[] = {
@@ -236,8 +239,8 @@ namespace AutoPlay
 			if (kmh <= b.kmh)
 				break;
 		}
-		const float limit = rate * dt / 450.0f;
-		return current + fmaxf(-limit, fminf(limit, step));
+		const float limit = rate * dt / SteeringWheelHalfRangeDegrees;
+		return fmaxf(-1.0f, fminf(1.0f, current + fmaxf(-limit, fminf(limit, step))));
 	}
 
 	inline float Steering(const std::vector<RACING_LINE_POINT>& line, size_t i,
@@ -278,6 +281,6 @@ namespace AutoPlay
 			return 0;
 		const float angle = atanf(wheelbase * curvature / weight);
 		// Car negates input before Suspension applies RotationXYZ about Y.
-		return fmaxf(-1, fminf(1, angle * ratio / (2.5f * PI)));
+		return fmaxf(-1, fminf(1, angle * ratio / SteeringWheelHalfRangeRadians));
 	}
 }
