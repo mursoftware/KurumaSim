@@ -159,8 +159,14 @@ Car::~Car()
 void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 {
 	m_AutoLineIndex = -1;
-	m_FilteredSlip = 0;
-	m_TractionLimit = 1.0f;
+	m_TcsActive = false;
+	m_TcsThrottleLimit = 1.0f;
+	for (float& scale : m_AbsBrakeScale)
+		scale = 1.0f;
+	m_EscBrakeWheel = -1;
+	m_EscBrakeApplied = 0.0f;
+	m_EscTargetYawRate = 0.0f;
+	m_EscYawRate = 0.0f;
 	m_AutoShiftCooldown = 0;
 	m_AutoUpshiftPending = false;
 	m_DownshiftTime = 0;
@@ -338,10 +344,8 @@ void Car::Update( bool Control, bool Input, float dt )
 			const Vector3 rear = (m_TireRLRB.GetPosition() + m_TireRRRB.GetPosition()) * 0.5f;
 			const Vector3 front = (m_TireFLRB.GetPosition() + m_TireFRRB.GetPosition()) * 0.5f;
 			const Vector3 velocity = m_BodyRB.GetVelocity();
-			const Vector3 omega = m_BodyRB.GetAngularVelocityWorld();
-			const Vector3 rearVelocity = velocity + Vector3::Cross(omega, rear - position);
 			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
-				(front - rear).Length(), speed, m_SteeringGearRatio, rearVelocity, omega.Y, dt, m_FilteredSlip);
+				(front - rear).Length(), speed, m_SteeringGearRatio);
 			const float currentSteering = -m_SteeringAngle * m_SteeringGearRatio / (2.5f * PI);
 			m_TargetSteering = targetSteering;
 			inputState.Steering = AutoPlay::SmoothSteering(currentSteering, targetSteering, dt, speed);
@@ -350,35 +354,6 @@ void Car::Update( bool Control, bool Input, float dt )
 			m_TargetSpeed = targetSpeed;
 			inputState.Accel = max(0.0f, min(1.0f, (targetSpeed - speed) * 0.65f));
 			inputState.Brake = max(0.0f, min(1.0f, (speed - targetSpeed) * 0.55f));
-
-			float slip = 0.0f;
-			if (inputState.Accel > 0 && m_Transmission.GetGear() > 0)
-			{
-				const Vector3 up = m_BodyRB.GetMatrix().Up();
-				auto checkWheel = [&](TireRB& wheel)
-				{
-					const Vector3 localVelocity = velocity + Vector3::Cross(omega, wheel.GetPosition() - position);
-					Vector3 rolling = Vector3::Cross(wheel.GetMatrix().Right(), up);
-					const float roadSpeed = Vector3::Dot(localVelocity, rolling) / max(0.001f, rolling.Length());
-					const float treadSpeed = wheel.GetInputAngularSpeed1() * wheel.GetRadius();
-					const float wheelSlip = AutoPlay::DriveSlip(treadSpeed, roadSpeed);
-					slip = max(slip, wheelSlip);
-				};
-				const float frontShare = m_DifferentialCenter.GetTractionRatio();
-				if (frontShare > 0)
-				{
-					checkWheel(m_TireFLRB);
-					checkWheel(m_TireFRRB);
-				}
-				if (frontShare < 1)
-				{
-					checkWheel(m_TireRLRB);
-					checkWheel(m_TireRRRB);
-				}
-			}
-			m_TractionLimit = AutoPlay::TractionLimit(m_TractionLimit, slip, dt);
-			if (inputState.Accel > 0)
-				inputState.TractionLimit = m_TractionLimit;
 
 			if (m_AutoShiftCooldown > 0)
 				--m_AutoShiftCooldown;
@@ -420,7 +395,7 @@ void Car::Update( bool Control, bool Input, float dt )
 			if (m_AutoUpshiftPending || (m_ShitUp && m_ClutchRatio < 1.0f))
 			{
 				inputState.Accel = 0.0f;
-				inputState.TractionLimit = 0.0f;
+				inputState.UpshiftThrottleCut = true;
 			}
 			if (m_AutoUpshiftPending)
 			{
@@ -551,16 +526,13 @@ void Car::Update( bool Control, bool Input, float dt )
 	else
 	{
 		m_Throttle += (throttle - m_Throttle) * 0.03f;
-		m_Throttle = min(m_Throttle, inputState.TractionLimit);
+		if (inputState.UpshiftThrottleCut)
+			m_Throttle = 0.0f;
 	}
 
 
 	const bool settling = m_Frame < 60;
 	const bool bodyHeld = m_JackUp || settling;
-
-	m_Engine.SetThrottle(m_Throttle);
-	m_Engine.Update(dt);
-	m_Clutch.SetClutch(settling ? 0.0f : m_ClutchRatio);
 
 	const float gearRatio = m_Transmission.GetGearRatio();
 	const float frontSplit = m_DifferentialCenter.GetTractionRatio();
@@ -573,6 +545,95 @@ void Car::Update( bool Control, bool Input, float dt )
 		(1.0f - frontSplit) * rearLeftSplit,
 		(1.0f - frontSplit) * (1.0f - rearLeftSplit)
 	};
+
+	// Measure the road speed along each steered wheel's rolling direction.
+	const Vector3 up = m_BodyRB.GetMatrix().Up();
+	const Vector3 velocity = m_BodyRB.GetVelocity();
+	const Vector3 omega = m_BodyRB.GetAngularVelocityWorld();
+	const Vector3 position = m_BodyRB.GetPosition();
+	const bool controlTraction = m_TcsEnabled && !bodyHeld && gearRatio != 0.0f
+		&& m_ClutchRatio > 0.0f && inputState.Accel > 0.0f && inputState.BlipThrottle < 0.0f;
+	const float brake = bodyHeld ? 1.0f : m_Brake;
+	float brakeRequests[] = { brake, brake, brake, brake };
+	m_EscBrakeWheel = -1;
+	m_EscBrakeApplied = 0.0f;
+	m_EscTargetYawRate = 0.0f;
+	m_EscYawRate = Vector3::Dot(omega, up);
+	const Vector3 forward = m_BodyRB.GetMatrix().Front();
+	const float forwardSpeed = Vector3::Dot(velocity, forward);
+	if (m_EscEnabled && !bodyHeld && forwardSpeed > 5.0f)
+	{
+		const Vector3 front = (wheels[0]->GetPosition() + wheels[1]->GetPosition()) * 0.5f;
+		const Vector3 rear = (wheels[2]->GetPosition() + wheels[3]->GetPosition()) * 0.5f;
+		const float wheelbase = max(0.1f, Vector3::Dot(front - rear, forward));
+		// Suspension applies the opposite sign to the physical steering angle.
+		const float steer = max(-0.7f, min(0.7f, -m_SteeringAngle));
+		const float yawLimit = 11.0f / forwardSpeed;
+		m_EscTargetYawRate = max(-yawLimit, min(yawLimit, forwardSpeed * tanf(steer) / wheelbase));
+		const float yawError = m_EscTargetYawRate - m_EscYawRate;
+		const float correction = max(0.0f, fabsf(yawError) - 0.15f);
+		if (correction > 0.0f && brake < 1.0f)
+		{
+			// Brake the inside rear to add yaw, or the outside front to oppose excess yaw.
+			const bool addYaw = yawError * m_EscTargetYawRate > 0.0f;
+			const int wheel = (addYaw ? 2 : 0) + (yawError > 0.0f ? 1 : 0);
+			if (wheels[wheel]->IsGrounded())
+			{
+				const float speedBlend = min(1.0f, (forwardSpeed - 5.0f) / 5.0f);
+				brakeRequests[wheel] += (1.0f - brake) * speedBlend * min(0.45f, correction * 0.75f);
+				m_EscBrakeWheel = wheel;
+			}
+		}
+	}
+	const float driveDirection = gearRatio < 0.0f ? -1.0f : 1.0f;
+	float driveSlip = 0.0f;
+	for (int i = 0; i < 4; ++i)
+	{
+		float& brakeScale = m_AbsBrakeScale[i];
+		const bool controlBraking = m_AbsEnabled && !bodyHeld && brakeRequests[i] > 0.0f;
+		if ((!controlTraction && !controlBraking) || !wheels[i]->IsGrounded())
+		{
+			brakeScale = 1.0f;
+			continue;
+		}
+
+		TireRB& wheel = *wheels[i];
+		const Vector3 wheelVelocity = velocity + Vector3::Cross(omega, wheel.GetPosition() - position);
+		const Vector3 rolling = Vector3::Cross(wheel.GetMatrix().Right(), up);
+		const float roadSpeed = Vector3::Dot(wheelVelocity, rolling) / max(0.001f, rolling.Length());
+		const float treadSpeed = wheel.GetInputAngularSpeed1() * wheel.GetRadius();
+		if (controlTraction && splits[i] > 0.0f)
+		{
+			// Ignore small speed differences at launch and normal rolling slip.
+			const float forwardRoadSpeed = max(0.0f, driveDirection * roadSpeed);
+			const float slip = (driveDirection * treadSpeed - forwardRoadSpeed) / max(10.0f, forwardRoadSpeed);
+			driveSlip = max(driveSlip, slip);
+		}
+
+		const float speed = fabsf(roadSpeed);
+		if (controlBraking && speed > 2.0f)
+		{
+			const float signedTreadSpeed = roadSpeed < 0.0f ? -treadSpeed : treadSpeed;
+			const float slip = (speed - signedTreadSpeed) / speed;
+			// Release pressure above 15% slip and restore it gradually as the wheel recovers.
+			const float targetScale = max(0.0f, min(1.0f, (0.30f - slip) / 0.15f));
+			brakeScale = min(targetScale, brakeScale + 8.0f * dt);
+		}
+		else
+			brakeScale = 1.0f;
+	}
+	if (m_EscBrakeWheel >= 0)
+		m_EscBrakeApplied = (brakeRequests[m_EscBrakeWheel] - brake) * m_AbsBrakeScale[m_EscBrakeWheel];
+	if (!controlTraction)
+		m_TcsThrottleLimit = 1.0f;
+	else if (driveSlip > 0.10f)
+		m_TcsThrottleLimit = max(0.0f, m_TcsThrottleLimit - dt * min(12.0f, 60.0f * (driveSlip - 0.10f)));
+	else if (driveSlip < 0.07f)
+		m_TcsThrottleLimit = min(1.0f, m_TcsThrottleLimit + dt * 2.5f);
+	m_TcsActive = m_TcsThrottleLimit < m_Throttle;
+	m_Engine.SetThrottle(min(m_Throttle, m_TcsThrottleLimit));
+	m_Engine.Update(dt);
+	m_Clutch.SetClutch(settling ? 0.0f : m_ClutchRatio);
 
 	// The previous clutch load sets the LSD limits. Only the LSD torque
 	// corrections are integrated here, before solving the new clutch impulse.
@@ -598,16 +659,12 @@ void Car::Update( bool Control, bool Input, float dt )
 
 	//brake
 	{
-		const float brake = bodyHeld ? 1.0f : m_Brake;
-		m_BrakeFL.SetRatio(brake);
-		m_BrakeFR.SetRatio(brake);
-		m_BrakeRL.SetRatio(brake);
-		m_BrakeRR.SetRatio(brake);
-
-		m_BrakeFL.Update(dt);
-		m_BrakeFR.Update(dt);
-		m_BrakeRL.Update(dt);
-		m_BrakeRR.Update(dt);
+		Brake* const brakes[] = { &m_BrakeFL, &m_BrakeFR, &m_BrakeRL, &m_BrakeRR };
+		for (int i = 0; i < 4; ++i)
+		{
+			brakes[i]->SetRatio(brakeRequests[i] * m_AbsBrakeScale[i]);
+			brakes[i]->Update(dt);
+		}
 	}
 
 
@@ -850,6 +907,29 @@ void Car::DrawDebug()
 
 		ImGui::SliderFloat("SteeringGearRatio", &m_SteeringGearRatio, 0.0f, 50.0f, "%.1f");
 
+		ImGui::Checkbox("TCS", &m_TcsEnabled);
+		ImGui::SameLine();
+		ImGui::Text("%s (throttle limit %.0f%%)", m_TcsActive ? "Active" : "Idle", 100.0f * m_TcsThrottleLimit);
+		ImGui::Checkbox("ABS", &m_AbsEnabled);
+		const bool absActive = m_AbsBrakeScale[0] < 1.0f || m_AbsBrakeScale[1] < 1.0f
+			|| m_AbsBrakeScale[2] < 1.0f || m_AbsBrakeScale[3] < 1.0f;
+		ImGui::SameLine();
+		ImGui::TextUnformatted(absActive ? "Active" : "Idle");
+		ImGui::Text("Brake scale: FL %.0f%%  FR %.0f%%  RL %.0f%%  RR %.0f%%",
+			100.0f * m_AbsBrakeScale[0], 100.0f * m_AbsBrakeScale[1],
+			100.0f * m_AbsBrakeScale[2], 100.0f * m_AbsBrakeScale[3]);
+		ImGui::Checkbox("ESC", &m_EscEnabled);
+		ImGui::SameLine();
+		if (m_EscBrakeWheel >= 0)
+		{
+			const char* const wheelNames[] = { "FL", "FR", "RL", "RR" };
+			ImGui::Text("%s (%s +%.0f%% brake)", m_EscBrakeApplied > 0.0f ? "Active" : "ABS limiting",
+				wheelNames[m_EscBrakeWheel], 100.0f * m_EscBrakeApplied);
+		}
+		else
+			ImGui::TextUnformatted("Idle");
+		ImGui::Text("Yaw rate: target %+.1f / actual %+.1f deg/s",
+			m_EscTargetYawRate * 180.0f / PI, m_EscYawRate * 180.0f / PI);
 
 
 		m_BodyRB.DrawDebug();
@@ -1088,9 +1168,9 @@ void Car::WriteTelemetry(std::ostream& out, Field* field)
 	out << i << ',' << pos.X << ',' << pos.Y << ',' << pos.Z << ','
 		<< v.X << ',' << v.Y << ',' << v.Z << ',' << v.Length() * 3.6f << ',' << m_TargetSpeed * 3.6f << ','
 		<< lateral << ',' << heading * deg << ',' << omega.Y * deg << ',' << line[i].Curvature << ','
-		<< Vector3::Dot(v, GetRight()) << ',' << m_FilteredSlip << ','
+		<< Vector3::Dot(v, GetRight()) << ','
 		<< m_TargetSteering * 450 << ',' << -m_SteeringAngle * m_SteeringGearRatio * deg << ','
-		<< m_Throttle << ',' << m_Brake << ',' << m_TractionLimit << ',' << m_ClutchRatio << ','
+		<< m_Throttle << ',' << m_Brake << ',' << m_TcsThrottleLimit << ',' << m_ClutchRatio << ','
 		<< m_Transmission.GetGear() << ',' << m_Engine.GetOutputAngularSpeed1() * 30 / PI << ','
 		<< m_Transmission.GetGearRatio() << ',' << m_Transmission.GetInputAngularSpeed1() * 30 / PI << ','
 		<< m_Clutch.GetRequiredTorque() << ',' << m_Clutch.GetOutputTorque1() << ',' << m_Clutch.GetCapacity() << '\n';

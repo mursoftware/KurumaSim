@@ -397,7 +397,7 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz)
 	std::ofstream out(path, std::ios::out | std::ios::_Noreplace);
 	if (!out) return 4;
 	out << "time_s,lap,lap_s,station,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,speed_kmh,target_kmh,"
-		"lateral_m,heading_error_deg,yaw_deg_s,curvature_m_inv,lateral_mps,filtered_slip,"
+		"lateral_m,heading_error_deg,yaw_deg_s,curvature_m_inv,lateral_mps,"
 		"target_steer_deg,steer_deg,throttle,brake,tcs_limit,clutch,gear,rpm,gear_ratio,driven_rpm,clutch_required_nm,clutch_torque_nm,clutch_capacity_nm\n";
 	out.precision(9);
 	m_Car->SetAutoPlay(true);

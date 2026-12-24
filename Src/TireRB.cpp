@@ -62,6 +62,7 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 
 void TireRB::InitBursh()
 {
+	m_Grounded = false;
 
 	const float rowWidth = m_Width / BRUSH_ROW_COUNT;
 	for (int row = 0; row < BRUSH_ROW_COUNT; row++)
@@ -120,6 +121,7 @@ void TireRB::Update(float dt, float differentialTorque)
 
 	for (int d = 0; d < 5; d++)
 	{
+		m_Grounded = false;
 		ApplyDriveImpulse(differentialTorque * ddt);
 
 
@@ -159,6 +161,7 @@ void TireRB::Update(float dt, float differentialTorque)
 					bp = Vector3::TransformCoord(matrix, brush.Position);
 				if (groupMayHit && Model::RayHitCheck(rowCenter, bp - rowCenter, m_RayCandidates, &hitPosition, &hitNormal))
 				{
+					m_Grounded = true;
 					if (!brush.Hit)
 					{
 						brush.Hit = true;

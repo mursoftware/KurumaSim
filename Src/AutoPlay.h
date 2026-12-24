@@ -17,23 +17,6 @@ struct RACING_LINE_POINT
 
 namespace AutoPlay
 {
-	// Ignore small speed differences at launch and normal rolling slip.
-	inline float DriveSlip(float treadSpeed, float roadSpeed)
-	{
-		const float speed = fmaxf(0, roadSpeed);
-		return fmaxf(0, treadSpeed - speed) / fmaxf(10.0f, speed);
-	}
-
-	inline float TractionLimit(float limit, float slip, float dt)
-	{
-		// Reduce torque quickly above 10% slip, restore below 7%.
-		if (slip > 0.10f)
-			return fmaxf(0, limit - dt * fminf(12.0f, 60.0f * (slip - 0.10f)));
-		if (slip < 0.07f)
-			return fminf(1, limit + dt * 2.5f);
-		return limit;
-	}
-
 	// Hold the downshift button until the clutch is open and revs match.
 	// A negative throttle means the ordinary clutch logic owns the pedal.
 	inline float Blip(float clutch, float rpm, float target, float elapsed, bool& release)
@@ -258,38 +241,15 @@ namespace AutoPlay
 	}
 
 	inline float Steering(const std::vector<RACING_LINE_POINT>& line, size_t i,
-		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio, Vector3 rearVelocity, float yawRate, float dt, float& filteredSlip)
+		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio)
 	{
 		// Blend pursuit curvatures along the same smoothed path as the guide.
 		// Near samples correct drift, farther samples anticipate the next bend.
-		// Blend in a wider curvature estimate between 100 and 150 km/h.
-		float fast = fminf(1.0f, fmaxf(0.0f, (speed * 3.6f - 100.0f) / 50.0f));
-		fast = fast * fast * (3 - 2 * fast);
 		const float reach = fminf(24.0f, 5.5f + 0.36f * speed);
 		const float distances[] = { 0.72f * reach, reach, 1.40f * reach };
 		const float weights[] = { 0.25f, 0.50f, 0.25f };
 		const size_t n = line.size();
-		// Filter only the slip correction. Keep path and heading feedback immediate.
 		forward.Y = 0;
-		const float longitudinal = Vector3::Dot(forward, rearVelocity);
-		const float slip = Vector3::Cross(forward, rearVelocity).Y / fmaxf(5.0f, longitudinal);
-		const float blend = fminf(1.0f, fmaxf(0, (longitudinal - 3.0f) / 5.0f));
-		const float target = blend * fmaxf(-0.08f, fminf(0.08f, slip));
-		filteredSlip += (target - filteredSlip) * (1 - expf(-dt / (0.040f + 0.035f * fast)));
-		// Interpolate the reference yaw rate so it does not jump at each station.
-		const Vector3 along = line[(i + 1) % n].Smooth - line[i].Smooth;
-		const Vector3 center = rear + forward * (0.5f * wheelbase);
-		const float fraction = Vector3::Dot(center - line[i].Smooth, along) / fmaxf(0.01f, Vector3::Dot(along, along));
-		const size_t adjacent = (i + (fraction < 0 ? n - 1 : 1)) % n;
-		auto curve = [&](size_t k) {
-			return line[k].Curvature + 0.75f * fast * (line[k].BroadCurvature - line[k].Curvature);
-		};
-		const float pathCurve = curve(i) + fminf(1, fabsf(fraction)) * (curve(adjacent) - curve(i));
-		const float desiredYaw = speed * pathCurve;
-		const float corner = fminf(1.0f, fabsf(desiredYaw) * speed / 10.0f);
-		const float damping = fmaxf(-0.08f, fminf(0.08f, (yawRate - desiredYaw) * 0.12f));
-		const float correction = (0.15f + 0.8f * corner) * filteredSlip + blend * damping;
-		forward += Vector3(forward.Z, 0, -forward.X) * correction;
 		forward /= fmaxf(0.001f, forward.Length());
 		const Vector3 tangent = line[(i + 1) % n].Smooth - line[(i + n - 1) % n].Smooth;
 		float station = Vector3::Dot(line[i].Smooth - rear, tangent) / fmaxf(0.001f, tangent.Length());

@@ -23,7 +23,7 @@ struct INPUT_STATE
 	float	Steering;
 	float	Accel;
 	float	Brake;
-	float	TractionLimit = 1.0f;
+	bool	UpshiftThrottleCut{};
 	float	BlipThrottle = -1.0f;
 	bool	ShiftUp;
 	bool	ShiftDown;
@@ -74,6 +74,17 @@ class Car : public GameObject
 		float		m_SteeringAngle{};
 		float		m_Brake{};
 
+		bool		m_TcsEnabled = true;
+		bool		m_AbsEnabled = true;
+		bool		m_EscEnabled = true;
+		bool		m_TcsActive{};
+		float		m_TcsThrottleLimit = 1.0f;
+		float		m_AbsBrakeScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+		int			m_EscBrakeWheel = -1;
+		float		m_EscBrakeApplied{};
+		float		m_EscTargetYawRate{};
+		float		m_EscYawRate{};
+
 		bool		m_ShitUp{};
 		bool		m_ShitDown{};
 
@@ -103,9 +114,7 @@ class Car : public GameObject
 		int								m_AutoShiftCooldown{};
 		bool							m_AutoUpshiftPending{};
 	float							m_DownshiftTime{};
-		float							m_FilteredSlip{};
 		float							m_TargetSpeed{}, m_TargetSteering{};
-		float							m_TractionLimit = 1.0f;
 	int								m_AutoLineIndex = -1;
 		static std::vector<INPUT_STATE>		m_InputHistory;
 
@@ -152,7 +161,7 @@ class Car : public GameObject
 
 
 		void SetReplay(bool Replay);
-		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_FilteredSlip = 0; m_DownshiftTime = 0; m_TractionLimit = 1.0f; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
+		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
 		void SetSoundEnable(bool SoundEnable) { m_SoundEnable = SoundEnable; }
 		void SetJackUp(bool JackUp) { m_JackUp = JackUp; }

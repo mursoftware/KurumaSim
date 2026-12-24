@@ -37,6 +37,7 @@ private:
 	std::vector<COLLISION_RAY_CANDIDATE> m_RayCandidates;
 
 	float		m_Srip{};
+	bool		m_Grounded{};
 
 	float		m_ScaleX{};
 
@@ -68,6 +69,7 @@ public:
 
 
 	float GetSrip() { return m_Srip; }
+	bool IsGrounded() const { return m_Grounded; }
 
 	bool RayHitCheck(Vector3 facePosition, Vector3 faceNormal, Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);
 
