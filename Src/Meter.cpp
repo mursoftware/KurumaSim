@@ -14,6 +14,7 @@ Meter::Meter()
 	m_PanleTexture = RenderManager::GetInstance()->LoadTexture("Asset\\meter.dds");
 	m_NeedleTexture = RenderManager::GetInstance()->LoadTexture("Asset\\needle.dds");
 	m_NumberTexture = RenderManager::GetInstance()->LoadTexture("Asset\\number_digi.dds");
+	m_AssistTexture = RenderManager::GetInstance()->LoadTexture("Asset\\assist_indicators.dds");
 
 }
 
@@ -25,10 +26,27 @@ Meter::~Meter()
 
 
 
-void Meter::Update(float dt)
+void Meter::Update(float dt, AssistStatus abs, AssistStatus tcs, AssistStatus esc)
 {
-
-
+	const AssistStatus statuses[] = { abs, tcs, esc };
+	unsigned int displayState = 0;
+	for (int i = 0; i < 3; ++i)
+	{
+		Indicator& indicator = m_AssistIndicators[i];
+		indicator.Enabled = statuses[i].Enabled;
+		if (!indicator.Enabled || !statuses[i].AllowHold)
+			indicator.HoldTime = 0.0f;
+		else if (statuses[i].Active)
+			indicator.HoldTime = 0.2f;
+		else
+			indicator.HoldTime = max(0.0f, indicator.HoldTime - dt);
+		if (indicator.Enabled)
+			displayState |= 1u << (2 * i);
+		if (indicator.HoldTime > 0.0f)
+			displayState |= 2u << (2 * i);
+	}
+	// The simulation updates the lamps while the draw thread renders them.
+	m_AssistDisplayState.store(displayState);
 }
 
 
@@ -124,6 +142,30 @@ void Meter::DrawUI()
 			Vector3(size / 4.0f, size, 1.0f),
 			Vector3(0.0f, 0.0f, needleRotation),
 			Vector4(1.0f, 1.0f, 1.0f, 0.8f));
+	}
+
+	// Draw the assist lamps over the dial and needle. The fourth atlas cell is
+	// a slash for an assist that has been switched off.
+	if (m_AssistTexture && m_AssistTexture->Resource.Get())
+	{
+		const unsigned int displayState = m_AssistDisplayState.load();
+		const Vector3 lampPosition[3] = {{80.0f, -20.0f, 0.0f}, {80.0f, 20.0f, 0.0f}, {120.0f, 20.0f, 0.0f}};
+		render->SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_AssistTexture->ShaderResourceView.Index);
+		for (int i = 0; i < 3; ++i)
+		{
+			const bool enabled = (displayState & (1u << (2 * i))) != 0;
+			const bool active = (displayState & (2u << (2 * i))) != 0;
+			const Vector3 lampSize(20.0f, 20.0f, 1.0f);
+			const Vector3 rotation(0.0f, 0.0f, 0.0f);
+			const Vector4 color = !enabled ? Vector4(0.38f, 0.40f, 0.42f, 0.75f)
+				: active ? Vector4(1.0f, 0.67f, 0.16f, 1.0f)
+				: Vector4(0.62f, 0.65f, 0.68f, 0.85f);
+			render->DrawSprite(position + lampPosition[i], lampSize, rotation, color,
+				Vector2(i * 0.25f, 0.0f), Vector2(0.25f, 1.0f));
+			if (!enabled)
+				render->DrawSprite(position + lampPosition[i], lampSize, rotation, color,
+					Vector2(0.75f, 0.0f), Vector2(0.25f, 1.0f));
+		}
 	}
 
 

@@ -756,6 +756,8 @@ void Car::Update( bool Control, bool Input, float dt )
 	else if (driveSlip < 0.07f)
 		m_TcsThrottleLimit = min(1.0f, m_TcsThrottleLimit + dt * 2.5f);
 	m_TcsActive = m_TcsThrottleLimit < m_Throttle;
+	m_Meter.Update(dt, { m_AbsEnabled, IsAbsActive(), m_Brake > 0.0f }, { m_TcsEnabled, m_TcsActive },
+		{ m_EscEnabled, IsEscActive() });
 	m_Engine.SetThrottle(min(m_Throttle, m_TcsThrottleLimit));
 	m_Engine.Update(dt);
 	m_Clutch.SetClutch(settling || m_AutomaticModeActive ? 0.0f : m_ClutchRatio);
@@ -1049,10 +1051,8 @@ void Car::DrawDebug()
 		ImGui::Text("%s (throttle limit %.0f%%)", m_TcsActive ? "Active" : "Idle", 100.0f * m_TcsThrottleLimit);
 
 		ImGui::Checkbox("ABS", &m_AbsEnabled);
-		const bool absActive = m_AbsBrakeScale[0] < 1.0f || m_AbsBrakeScale[1] < 1.0f
-			|| m_AbsBrakeScale[2] < 1.0f || m_AbsBrakeScale[3] < 1.0f;
 		ImGui::SameLine();
-		ImGui::TextUnformatted(absActive ? "Active" : "Idle");
+		ImGui::TextUnformatted(IsAbsActive() ? "Active" : "Idle");
 		ImGui::Text("Brake scale: FL %.0f%%  FR %.0f%%  RL %.0f%%  RR %.0f%%",
 			100.0f * m_AbsBrakeScale[0], 100.0f * m_AbsBrakeScale[1],
 			100.0f * m_AbsBrakeScale[2], 100.0f * m_AbsBrakeScale[3]);

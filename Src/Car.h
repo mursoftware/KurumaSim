@@ -100,6 +100,13 @@ class Car : public GameObject
 		float		m_EscTargetYawRate{};
 		float		m_EscYawRate{};
 
+		bool IsAbsActive() const
+		{
+			return m_AbsEnabled && m_Brake > 0.0f && (m_AbsBrakeScale[0] < 1.0f || m_AbsBrakeScale[1] < 1.0f
+				|| m_AbsBrakeScale[2] < 1.0f || m_AbsBrakeScale[3] < 1.0f);
+		}
+		bool IsEscActive() const { return m_EscEnabled && m_EscBrakeApplied > 0.0f; }
+
 		bool		m_ShitUp{};
 		bool		m_ShitDown{};
 
