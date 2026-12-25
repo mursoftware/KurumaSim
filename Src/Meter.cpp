@@ -157,11 +157,13 @@ void Meter::DrawUI()
 			const bool active = (displayState & (2u << (2 * i))) != 0;
 			const Vector3 lampSize(20.0f, 20.0f, 1.0f);
 			const Vector3 rotation(0.0f, 0.0f, 0.0f);
-			const Vector4 color = !enabled ? Vector4(0.38f, 0.40f, 0.42f, 0.75f)
-				: active ? Vector4(1.0f, 0.67f, 0.16f, 1.0f)
-				: Vector4(0.62f, 0.65f, 0.68f, 0.85f);
+			const Vector4 color = !enabled ? Vector4(0.38f, 0.40f, 0.42f, 0.5f)
+								: active ? Vector4(1.0f, 0.67f, 0.16f, 1.0f)
+								: Vector4(0.62f, 0.65f, 0.68f, 0.5f);
+
 			render->DrawSprite(position + lampPosition[i], lampSize, rotation, color,
 				Vector2(i * 0.25f, 0.0f), Vector2(0.25f, 1.0f));
+
 			if (!enabled)
 				render->DrawSprite(position + lampPosition[i], lampSize, rotation, color,
 					Vector2(0.75f, 0.0f), Vector2(0.25f, 1.0f));
