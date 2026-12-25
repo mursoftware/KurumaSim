@@ -91,12 +91,13 @@ class Car : public GameObject
 		bool		m_TcsEnabled = true;
 		bool		m_AbsEnabled = true;
 		bool		m_EscEnabled = true;
-		float		m_EscStrength = 5.0f;
+		float		m_EscStrength = 50.0f;
 		bool		m_TcsActive{};
 		float		m_TcsThrottleLimit = 1.0f;
 		float		m_AbsBrakeScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 		int			m_EscBrakeWheel = -1;
 		float		m_EscBrakeApplied{};
+		float		m_EscBrakeScale = 1.0f;
 		float		m_EscTargetYawRate{};
 		float		m_EscYawRate{};
 

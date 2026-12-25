@@ -1,6 +1,7 @@
 
 #include "Pch.h"
 #include <cfloat>
+#include <climits>
 #include "InputManager.h"
 
 #include "GameManager.h"
@@ -166,6 +167,7 @@ void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 		scale = 1.0f;
 	m_EscBrakeWheel = -1;
 	m_EscBrakeApplied = 0.0f;
+	m_EscBrakeScale = 1.0f;
 	m_EscTargetYawRate = 0.0f;
 	m_EscYawRate = 0.0f;
 	m_AutoShiftCooldown = 0;
@@ -349,11 +351,18 @@ void Car::Update( bool Control, bool Input, float dt )
 		
 		inputState.Steering = inputManager->GetAxisLeft().X;
 
-		inputState.Accel = max(inputManager->GetAxisRight().Y, 0.0f);
-		inputState.Brake = max(-inputManager->GetAxisRight().Y, 0.0f);
-
-		inputState.Accel += inputManager->GetTriggerRight();
-		inputState.Brake += inputManager->GetTriggerLeft();
+		// Remove the XInput dead zones before combining stick and trigger pedals.
+		auto pedalInput = [](float value, float deadZone)
+		{
+			return max(0.0f, min(1.0f, (value - deadZone) / (1.0f - deadZone)));
+		};
+		const float stickDeadZone = static_cast<float>(XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE) / SHRT_MAX;
+		const float triggerDeadZone = static_cast<float>(XINPUT_GAMEPAD_TRIGGER_THRESHOLD) / 255.0f;
+		const float pedalAxis = inputManager->GetAxisRight().Y;
+		inputState.Accel = pedalInput(pedalAxis, stickDeadZone)
+			+ pedalInput(inputManager->GetTriggerRight(), triggerDeadZone);
+		inputState.Brake = pedalInput(-pedalAxis, stickDeadZone)
+			+ pedalInput(inputManager->GetTriggerLeft(), triggerDeadZone);
 
 		inputState.Accel = min(inputState.Accel, 1.0f);
 		inputState.Brake = min(inputState.Brake, 1.0f);
@@ -678,7 +687,9 @@ void Car::Update( bool Control, bool Input, float dt )
 	const bool controlTraction = m_TcsEnabled && !bodyHeld && gearRatio != 0.0f
 		&& m_ClutchRatio > 0.0f && inputState.Accel > 0.0f && inputState.BlipThrottle < 0.0f;
 	const float brake = bodyHeld ? 1.0f : m_Brake;
+	const bool controlBraking = m_AbsEnabled && !bodyHeld && m_Brake > 0.0f;
 	float brakeRequests[] = { brake, brake, brake, brake };
+	const int previousEscWheel = m_EscBrakeWheel;
 	m_EscBrakeWheel = -1;
 	m_EscBrakeApplied = 0.0f;
 	m_EscTargetYawRate = 0.0f;
@@ -710,13 +721,15 @@ void Car::Update( bool Control, bool Input, float dt )
 			}
 		}
 	}
+	if (m_EscBrakeWheel != previousEscWheel || m_EscBrakeWheel < 0 || controlBraking)
+		m_EscBrakeScale = 1.0f;
 	const float driveDirection = gearRatio < 0.0f ? -1.0f : 1.0f;
 	float driveSlip = 0.0f;
 	for (int i = 0; i < 4; ++i)
 	{
 		float& brakeScale = m_AbsBrakeScale[i];
-		const bool controlBraking = m_AbsEnabled && !bodyHeld && brakeRequests[i] > 0.0f;
-		if ((!controlTraction && !controlBraking) || !wheels[i]->IsGrounded())
+		const bool controlEscBrake = i == m_EscBrakeWheel && !controlBraking;
+		if ((!controlTraction && !controlBraking && !controlEscBrake) || !wheels[i]->IsGrounded())
 		{
 			brakeScale = 1.0f;
 			continue;
@@ -736,16 +749,27 @@ void Car::Update( bool Control, bool Input, float dt )
 		}
 
 		const float speed = fabsf(roadSpeed);
-		if (controlBraking && speed > 2.0f)
+		if ((controlBraking || controlEscBrake) && speed > 2.0f)
 		{
 			const float signedTreadSpeed = roadSpeed < 0.0f ? -treadSpeed : treadSpeed;
 			const float slip = (speed - signedTreadSpeed) / speed;
-			// Release pressure above 15% slip and restore it gradually as the wheel recovers.
+			// Limit braking above 15% slip and restore it as the wheel recovers.
 			const float targetScale = max(0.0f, min(1.0f, (0.30f - slip) / 0.15f));
-			brakeScale = min(targetScale, brakeScale + 8.0f * dt);
+			if (controlBraking)
+				brakeScale = min(targetScale, brakeScale + 8.0f * dt);
+			else
+			{
+				m_EscBrakeScale = min(targetScale, m_EscBrakeScale + 8.0f * dt);
+				brakeRequests[i] = brake + (brakeRequests[i] - brake) * m_EscBrakeScale;
+				brakeScale = 1.0f;
+			}
 		}
 		else
+		{
 			brakeScale = 1.0f;
+			if (controlEscBrake)
+				m_EscBrakeScale = 1.0f;
+		}
 	}
 	if (m_EscBrakeWheel >= 0)
 		m_EscBrakeApplied = (brakeRequests[m_EscBrakeWheel] - brake) * m_AbsBrakeScale[m_EscBrakeWheel];
