@@ -249,6 +249,11 @@ void Car::SetTransmissionMode(bool automatic)
 	m_AtShiftElapsed = m_AtShiftDuration = m_AtShiftCooldown = 0.0f;
 	m_AtTargetGear = 0;
 	m_AtTorqueScale = 1.0f;
+	m_AtShiftIsDown = false;
+	m_AtBlipThrottle = -1.0f;
+	m_AtLastEngineRpm = m_Engine.GetOutputAngularSpeed1() * 30.0f / PI;
+	m_AtRpmRate = 0.0f;
+	m_SportShift = {};
 	m_AutomaticModeActive = automatic;
 }
 
@@ -257,6 +262,19 @@ void Car::UpdateAutomaticTransmission(const INPUT_STATE& input, bool acceptInput
 	int gear = m_Transmission.GetGear();
 	const float speed = m_BodyRB.GetVelocity().Length();
 	const float throttle = max(0.0f, min(1.0f, input.Accel));
+	const Vector3 forward = m_BodyRB.GetMatrix().Front();
+	const float forwardSpeed = Vector3::Dot(m_BodyRB.GetVelocity(), forward);
+	const float yawRate = Vector3::Dot(m_BodyRB.GetAngularVelocityWorld(), m_BodyRB.GetMatrix().Up());
+	const float wheelRpm = fabsf(m_DifferentialCenter.GetInputAngularSpeed1()) * 30.0f / PI;
+	const float roadWheelRpm = fabsf(forwardSpeed) / m_TireRRRB.GetRadius() * 30.0f / PI;
+	const float engineRpm = m_Engine.GetOutputAngularSpeed1() * 30.0f / PI;
+	if (dt > 0.0f)
+	{
+		const float rpmRate = max(-15000.0f, min(15000.0f, (engineRpm - m_AtLastEngineRpm) / dt));
+		m_AtRpmRate += (rpmRate - m_AtRpmRate) * (1.0f - expf(-dt / 0.05f));
+	}
+	m_AtLastEngineRpm = engineRpm;
+	m_SportShift.Update(dt, throttle, input.Brake, forwardSpeed * yawRate);
 	m_AtShiftCooldown = max(0.0f, m_AtShiftCooldown - dt);
 
 	// At a standstill the existing shift buttons select R, N and D in order.
@@ -269,54 +287,47 @@ void Car::UpdateAutomaticTransmission(const INPUT_STATE& input, bool acceptInput
 
 	if (gear > 0 && m_AtShiftDuration == 0.0f && m_AtShiftCooldown == 0.0f && !m_JackUp && m_Frame >= 60)
 	{
-		const float wheelSpeed = fabsf(m_DifferentialCenter.GetInputAngularSpeed1());
-		const float turbineRpm = wheelSpeed * m_Transmission.GetForwardRatio(gear) * 30.0f / PI;
-		const float engineRpm = m_Engine.GetOutputAngularSpeed1() * 30.0f / PI;
-		const float upRpm = 1800.0f + 4700.0f * powf(throttle, 0.7f);
-		int target = gear;
-		const bool braking = input.Brake > 0.04f;
-		if (!braking && gear < m_Transmission.GetGearCount() && engineRpm > upRpm && turbineRpm > upRpm * 0.70f)
-			target = gear + 1;
-		else if (gear > 1 && (turbineRpm < (braking ? 3200.0f : 1050.0f + 1800.0f * throttle)
-			|| (throttle > 0.75f && turbineRpm < 4200.0f)))
-		{
-			// Allow kickdown across several gears while respecting the rev limit.
-			const float maxRpm = min(braking ? 4500.0f : 6200.0f, m_Engine.GetLimiter() * 0.90f);
-			const float roadWheelSpeed = fabsf(Vector3::Dot(m_BodyRB.GetVelocity(), m_BodyRB.GetMatrix().Front()))
-				/ m_TireRRRB.GetRadius();
-			for (int lower = gear - 1; lower >= 1; --lower)
-			{
-				const float lowerRpm = max(wheelSpeed, roadWheelSpeed) * m_Transmission.GetForwardRatio(lower) * 30.0f / PI;
-				if (lowerRpm > maxRpm) break;
-				target = lower;
-				if (braking || throttle <= 0.75f) break;
-			}
-		}
+		const SportShift::Conditions conditions{ gear, m_Transmission.GetGearCount(), throttle, input.Brake,
+			engineRpm, wheelRpm, roadWheelRpm, speed, m_Engine.GetLimiter(), m_AtRpmRate };
+		const int target = SportShift::SelectGear(conditions, m_SportShift,
+			[this](int candidate) { return m_Transmission.GetForwardRatio(candidate); });
 		if (target != gear)
 		{
 			m_AtTargetGear = target;
+			m_AtShiftIsDown = target < gear;
 			m_AtShiftElapsed = 0.0f;
-			m_AtShiftDuration = target > gear ? 0.20f : 0.28f;
+			m_AtShiftDuration = m_AtShiftIsDown ? 0.28f : 0.20f;
 		}
 	}
 
 	m_AtTorqueScale = 1.0f;
+	m_AtBlipThrottle = -1.0f;
 	if (m_AtShiftDuration > 0.0f)
 	{
 		m_AtShiftElapsed += dt;
 		const float progress = min(1.0f, m_AtShiftElapsed / m_AtShiftDuration);
 		m_AtTorqueScale = 1.0f - 0.70f * sinf(PI * progress);
+		if (m_AtShiftIsDown && throttle < 0.65f)
+		{
+			const float targetRpm = wheelRpm * m_Transmission.GetForwardRatio(m_AtTargetGear);
+			const float error = targetRpm - engineRpm;
+			if (error > 100.0f)
+				m_AtBlipThrottle = min(0.65f, 0.10f + error / 2000.0f) * sinf(PI * progress);
+		}
 		if (progress >= 0.5f) m_Transmission.SetGear(m_AtTargetGear);
 		if (progress >= 1.0f)
 		{
 			m_AtShiftDuration = m_AtShiftElapsed = 0.0f;
-			m_AtShiftCooldown = 0.45f;
+			m_AtShiftCooldown = m_AtShiftIsDown ? 0.18f : 0.35f;
+			m_AtShiftIsDown = false;
 			m_AtTorqueScale = 1.0f;
 		}
 	}
 	gear = m_Transmission.GetGear();
-	m_TorqueConverter.SetLockupTarget(gear >= 2 && speed > 6.0f && m_AtShiftDuration == 0.0f
-		&& (throttle > 0.02f || speed > 12.0f) && !m_JackUp && m_Frame >= 60);
+	// Keep engine braking available on a lift while the shaft speed is sufficient.
+	m_TorqueConverter.SetLockupTarget(gear >= 2 && speed > 4.5f
+		&& wheelRpm * m_Transmission.GetForwardRatio(gear) > 1100.0f
+		&& m_AtShiftDuration == 0.0f && !m_JackUp && m_Frame >= 60);
 	m_TorqueConverter.UpdateLockup(dt);
 }
 
@@ -656,6 +667,8 @@ void Car::Update( bool Control, bool Input, float dt )
 	// short unloaded blip, then resume traction control on engagement.
 	if (inputState.BlipThrottle >= 0)
 		m_Throttle += (inputState.BlipThrottle - m_Throttle) * 0.25f;
+	else if (m_AutomaticModeActive && m_AtBlipThrottle > 0.0f)
+		m_Throttle += (max(throttle, m_AtBlipThrottle) - m_Throttle) * 0.25f;
 	else
 	{
 		m_Throttle += (throttle - m_Throttle) * 0.03f;
@@ -782,7 +795,9 @@ void Car::Update( bool Control, bool Input, float dt )
 	m_TcsActive = m_TcsThrottleLimit < m_Throttle;
 	m_Meter.Update(dt, { m_AbsEnabled, IsAbsActive(), m_Brake > 0.0f }, { m_TcsEnabled, m_TcsActive },
 		{ m_EscEnabled, IsEscActive() });
-	m_Engine.SetThrottle(min(m_Throttle, m_TcsThrottleLimit));
+	const float shiftThrottleScale = m_AutomaticModeActive && m_AtShiftDuration > 0.0f && !m_AtShiftIsDown
+		? m_AtTorqueScale : 1.0f;
+	m_Engine.SetThrottle(min(m_Throttle, m_TcsThrottleLimit) * shiftThrottleScale);
 	m_Engine.Update(dt);
 	m_Clutch.SetClutch(settling || m_AutomaticModeActive ? 0.0f : m_ClutchRatio);
 

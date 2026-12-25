@@ -73,6 +73,9 @@
     <ClInclude Include="Src\TorqueConverter.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\SportShift.h">
+      <Filter>Car</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Differential.h">
       <Filter>Car</Filter>
     </ClInclude>

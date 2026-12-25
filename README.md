@@ -54,7 +54,7 @@ KurumaSim v0.1.5 [Download](https://github.com/mursoftware/KurumaSim/releases/do
 
 Press F1 and select **Automatic transmission (AT)** in CarDebug to switch between the 8-speed AT and the existing 6-speed MT. In AT, shifting is automatic. At a standstill, ShiftDown selects N then R, and ShiftUp selects N then D.
 
-The AT ratios and converter parameters are in `Asset/Car/DB06/data.ini`. Converter parameters are simulation estimates and can be adjusted in CarDebug or the INI file. The approximate shift schedule is defined in `Car.cpp`.
+The AT ratios and converter parameters are in `Asset/Car/DB06/data.ini`. Converter parameters are simulation estimates and can be adjusted in CarDebug or the INI file. The SPORT shift schedule in `Src/SportShift.h` holds gears after a lift and through corners, downshifts during braking, and allows kickdown. Its thresholds are simulation estimates.
 
 For an automated telemetry run, add `--transmission at` to the existing `--telemetry` arguments. The default is `mt`.
 

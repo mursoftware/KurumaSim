@@ -202,6 +202,7 @@
     <ClInclude Include="Src\TireRB.h" />
     <ClInclude Include="Src\Transmission.h" />
     <ClInclude Include="Src\TorqueConverter.h" />
+    <ClInclude Include="Src\SportShift.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ImGUI\imgui.cpp">

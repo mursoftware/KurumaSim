@@ -6,6 +6,7 @@
 #include "Engine.h"
 #include "Clutch.h"
 #include "TorqueConverter.h"
+#include "SportShift.h"
 #include "Transmission.h"
 #include "Differential.h"
 #include "TireRB.h"
@@ -84,6 +85,11 @@ class Car : public GameObject
 		float m_AtShiftCooldown{};
 		int m_AtTargetGear{};
 		float m_AtTorqueScale = 1.0f;
+		bool m_AtShiftIsDown{};
+		float m_AtBlipThrottle = -1.0f;
+		float m_AtLastEngineRpm{};
+		float m_AtRpmRate{};
+		SportShift::State m_SportShift;
 
 		void SetTransmissionMode(bool automatic);
 		void UpdateAutomaticTransmission(const INPUT_STATE& input, bool acceptInput, float dt);
