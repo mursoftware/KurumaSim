@@ -11,7 +11,8 @@ private:
 	int			m_Gear{};
 	int			m_GearCount{};
 	float		m_GearRatio{};
-	float		m_GearRatioMap[7]{};
+	static constexpr int MaxForwardGears = 8;
+	float		m_GearRatioMap[MaxForwardGears + 1]{};
 	float		m_GearRatioFinal{};
 
 

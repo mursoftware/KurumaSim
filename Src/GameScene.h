@@ -30,7 +30,7 @@ public:
 	~GameScene();
 
 	void Load();
-	int RunTelemetry(const wchar_t* path, int seconds, int hz);
+	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false);
 
 	void Update() override;
 	void DrawEnvStatic(int Index) override;

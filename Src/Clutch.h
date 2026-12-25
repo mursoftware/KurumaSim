@@ -20,6 +20,7 @@ public:
 	void Load(const char* FileName, const char* PartName);
 	float Solve(float dt, float engineInertia, float drivenInverseInertia);
 	void DrawDebug();
+	void Reset() { m_Clutch = m_RequiredTorque = m_InputTorque1 = m_OutputTorque1 = 0.0f; }
 
 	void SetClutch(float Clutch) { m_Clutch = Clutch; }
 	float GetCapacity() const { return m_ClutchMaxTorque * m_Clutch; }

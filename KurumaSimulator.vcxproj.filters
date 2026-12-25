@@ -70,6 +70,9 @@
     <ClInclude Include="Src\Clutch.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\TorqueConverter.h">
+      <Filter>Car</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Differential.h">
       <Filter>Car</Filter>
     </ClInclude>
@@ -196,6 +199,9 @@
       <Filter>Car</Filter>
     </ClCompile>
     <ClCompile Include="Src\Clutch.cpp">
+      <Filter>Car</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\TorqueConverter.cpp">
       <Filter>Car</Filter>
     </ClCompile>
     <ClCompile Include="Src\Engine.cpp">

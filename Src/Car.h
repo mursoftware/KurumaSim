@@ -5,6 +5,7 @@
 #include "BodyRB.h"
 #include "Engine.h"
 #include "Clutch.h"
+#include "TorqueConverter.h"
 #include "Transmission.h"
 #include "Differential.h"
 #include "TireRB.h"
@@ -29,6 +30,7 @@ struct INPUT_STATE
 	bool	ShiftDown;
 	bool	ShiftUpRelease;
 	bool	ShiftDownRelease;
+	bool	AutomaticTransmission{};
 };
 
 
@@ -46,6 +48,7 @@ class Car : public GameObject
 
 
 		Clutch			m_Clutch;
+		TorqueConverter m_TorqueConverter;
 		Transmission	m_Transmission;
 		Differential	m_DifferentialCenter;
 		Differential	m_DifferentialFront;
@@ -73,6 +76,17 @@ class Car : public GameObject
 		float		m_ClutchRatio{};
 		float		m_SteeringAngle{};
 		float		m_Brake{};
+		std::string m_CarDataPath;
+		bool m_UseAutomaticTransmission{};
+		bool m_AutomaticModeActive{};
+		float m_AtShiftElapsed{};
+		float m_AtShiftDuration{};
+		float m_AtShiftCooldown{};
+		int m_AtTargetGear{};
+		float m_AtTorqueScale = 1.0f;
+
+		void SetTransmissionMode(bool automatic);
+		void UpdateAutomaticTransmission(const INPUT_STATE& input, bool acceptInput, float dt);
 
 		bool		m_TcsEnabled = true;
 		bool		m_AbsEnabled = true;
@@ -164,6 +178,7 @@ class Car : public GameObject
 
 
 		void SetReplay(bool Replay);
+		void SetAutomaticTransmission(bool automatic) { m_UseAutomaticTransmission = automatic; }
 		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
 		void SetSoundEnable(bool SoundEnable) { m_SoundEnable = SoundEnable; }

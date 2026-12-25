@@ -11,15 +11,18 @@
 void Transmission::Load(const char * FileName, const char * PartName)
 {
 
-	m_GearCount = GetPrivateProfileInt(PartName, "GEAR_COUNT", 0, FileName);
+	m_GearCount = max(0, min(MaxForwardGears, GetPrivateProfileInt(PartName, "GEAR_COUNT", 0, FileName)));
 
 	m_GearRatioMap[0] = GetPrivateProfileFloat(PartName, "GEAR_R", FileName);
-	m_GearRatioMap[1] = GetPrivateProfileFloat(PartName, "GEAR_1", FileName);
-	m_GearRatioMap[2] = GetPrivateProfileFloat(PartName, "GEAR_2", FileName);
-	m_GearRatioMap[3] = GetPrivateProfileFloat(PartName, "GEAR_3", FileName);
-	m_GearRatioMap[4] = GetPrivateProfileFloat(PartName, "GEAR_4", FileName);
-	m_GearRatioMap[5] = GetPrivateProfileFloat(PartName, "GEAR_5", FileName);
-	m_GearRatioMap[6] = GetPrivateProfileFloat(PartName, "GEAR_6", FileName);
+	for (int gear = 1; gear <= MaxForwardGears; ++gear)
+	{
+		m_GearRatioMap[gear] = 0.0f;
+		if (gear <= m_GearCount)
+		{
+			const std::string key = "GEAR_" + std::to_string(gear);
+			m_GearRatioMap[gear] = GetPrivateProfileFloat(PartName, key.c_str(), FileName);
+		}
+	}
 
 	m_GearRatioFinal = GetPrivateProfileFloat(PartName, "GEAR_F", FileName);
 
@@ -31,7 +34,8 @@ void Transmission::Load(const char * FileName, const char * PartName)
 
 void Transmission::SetGear(int gear)
 {
-	m_Gear = gear;
+	m_Gear = gear < -1 || gear > m_GearCount ? 0 : gear;
+	gear = m_Gear;
 	m_GearRatio = gear == 0 ? 0.0f : GetForwardRatio(gear == -1 ? 0 : gear);
 }
 

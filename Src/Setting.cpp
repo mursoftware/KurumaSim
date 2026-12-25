@@ -8,7 +8,7 @@ float GetPrivateProfileFloat(const char* AppName, const char* KeyName, const cha
 	char str[256]{};
 	GetPrivateProfileString(AppName, KeyName, "", str, 256, FileName);
 
-	float value;
+	float value{};
 	sscanf(str, "%f", &value);
 
 	return value;

@@ -201,6 +201,7 @@
     <ClInclude Include="Src\Suspension.h" />
     <ClInclude Include="Src\TireRB.h" />
     <ClInclude Include="Src\Transmission.h" />
+    <ClInclude Include="Src\TorqueConverter.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ImGUI\imgui.cpp">
@@ -255,6 +256,7 @@
     <ClCompile Include="Src\Suspension.cpp" />
     <ClCompile Include="Src\TireRB.cpp" />
     <ClCompile Include="Src\Transmission.cpp" />
+    <ClCompile Include="Src\TorqueConverter.cpp" />
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="Shader\CarPS.hlsl">

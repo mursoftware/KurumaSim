@@ -390,7 +390,7 @@ void GameScene::DrawUI()
 }
 
 
-int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz)
+int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic)
 {
 	if (!m_Field->IsTsukuba() || m_Field->GetModel()->GetRacingLine().size() <= 32)
 		return 3;
@@ -398,9 +398,11 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz)
 	if (!out) return 4;
 	out << "time_s,lap,lap_s,station,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,speed_kmh,target_kmh,"
 		"lateral_m,heading_error_deg,yaw_deg_s,curvature_m_inv,lateral_mps,"
-		"target_steer_deg,steer_deg,throttle,brake,tcs_limit,clutch,gear,rpm,gear_ratio,driven_rpm,clutch_required_nm,clutch_torque_nm,clutch_capacity_nm\n";
+		"target_steer_deg,steer_deg,throttle,brake,tcs_limit,clutch,gear,rpm,gear_ratio,driven_rpm,clutch_required_nm,clutch_torque_nm,clutch_capacity_nm,"
+		"transmission_mode,converter_lockup,converter_speed_ratio,converter_pump_nm,converter_turbine_nm\n";
 	out.precision(9);
 	m_Car->SetAutoPlay(true);
+	m_Car->SetAutomaticTransmission(automatic);
 	const auto& line = m_Field->GetModel()->GetRacingLine();
 	constexpr float dt = 1.0f / 600;
 	for (int tick = 1; tick <= seconds * 600; ++tick)

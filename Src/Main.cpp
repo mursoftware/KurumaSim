@@ -13,6 +13,7 @@ struct TelemetryOptions
     std::wstring path;
     int seconds = 75;
     int hz = 60;
+    bool automatic = false;
 
     bool Parse(int argc, wchar_t** argv)
     {
@@ -23,6 +24,13 @@ struct TelemetryOptions
             if (key == L"--telemetry")
             {
                 path = argv[i + 1];
+                continue;
+            }
+            if (key == L"--transmission")
+            {
+                const std::wstring mode = argv[i + 1];
+                if (mode != L"at" && mode != L"mt") return false;
+                automatic = mode == L"at";
                 continue;
             }
             wchar_t* end = nullptr;
@@ -174,7 +182,7 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
         {
             GameManager simulation(true);
             return simulation.SetScene<GameScene>(false)->RunTelemetry(
-                telemetry.path.c_str(), telemetry.seconds, telemetry.hz);
+                telemetry.path.c_str(), telemetry.seconds, telemetry.hz, telemetry.automatic);
         }
         GameManager gameManager;
 
