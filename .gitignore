@@ -47,7 +47,6 @@ __pycache__/
 /Tools/
 /AGENTS.md
 /Scripts
-/Tests/*
-!/Tests/TrafficAvoidanceTests.cpp
+/Tests/
 /Validation/
 /CourseEditor/
