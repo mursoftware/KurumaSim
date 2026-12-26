@@ -32,11 +32,13 @@ int main()
 	VehicleContact contact{};
 	InitBody(a, Vector3());
 	InitBody(b, Vector3(1.8f, 0.0f, 0.0f));
+	assert(Near(VehicleBoxSeparation(Box(a), Box(b)), -0.2f));
 	assert(FindVehicleContact(Box(a), Box(b), contact));
 	assert(Near(contact.Penetration, 0.2f) && Near(contact.Normal.X, 1.0f));
 	assert(Near(contact.Point.X, 0.9f));
 
 	InitBody(b, Vector3(2.01f, 0.0f, 0.0f));
+	assert(Near(VehicleBoxSeparation(Box(a), Box(b)), 0.01f));
 	assert(!FindVehicleContact(Box(a), Box(b), contact));
 	InitBody(b, Vector3(0.0f, 1.01f, 0.0f));
 	assert(!FindVehicleContact(Box(a), Box(b), contact));

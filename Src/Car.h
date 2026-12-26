@@ -147,8 +147,8 @@ class Car : public GameObject
 		bool								m_Replay{};
 		int									m_ReplayFrame{};
 		bool m_IsRival{};
-		float m_RivalLaneOffset{}, m_RivalOffset{}, m_RivalSpeedScale = 1.0f;
-		float m_RivalTrafficSpeed = 1000.0f;
+		float m_TrafficSpeedLimit = 1000.0f;
+		float m_TrafficBrakeFeed{}, m_TrafficThrottleFeed{}, m_LastThrottleRequest{};
 		bool m_AutoPlay{};
 		int								m_AutoPlayTestProfile{};
 		float							m_AutoPlayThrottleCap = 1.0f;
@@ -214,19 +214,26 @@ class Car : public GameObject
 		void SetAutoPlayThrottleCap(float cap) { m_AutoPlayThrottleCap = cap; }
 		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
-		void SetRival(Vector4 paint, float laneOffset, float speedScale)
+		void SetRival(Vector4 paint)
 		{
 			m_IsRival = true;
-			m_RivalLaneOffset = m_RivalOffset = laneOffset;
-			m_RivalSpeedScale = speedScale;
 			m_BodyRB.SetPaintColor(paint);
 			SetAutoPlay(true);
 		}
-		void SetRivalTraffic(float offset, float speed)
+		void SetTrafficSpeedLimit(float speed)
 		{
-			m_RivalLaneOffset = offset;
-			m_RivalTrafficSpeed = speed;
+			m_TrafficSpeedLimit = speed;
+			if (speed >= 1000.0f) m_TrafficBrakeFeed = m_TrafficThrottleFeed = 0;
 		}
+		void SetTrafficControl(float speed, float brake, float throttle)
+		{
+			m_TrafficSpeedLimit = speed;
+			m_TrafficBrakeFeed = brake;
+			m_TrafficThrottleFeed = throttle;
+		}
+		float GetBrakeRequest() const { return m_Brake; }
+		float GetThrottleRequest() const { return m_LastThrottleRequest; }
+		float GetTrafficSpeedLimit() const { return m_TrafficSpeedLimit; }
 		void SetRivalAudible(bool audible)
 		{
 			if (m_SoundInitialized && !audible)

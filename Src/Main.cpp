@@ -18,6 +18,8 @@ struct TelemetryOptions
     int assists = 7;
     int profile = 0;
     int throttlePercent = 100;
+    bool rivals = false;
+    GameScene::TrafficTest trafficTest = GameScene::TrafficTest::Normal;
 
     bool Parse(int argc, wchar_t** argv)
     {
@@ -28,6 +30,23 @@ struct TelemetryOptions
             if (key == L"--telemetry")
             {
                 path = argv[i + 1];
+                continue;
+            }
+            if (key == L"--rivals")
+            {
+                const std::wstring mode = argv[i + 1];
+                if (mode != L"on" && mode != L"off") return false;
+                rivals = mode == L"on";
+                continue;
+            }
+            if (key == L"--traffic-test")
+            {
+                const std::wstring mode = argv[i + 1];
+                if (mode == L"normal") trafficTest = GameScene::TrafficTest::Normal;
+                else if (mode == L"brake-check") trafficTest = GameScene::TrafficTest::BrakeCheck;
+                else if (mode == L"late-brake-check") trafficTest = GameScene::TrafficTest::LateBrakeCheck;
+                else if (mode == L"rejoin") trafficTest = GameScene::TrafficTest::Rejoin;
+                else return false;
                 continue;
             }
             if (key == L"--transmission")
@@ -74,7 +93,8 @@ struct TelemetryOptions
             else if (key == L"--physics-hz" && (value == 300 || value == 600)) physicsHz = value;
             else return false;
         }
-        return (argc == 1 || !path.empty()) && physicsHz % hz == 0;
+        return (argc == 1 || !path.empty()) && physicsHz % hz == 0
+            && (trafficTest == GameScene::TrafficTest::Normal || rivals);
     }
 };
 
@@ -215,9 +235,9 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
         if (!telemetry.path.empty())
         {
             GameManager simulation(true);
-            return simulation.SetScene<GameScene>(false, false)->RunTelemetry(
+            return simulation.SetScene<GameScene>(false, telemetry.rivals)->RunTelemetry(
                 telemetry.path.c_str(), telemetry.seconds, telemetry.hz, telemetry.automatic,
-                telemetry.assists, telemetry.profile, telemetry.throttlePercent, telemetry.physicsHz);
+                telemetry.assists, telemetry.profile, telemetry.throttlePercent, telemetry.physicsHz, telemetry.trafficTest);
         }
         GameManager gameManager;
 

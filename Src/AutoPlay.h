@@ -66,7 +66,7 @@ namespace AutoPlay
 	float SmoothSteering(float current, float target, float dt, float speed);
 
 	float Steering(const std::vector<RACING_LINE_POINT>& line, size_t i,
-		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio, float yawRate, float laneOffset = 0.0f);
+		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio, float yawRate);
 	struct Pedals { float Accel, Brake; };
 	Pedals Longitudinal(const std::vector<RACING_LINE_POINT>& line, size_t i, float speed, float target);
 }

@@ -149,6 +149,27 @@ VehicleBox MakeVehicleBox(RigidBody& body, Vector3 size, Vector3 offset)
 	return box;
 }
 
+float VehicleBoxSeparation(const VehicleBox& a, const VehicleBox& b)
+{
+	const Vector3 delta = b.Center - a.Center;
+	float separation = -FLT_MAX;
+	auto inspect = [&](Vector3 axis)
+	{
+		const float lengthSq = axis.LengthSq();
+		if (lengthSq < 1e-6f) return;
+		axis /= sqrtf(lengthSq);
+		const float gap = fabsf(Vector3::Dot(delta, axis)) - ProjectionRadius(a, axis) - ProjectionRadius(b, axis);
+		separation = fmaxf(separation, gap);
+	};
+	for (int i = 0; i < 3; ++i)
+	{
+		inspect(a.Axis[i]);
+		inspect(b.Axis[i]);
+		for (int j = 0; j < 3; ++j) inspect(Vector3::Cross(a.Axis[i], b.Axis[j]));
+	}
+	return separation;
+}
+
 bool FindVehicleContact(const VehicleBox& a, const VehicleBox& b, VehicleContact& contact)
 {
 	const Vector3 delta = b.Center - a.Center;

@@ -497,11 +497,9 @@ void Car::Update( bool Control, bool Input, float dt )
 			const Vector3 rear = (m_TireRLRB.GetPosition() + m_TireRRRB.GetPosition()) * 0.5f;
 			const Vector3 front = (m_TireFLRB.GetPosition() + m_TireFRRB.GetPosition()) * 0.5f;
 			const Vector3 velocity = m_BodyRB.GetVelocity();
-			if (m_IsRival)
-				m_RivalOffset += (m_RivalLaneOffset - m_RivalOffset) * fminf(1.0f, dt * 1.5f);
 			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
 				(front - rear).Length(), speed, m_ActiveSteeringGearRatio,
-				m_BodyRB.GetAngularVelocityWorld().Y, m_IsRival ? m_RivalOffset : 0.0f);
+				m_BodyRB.GetAngularVelocityWorld().Y);
 			const float currentSteering = -m_SteeringAngle * m_ActiveSteeringGearRatio
 				/ AutoPlay::SteeringWheelHalfRangeRadians;
 			m_TargetSteering = targetSteering;
@@ -509,11 +507,24 @@ void Car::Update( bool Control, bool Input, float dt )
 			// Allow for the proportional brake input to build up.
 			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity)
 				* (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 4 ? 0.65f : 1.0f);
-			const float limitedTargetSpeed = m_IsRival ? fminf(targetSpeed * m_RivalSpeedScale, m_RivalTrafficSpeed) : targetSpeed;
+			const float limitedTargetSpeed = fminf(targetSpeed, m_TrafficSpeedLimit);
 			m_TargetSpeed = limitedTargetSpeed;
 			const AutoPlay::Pedals pedals = AutoPlay::Longitudinal(line, nearest, speed, limitedTargetSpeed);
 			inputState.Accel = pedals.Accel;
 			inputState.Brake = pedals.Brake;
+			if (m_TrafficBrakeFeed > 0.005f)
+			{
+				inputState.Brake = max(inputState.Brake, m_TrafficBrakeFeed);
+				inputState.Accel = 0;
+			}
+			else if (limitedTargetSpeed < targetSpeed - 0.5f && speed < limitedTargetSpeed + 0.1f
+				&& inputState.Brake == 0)
+				inputState.Accel = max(inputState.Accel, m_TrafficThrottleFeed);
+			if (m_TrafficSpeedLimit < 0.1f && speed < 0.5f)
+			{
+				inputState.Accel = 0;
+				inputState.Brake = max(inputState.Brake, 0.35f);
+			}
 			// Telemetry profiles leave ordinary AutoPlay and manual input unchanged.
 			if (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 2 || m_AutoPlayTestProfile == 3)
 				inputState.Accel = min(inputState.Accel, 0.25f);
@@ -609,6 +620,7 @@ void Car::Update( bool Control, bool Input, float dt )
 	{
 		//Accelerator/Brake
 		throttle = inputState.Accel;
+		m_LastThrottleRequest = inputState.Accel;
 		m_Brake = inputState.Brake;
 
 		if(m_Brake > 0.0f)

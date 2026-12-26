@@ -2,6 +2,7 @@
 
 #include "Scene.h"
 #include "LapTimer.h"
+#include "TrafficAvoidance.h"
 
 
 
@@ -10,6 +11,7 @@ class GameScene : public Scene
 {
 public:
 	static constexpr int RivalCount = 2;
+	enum class TrafficTest { Normal, BrakeCheck, LateBrakeCheck, Rejoin };
 
 private:
 private:
@@ -23,7 +25,14 @@ private:
 	class Car* m_Car{};
 	class Car* m_Rivals[RivalCount]{};
 	bool m_RivalsEnabled = true;
-	void PlaceRivals();
+	TrafficAvoidance m_Traffic;
+	float m_TrafficCountdown{};
+	std::array<TrafficCommand, TrafficAvoidance::VehicleCount> m_TrafficCommands{};
+	std::array<unsigned long long, 3> m_TrafficContactTicks{};
+	std::array<float, 3> m_TrafficMinClearance{ 1000, 1000, 1000 };
+	bool m_MeasureTrafficClearance{};
+	void PlaceRivals(bool alignPlayer = false);
+	void UpdateTraffic(float dt);
 	void UpdateRivals(float dt);
 	void ResolveVehicleCollisions();
 	class SmokeManager* m_SmokeManager{};
@@ -44,7 +53,7 @@ public:
 	~GameScene();
 
 	void Load();
-	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false, int assists = 7, int profile = 0, int throttlePercent = 100, int physicsHz = 600);
+	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false, int assists = 7, int profile = 0, int throttlePercent = 100, int physicsHz = 600, TrafficTest trafficTest = TrafficTest::Normal);
 
 	void Update() override;
 	void DrawEnvStatic(int Index) override;
