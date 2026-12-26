@@ -78,7 +78,7 @@ void Field::DrawDepth(Camera* DrawCamera, bool shadow)
 	Matrix44 oldView = DrawCamera->GetOldViewMatrix();
 
 
-	OBJECT_CONSTANT constant;
+	OBJECT_CONSTANT constant{};
 	constant.WVP = Matrix44::Transpose(scale * world * view * projection);
 	constant.OldWVP = Matrix44::Transpose(scale * world * oldView * projection);
 	constant.World = Matrix44::Transpose(world);
@@ -225,7 +225,7 @@ void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
 				OBJECT_CONSTANT Object;
 				unsigned Colors[8];
 			} data{};
-			static_assert(sizeof(FieldConstants) <= 512);
+			static_assert(sizeof(FieldConstants) <= 768);
 			auto& constant = data.Object;
 			constant.WVP = Matrix44::Transpose(scale * world * view * projection);
 			fieldClip = constant.WVP;
@@ -234,6 +234,7 @@ void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
 			constant.ShadowWVP[0] = Matrix44::Transpose(scale * world * shadowView0 * shadowProjection0);
 			constant.ShadowWVP[1] = Matrix44::Transpose(scale * world * shadowView1 * shadowProjection1);
 			constant.ShadowWVP[2] = Matrix44::Transpose(scale * world * shadowView2 * shadowProjection2);
+			ShadowCamera::SetShaderConstants(constant, shadowCamera);
 			constant.Param = { DrawCamera->GetViewMode() == 6 ? 1.0f : 0.0f, 0.0f, 0.3f, 1.0f };
 			if (m_Tsukuba && !capture && guide && guide->Start >= 0)
 			{

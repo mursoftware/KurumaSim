@@ -429,13 +429,14 @@ void BodyRB::Draw(Camera* DrawCamera, int LodLevel)
 	Matrix44 shadowProjection2 = shadowCamera[2]->GetProjectionMatrix();
 
 
-	OBJECT_CONSTANT constant;
+	OBJECT_CONSTANT constant{};
 	constant.WVP = Matrix44::Transpose(scale * m_WorldMatrix * view * projection);
 	constant.OldWVP = Matrix44::Transpose(scale * m_OldWorldMatrix * oldView * oldProjection);
 	constant.World = Matrix44::Transpose(scale * m_WorldMatrix);
 	constant.ShadowWVP[0] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView0 * shadowProjection0);
 	constant.ShadowWVP[1] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView1 * shadowProjection1);
 	constant.ShadowWVP[2] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView2 * shadowProjection2);
+	ShadowCamera::SetShaderConstants(constant, shadowCamera);
 	constant.Param = { 0.0f, 0.0f, 0.1f, 1.0f };
 	render->SetConstant(2, &constant, sizeof(constant));
 
@@ -498,13 +499,14 @@ void BodyRB::Draw(Camera* DrawCamera, int LodLevel)
 		worldMatrix *= Matrix44::TranslateXYZ(hitPos.Position.X, hitPos.Position.Y, hitPos.Position.Z);
 		worldMatrix *= GetMatrix();
 
-		OBJECT_CONSTANT constant;
+		OBJECT_CONSTANT constant{};
 		constant.WVP = Matrix44::Transpose(worldMatrix * view * projection);
 		constant.OldWVP = Matrix44::Transpose(worldMatrix * view * projection);
 		constant.World = Matrix44::Transpose(worldMatrix);
 		constant.ShadowWVP[0] = Matrix44::Transpose(scale * worldMatrix * shadowView0 * shadowProjection0);
 		constant.ShadowWVP[1] = Matrix44::Transpose(scale * worldMatrix * shadowView1 * shadowProjection1);
 		constant.ShadowWVP[2] = Matrix44::Transpose(scale * worldMatrix * shadowView2 * shadowProjection2);
+		ShadowCamera::SetShaderConstants(constant, shadowCamera);
 		constant.Param = { 0.0f, 0.0f, 0.1f, 1.0f };
 		render->SetConstant(2, &constant, sizeof(constant));
 

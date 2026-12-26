@@ -344,6 +344,9 @@
     <FxCompile Include="Shader\IblVS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <None Include="Shader\ShadowSampling.hlsli">
+      <Filter>Shader</Filter>
+    </None>
     <FxCompile Include="Shader\Common.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>

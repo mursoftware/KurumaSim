@@ -3,6 +3,7 @@
 #endif
 #define FIELD_CONTACTS
 #include "Common.hlsl"
+#include "ShadowSampling.hlsli"
 #include "Noise.hlsl"
 
 #ifdef TSUKUBA_GUIDE
@@ -35,35 +36,6 @@ float3 sky(float3 dir)
     float2 uv = float2(atan2(dir.x, dir.z + 1e-7)*0.5, acos(clamp(dir.y,-1,1))) / PI;
     return skyIrradiance.SampleLevel(latLong,uv,0).rgb;
 #endif
-}
-
-float occlusion(PS_INPUT input)
-{
-    // Vehicle shadow and the two field maps are independent casters.
-    float blocked = 0;
-    [unroll] for (int i=0; i<3; ++i)
-    {
-        float3 p = input.ShadowPosition[i].xyz;
-        float2 uv = p.xy * float2(.5,-.5) + .5;
-        if (all(abs(p.xy)<.99) && p.z>0 && p.z<1)
-        {
-         
-            uint w,h;
-            shadowMaps[i].GetDimensions(w,h);
-            // Compare each texel before filtering to avoid depth interpolation at silhouettes.
-            float2 pixel = uv*float2(w,h)-.5;
-            int2 c = int2(floor(pixel));
-            float2 f = frac(pixel);
-            float4 depths = float4(shadowMaps[i].Load(int3(c,0)),
-                shadowMaps[i].Load(int3(c+int2(1,0),0)),
-                shadowMaps[i].Load(int3(c+int2(0,1),0)),
-                shadowMaps[i].Load(int3(c+1,0)));
-            float4 mask = step(depths,p.z-.0002);
-            float coverage = lerp(lerp(mask.x,mask.y,f.x),lerp(mask.z,mask.w,f.x),f.y);
-            blocked = max(blocked,coverage);
-        }
-    }
-    return blocked;
 }
 
 // #Road UVs cover 164 repeats over 2045 m. V=0.5 follows the racing line.
@@ -272,7 +244,7 @@ PS_OUTPUT main(PS_INPUT input)
         n = normalize(float3(0,1,0)+float3(n.x,0,n.z)*(.14*tip));
         rough = .95;
     }
-    float3 sun = ScatteringLight * (1-occlusion(input));
+    float3 sun = ScatteringLight * (1-DirectionalShadow(input, shadowMaps[0], shadowMaps[1], shadowMaps[2], n));
     if (Material.NormalWeight > .5 && !tuft)
     {
         float crown = saturate(1-input.TexCoord.y);

@@ -237,7 +237,11 @@ struct OBJECT_CONSTANT
 	Matrix44 InvVP;
 
 	Vector4 Param;
+	Vector4 ShadowCascadePlane;
+	Vector4 ShadowDepthBias; // xyz: normalized bias, w: near-slice blend
 };
+
+static_assert(sizeof(OBJECT_CONSTANT) == 496, "Object shader constant layout");
 
 struct SUBSET_CONSTANT
 {
@@ -454,6 +458,8 @@ private:
 
 
 	static const unsigned int			CONSTANT_BUFFER_SIZE = 2000;
+	static const unsigned int CONSTANT_BUFFER_STRIDE = 768;
+	static_assert(CONSTANT_BUFFER_STRIDE % D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT == 0, "CBV alignment");
 	ComPtr<ID3D12Resource>				m_ConstantBuffer[2];
 	byte*								m_ConstantBufferPointer[2]{};
 	unsigned int						m_ConstantBufferView[2][CONSTANT_BUFFER_SIZE]{};
@@ -544,6 +550,7 @@ public:
 	int GetSSBufferHeight() { return m_SSBufferHeight; }
 	int GetBackBufferWidth() { return m_BackBufferWidth; }
 	int GetBackBufferHeight() { return m_BackBufferHeight; }
+	int GetShadowDepthBufferSize() { return m_ShadowDepthBufferSize; }
 	//float GetSSRatio() { return m_SSRatio; }
 	int GetEnvBufferMipLevel() { return m_EnvBufferMipLevel; }
 	bool IsTemporalHistoryValid() const { return m_TemporalHistoryValid; }

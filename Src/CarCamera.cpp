@@ -59,6 +59,32 @@ void CarCamera::Update()
 
 
 
+	// Optional headless replay shot for shadow validation.
+	if (capturePath)
+	{
+		wchar_t value[32]{};
+		const DWORD count = GetEnvironmentVariableW(L"KURUMA_SHADOW_REPLAY_DISTANCE", value, _countof(value));
+		if (count > 0 && count < _countof(value))
+		{
+			const float distance = wcstof(value, nullptr);
+			if (distance >= 7.0f && distance <= 300.0f)
+			{
+				Car* car = gameManager->GetScene()->GetGameObject<Car>();
+				const Vector3 position = car->GetPosition();
+				const Vector3 direction = car->GetDirection();
+				const Vector3 right = car->GetRight();
+				m_ViewMode = 4;
+				m_Position = position - direction * (distance * 0.8f)
+					+ right * (distance * 0.6f) + Vector3(0, 5.4f, 0);
+				m_Target = position + Vector3(0, 0.55f, 0);
+				m_Up = Vector3(0, 1, 0);
+				m_FocalLength = min(max(distance * 5.0f, 35.0f), 600.0f);
+				m_FocalBlur = 0;
+				return;
+			}
+		}
+	}
+
 	// Stationary course views are independent of the trackside replay cameras.
 	if (capturePath || (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6)))
 	{

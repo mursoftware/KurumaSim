@@ -173,13 +173,14 @@ void Brake::Draw(Camera* DrawCamera, int LodLevel)
 
 
 
-	OBJECT_CONSTANT constant;
+	OBJECT_CONSTANT constant{};
 	constant.WVP = Matrix44::Transpose(scale * m_WorldMatrix * view * projection);
 	constant.OldWVP = Matrix44::Transpose(scale * m_OldWorldMatrix * oldView * oldProjection);
 	constant.World = Matrix44::Transpose(scale * m_WorldMatrix);
 	constant.ShadowWVP[0] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView0 * shadowProjection0);
 	constant.ShadowWVP[1] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView1 * shadowProjection1);
 	constant.ShadowWVP[2] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView2 * shadowProjection2);
+	ShadowCamera::SetShaderConstants(constant, shadowCamera);
 	constant.Param = { 0.0f, 0.0f, 0.0f, 1.0f };
 	render->SetConstant(2, &constant, sizeof(constant));
 

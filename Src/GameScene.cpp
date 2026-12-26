@@ -264,9 +264,6 @@ void GameScene::Update()
 
 
 
-	float focalLength = m_CarCamera->GetFocalLength();
-	m_ShadowCamera[1]->SetFocalLength(focalLength);
-	m_ShadowCamera[2]->SetFocalLength(focalLength);
 
 
 	Vector3 lightDirection = m_Field->GetLightDirection();
@@ -276,9 +273,6 @@ void GameScene::Update()
 
 
 	m_CarCamera->Update();
-	m_ShadowCamera[0]->Update();
-	m_ShadowCamera[1]->Update();
-	m_ShadowCamera[2]->Update();
 
 
 
@@ -353,6 +347,17 @@ void GameScene::DrawEnv(int Index)
 }
 
 
+namespace
+{
+	int ProjectedShadowLod(Camera* viewer, Car* car)
+	{
+		const float distance = max((car->GetPosition() - viewer->GetDrawPosition()).Length(), 0.5f);
+		const float projectedHeight = 1.5f * fabsf(viewer->GetProjectionMatrix().M[1][1]) / (2.0f * distance);
+		if (projectedHeight > 0.08f) return 1;
+		if (projectedHeight > 0.025f) return 2;
+		return 4;
+	}
+}
 void GameScene::DrawDepth(int Index)
 {
 	RenderManager::GetInstance()->SetPipelineState("ShadowDepth");
@@ -361,16 +366,21 @@ void GameScene::DrawDepth(int Index)
 
 	if (Index == 0)
 	{
-		m_Car->DrawDepth(m_ShadowCamera[Index], 4, false);
+		m_Car->DrawDepth(m_ShadowCamera[Index], ProjectedShadowLod(m_CarCamera, m_Car), false);
 	}
 	else
 	{
 		m_Field->DrawDepth(m_ShadowCamera[Index], true);
 
-		const bool bodyOnly = Index == 2;
 		if (m_RivalsEnabled)
+		{
 			for (Car* rival : m_Rivals)
-				if (rival) rival->DrawDepth(m_ShadowCamera[Index], 4, bodyOnly);
+			{
+				if (!rival) continue;
+				const int lod = ProjectedShadowLod(m_CarCamera, rival);
+				rival->DrawDepth(m_ShadowCamera[Index], lod, Index == 2 && lod == 4);
+			}
+		}
 
 	}
 

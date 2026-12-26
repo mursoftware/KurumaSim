@@ -3,6 +3,7 @@
 
 #define FIELD_CONTACTS
 #include "Common.hlsl"
+#include "ShadowSampling.hlsli"
 
 //TextureCube<float4> textureEnv : register(t0);
 //Texture2D<float4> textureIBL : register(t1);
@@ -85,47 +86,8 @@ PS_OUTPUT main(PS_INPUT input)
 		
 
 		
-		//Shadow
-		float shadow = 0.0;
-        {
-    
-			//float3 debugShadowColor[3] =
-			//{
-			//	{ 1.0, 0.5, 0.5 },
-			//	{ 0.5, 1.0, 0.5 },
-			//	{ 0.5, 0.5, 1.0 }
-			//};
-
-			for (int i = 0; i < 3; i++)
-			{
-                if (input.ShadowPosition[i].z < 1.0)
-                {
-				
-                    float2 shadowTexCoord;
-                    shadowTexCoord.x = input.ShadowPosition[i].x * 0.5f + 0.5f;
-                    shadowTexCoord.y = -input.ShadowPosition[i].y * 0.5f + 0.5f;
-
-                    if (0.01 < shadowTexCoord.x && shadowTexCoord.x < 0.99 && 0.01 < shadowTexCoord.y && shadowTexCoord.y < 0.99)
-                    {
-					//for (int j = 0; j < 4; j++)
-					{
-                            float2 offset = PoissonSamples[(int) (Random(float4(position, TemporalFrame)) * 64)] * 0.001;
-                            float shadowColorTex = textureShadow[i].Sample(sampler1, shadowTexCoord + offset).r;
-						
-                            if (shadowColorTex + 0.001 < input.ShadowPosition[i].z)
-                            {
-                                shadow += 1.0 / 1.0;
-                                break;
-                            }
-                        }
-            		//baseColor.rgb *= debugShadowColor[i];
-
-                    }
-                }
-            }
-        
-			light -= light * shadow;
-		}
+		float shadow = DirectionalShadow(input, textureShadow[0], textureShadow[1], textureShadow[2], normal);
+		light *= 1.0 - shadow;
 		
         
         

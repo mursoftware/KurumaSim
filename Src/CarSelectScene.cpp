@@ -109,10 +109,6 @@ void CarSelectScene::Update()
 
 
 
-	float focalLength = m_CarCamera->GetFocalLength();
-	m_ShadowCamera[1]->SetFocalLength(focalLength);
-	m_ShadowCamera[2]->SetFocalLength(focalLength);
-
 
 	Vector3 lightDirection = m_Field->GetLightDirection();
 	m_ShadowCamera[0]->SetLightDirection(lightDirection);
@@ -121,9 +117,6 @@ void CarSelectScene::Update()
 
 
 	m_CarCamera->Update();
-	m_ShadowCamera[0]->Update();
-	m_ShadowCamera[1]->Update();
-	m_ShadowCamera[2]->Update();
 
 
 

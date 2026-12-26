@@ -230,7 +230,7 @@ void SmokeManager::Draw(Camera* DrawCamera)
 
 
 
-	OBJECT_CONSTANT constant;
+	OBJECT_CONSTANT constant{};
 	constant.Param = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 
@@ -256,6 +256,7 @@ void SmokeManager::Draw(Camera* DrawCamera)
 		constant.ShadowWVP[0] = Matrix44::Transpose(world * shadowView0 * shadowProjection0);
 		constant.ShadowWVP[1] = Matrix44::Transpose(world * shadowView1 * shadowProjection1);
 		constant.ShadowWVP[2] = Matrix44::Transpose(world * shadowView2 * shadowProjection2);
+		ShadowCamera::SetShaderConstants(constant, shadowCamera);
 		render->SetConstant(2, &constant, sizeof(constant));
 
 

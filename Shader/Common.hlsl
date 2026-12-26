@@ -61,6 +61,8 @@ cbuffer ObjectConstantBuffer : register(b2)
     float4x4 ShadowWVP[3];
 	float4x4 InvVP;
     float4 Param;
+	float4 ShadowCascadePlane;
+	float4 ShadowDepthBias;
 #ifdef TSUKUBA_GUIDE
     uint4 guideColors[2];
 #endif

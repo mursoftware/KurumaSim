@@ -639,7 +639,7 @@ void RenderManager::Initialize()
 
 	for (int i = 0; i < 2; i++)
 	{
-		m_ConstantBuffer[i] = CreateConstantResource(512 * CONSTANT_BUFFER_SIZE);
+		m_ConstantBuffer[i] = CreateConstantResource(CONSTANT_BUFFER_STRIDE * CONSTANT_BUFFER_SIZE);
 
 		hr = m_ConstantBuffer[i]->Map(0, nullptr, (void**)&m_ConstantBufferPointer[i]);
 		assert(SUCCEEDED(hr));
@@ -647,7 +647,7 @@ void RenderManager::Initialize()
 
 		for (int j = 0; j < CONSTANT_BUFFER_SIZE; j++)
 		{
-			m_ConstantBufferView[i][j] = CreateConstantBufferView(m_ConstantBuffer[i].Get(), j * 512, 512);
+			m_ConstantBufferView[i][j] = CreateConstantBufferView(m_ConstantBuffer[i].Get(), j * CONSTANT_BUFFER_STRIDE, CONSTANT_BUFFER_STRIDE);
 		}
 
 		m_ConstantBufferIndex[i] = 0;
@@ -977,8 +977,8 @@ void RenderManager::Initialize()
 
 		m_PipelineState["Depth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
 		m_PipelineState["TsukubaDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true);
-		m_PipelineState["ShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 1.0f);
-		m_PipelineState["TsukubaShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 1.0f);
+		m_PipelineState["ShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\DepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 0.5f);
+		m_PipelineState["TsukubaShadowDepth"] = CreatePipeline("Shader\\DepthVS.cso", "Shader\\TsukubaDepthPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 0.5f);
 	}
 
 
@@ -2868,7 +2868,8 @@ void RenderManager::SetConstant(unsigned int RootParameterIndex, void* Constant,
 {
 	assert(m_ConstantBufferIndex[m_RTIndex] < CONSTANT_BUFFER_SIZE);
 
-	memcpy(m_ConstantBufferPointer[m_RTIndex] + 512 * m_ConstantBufferIndex[m_RTIndex], Constant, Size);
+	assert(Size <= CONSTANT_BUFFER_STRIDE);
+	memcpy(m_ConstantBufferPointer[m_RTIndex] + CONSTANT_BUFFER_STRIDE * m_ConstantBufferIndex[m_RTIndex], Constant, Size);
 
 	SetGraphicsRootDescriptorTable(RootParameterIndex, m_ConstantBufferView[m_RTIndex][m_ConstantBufferIndex[m_RTIndex]]);
 

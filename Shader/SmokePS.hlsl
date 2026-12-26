@@ -2,6 +2,7 @@
 
 
 #include "Common.hlsl"
+#include "ShadowSampling.hlsli"
 
 TextureCube<float4> textureEnv : register(t0);
 //Texture2D<float4> textureIBL : register(t1);
@@ -33,33 +34,9 @@ PS_OUTPUT2 main(PS_INPUT input)
 
 
 
-    float shadow = 1.0;
-    float2 shadowTexCoord;
+    float shadow = 1.0 - DirectionalShadow(input, textureShadow[0], textureShadow[1], textureShadow[2], normal);
 
-    for (int i = 0; i < 3; i++)
-    {
-        shadowTexCoord.x = input.ShadowPosition[i].x * 0.5f + 0.5f;
-        shadowTexCoord.y = -input.ShadowPosition[i].y * 0.5f + 0.5f;
-
-        if (0.01 < shadowTexCoord.x && shadowTexCoord.x < 0.99 && 0.01 < shadowTexCoord.y && shadowTexCoord.y < 0.99)
-        {
-            //for (int j = 0; j < 4; j++)
-            {
-                float2 offset = PoissonSamples[(int)(Random(float4(position, TemporalFrame)) * 64)] * 0.004;
-				float shadowColorTex = textureShadow[i].SampleLevel(sampler1, shadowTexCoord + offset, 0).r;
-                if (shadowColorTex + 0.001 * (i + 1) < input.ShadowPosition[i].z)
-                    shadow -= 1.0 / 1.0;
-            }
-
-            break;
-        }
-    }
-
-
-
-
-
-    float3 directionalLight;
+	float3 directionalLight;
 	directionalLight = saturate(dot(LightDirection, normal) * 0.5 + 0.5) * ScatteringLight * shadow / PI;
 
 
