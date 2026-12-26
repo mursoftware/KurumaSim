@@ -1,1 +1,0 @@
-"""Tsukuba course adjustment editor."""
