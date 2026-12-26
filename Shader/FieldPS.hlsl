@@ -1,6 +1,7 @@
 
 
 
+#define FIELD_CONTACTS
 #include "Common.hlsl"
 
 //TextureCube<float4> textureEnv : register(t0);
@@ -66,7 +67,10 @@ PS_OUTPUT main(PS_INPUT input)
     
 		float4 blobShadowTex = textureBlobShadowBody.Sample(sampler1, blobTexCoord);
     
-		ao *= pow(blobShadowTex.r, 1.6);
+		float contact = saturate(blobShadowTex.r);
+		[unroll] for (int i = 0; i < 2; ++i)
+			contact = min(contact, rivalContact(textureBlobShadowBody, sampler1, input.WorldPosition.xyz, rivalContacts[i]));
+		ao *= pow(contact, 1.6);
 	}
     
     

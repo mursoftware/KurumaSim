@@ -200,6 +200,7 @@
     <ClInclude Include="Src\SoundManager.h" />
     <ClInclude Include="Src\Suspension.h" />
     <ClInclude Include="Src\TireRB.h" />
+    <ClInclude Include="Src\VehicleCollision.h" />
     <ClInclude Include="Src\Transmission.h" />
     <ClInclude Include="Src\TorqueConverter.h" />
     <ClInclude Include="Src\SportShift.h" />
@@ -258,6 +259,7 @@
     <ClCompile Include="Src\SoundManager.cpp" />
     <ClCompile Include="Src\Suspension.cpp" />
     <ClCompile Include="Src\TireRB.cpp" />
+    <ClCompile Include="Src\VehicleCollision.cpp" />
     <ClCompile Include="Src\Transmission.cpp" />
     <ClCompile Include="Src\TorqueConverter.cpp" />
   </ItemGroup>

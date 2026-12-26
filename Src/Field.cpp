@@ -5,6 +5,7 @@
 #include "Camera.h"
 #include "ShadowCamera.h"
 #include "Car.h"
+#include "GameScene.h"
 
 
 
@@ -249,10 +250,26 @@ void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
 			struct FieldShadow
 			{
 				Matrix44 BodyW;
-				unsigned Points[112];
+				Vector4 RivalContacts[GameScene::RivalCount];
+				unsigned Points[104];
 			} constant{};
 			static_assert(sizeof(FieldShadow) == 512);
 			constant.BodyW = Matrix44::Transpose(Matrix44::Inverse(bodyRB->GetMatrix()));
+			if (auto* game = dynamic_cast<GameScene*>(GameManager::GetInstance()->GetScene()))
+			{
+				for (int i = 0; i < GameScene::RivalCount; ++i)
+				{
+					if (Car* rival = game->GetRival(i))
+					{
+						const Vector3 position = rival->GetPosition();
+						const Vector3 right = rival->GetRight();
+						const float length = sqrtf(right.X * right.X + right.Z * right.Z);
+						if (length > 0.001f)
+							constant.RivalContacts[i] = Vector4(position.X, position.Z,
+								right.X / length, right.Z / length);
+					}
+				}
+			}
 			if (guide && m_Tsukuba && !capture)
 				memcpy(constant.Points, guide->Points, sizeof(constant.Points));
 			render->SetConstant(4, &constant, sizeof(constant));

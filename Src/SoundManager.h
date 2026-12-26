@@ -46,6 +46,12 @@ class SoundManager
 		~SoundManager();
 
 		IXAudio2* GetXAudio() { return m_Xaudio; }
+		unsigned GetOutputChannels() const
+		{
+			XAUDIO2_VOICE_DETAILS details{};
+			if (m_MasteringVoice) m_MasteringVoice->GetVoiceDetails(&details);
+			return details.InputChannels;
+		}
 
 		void StopAll(){}
 		void SetMasterVolume( float volume ){}

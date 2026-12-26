@@ -15,7 +15,7 @@ private:
 	class TireRB* m_Tire{};
 
 
-	Model		m_Model[5];
+	std::shared_ptr<Model> m_Model[5];
 
 	Matrix44	m_WorldMatrix;
 	Matrix44	m_OldWorldMatrix;

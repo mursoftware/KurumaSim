@@ -10,13 +10,14 @@
 #include "Sky.h"
 #include "Field.h"
 #include "Car.h"
+#include "VehicleCollision.h"
 #include "SmokeManager.h"
 
 
 
 
-GameScene::GameScene(bool soundEnabled)
-	: m_SoundEnabled(soundEnabled)
+GameScene::GameScene(bool soundEnabled, bool rivalsEnabled)
+	: m_RivalsEnabled(rivalsEnabled), m_SoundEnabled(soundEnabled)
 {
 }
 
@@ -91,6 +92,16 @@ void GameScene::Load()
 	m_Car = AddGameObject<Car>(m_SoundEnabled);
 	m_Car->InitPositionRotation(Vector3(0.0f, 0.45f, 0.0f), -PI * 0.5f, m_Field);
 
+	const auto& line = m_Field->GetModel()->GetRacingLine();
+	if (m_Field->IsTsukuba() && line.size() > 32 && m_RivalsEnabled)
+	{
+		m_Rivals[0] = AddGameObject<Car>(m_SoundEnabled, true);
+		m_Rivals[0]->SetRival(Vector4(0.02f, 0.11f, 0.30f, 1.0f), 1.35f, 0.88f);
+		m_Rivals[1] = AddGameObject<Car>(m_SoundEnabled, true);
+		m_Rivals[1]->SetRival(Vector4(0.40f, 0.25f, 0.02f, 1.0f), -1.35f, 0.94f);
+		PlaceRivals();
+	}
+
 
 
 	m_SmokeManager = AddGameObject<SmokeManager>();
@@ -119,6 +130,107 @@ void GameScene::Load()
 
 
 
+void GameScene::PlaceRivals()
+{
+	const auto& line = m_Field->GetModel()->GetRacingLine();
+	if (line.size() <= 32) return;
+	const Vector3 player = m_Car->GetPosition();
+	size_t nearest = 0;
+	float best = FLT_MAX;
+	for (size_t i = 0; i < line.size(); ++i)
+	{
+		Vector3 d = line[i].Smooth - player;
+		const float distance = d.X * d.X + d.Z * d.Z;
+		if (distance < best) { best = distance; nearest = i; }
+	}
+	const float offsets[RivalCount] = { 1.35f, -1.35f };
+	const int ahead[RivalCount] = { 16, 34 };
+	for (int r = 0; r < RivalCount; ++r)
+	{
+		if (!m_Rivals[r]) continue;
+		const size_t i = (nearest + ahead[r]) % line.size();
+		Vector3 across = line[i].PositiveEdge - line[i].NegativeEdge;
+		across.Y = 0;
+		across /= fmaxf(0.01f, across.Length());
+		Vector3 forward = line[(i + 2) % line.size()].Smooth
+			- line[(i + line.size() - 2) % line.size()].Smooth;
+		const float yaw = atan2f(forward.X, forward.Z);
+		Vector3 position = line[i].Smooth + across * offsets[r];
+		position.Y += 0.45f;
+		m_Rivals[r]->InitPositionRotation(position, yaw, m_Field);
+		m_Rivals[r]->SetRivalTraffic(offsets[r], 1000.0f);
+	}
+}
+
+void GameScene::UpdateRivals(float dt)
+{
+	if (!m_RivalsEnabled) return;
+	const float offsets[RivalCount] = { 1.35f, -1.35f };
+	// Snapshot positions before advancing either opponent.
+	Vector3 positions[RivalCount + 1], velocities[RivalCount + 1];
+	positions[0] = m_Car->GetPosition();
+	velocities[0] = m_Car->GetVelocity();
+	for (int r = 0; r < RivalCount; ++r)
+	{
+		if (!m_Rivals[r]) return;
+		positions[r + 1] = m_Rivals[r]->GetPosition();
+		velocities[r + 1] = m_Rivals[r]->GetVelocity();
+	}
+	for (int r = 0; r < RivalCount; ++r)
+	{
+		Vector3 forward = m_Rivals[r]->GetDirection();
+		forward.Y = 0;
+		forward /= fmaxf(0.01f, forward.Length());
+		float limit = 1000.0f;
+		for (int other = 0; other <= RivalCount; ++other)
+		{
+			if (other == r + 1) continue;
+			Vector3 delta = positions[other] - positions[r + 1];
+			delta.Y = 0;
+			const float gap = Vector3::Dot(delta, forward);
+			const float lateral = fabsf(Vector3::Cross(forward, delta).Y);
+			if (gap > 0 && gap < 32 && lateral < 2.5f)
+			{
+				const float leadSpeed = fmaxf(0.0f, Vector3::Dot(velocities[other], forward));
+				limit = fminf(limit, leadSpeed + fmaxf(0.0f, gap - 6.0f) * 0.9f);
+			}
+		}
+		m_Rivals[r]->SetRivalTraffic(offsets[r], limit);
+	}
+	for (Car* rival : m_Rivals)
+		rival->Update(true, true, dt);
+}
+
+void GameScene::ResolveVehicleCollisions()
+{
+	if (!m_RivalsEnabled) return;
+	Car* cars[RivalCount + 1] = { m_Car };
+	for (int i = 0; i < RivalCount; ++i) cars[i + 1] = m_Rivals[i];
+
+	// Recheck pairs after correction when several cars touch at once.
+	for (int iteration = 0; iteration < 2; ++iteration)
+	{
+		for (int i = 0; i <= RivalCount; ++i)
+		{
+			if (!cars[i] || !cars[i]->CanCollideWithCars()) continue;
+			for (int j = i + 1; j <= RivalCount; ++j)
+			{
+				if (!cars[j] || !cars[j]->CanCollideWithCars()) continue;
+				BodyRB& a = *cars[i]->GetBodyRB();
+				BodyRB& b = *cars[j]->GetBodyRB();
+				const VehicleBox boxA = MakeVehicleBox(a, a.GetCollisionSize(), a.GetCollisionOffset());
+				const VehicleBox boxB = MakeVehicleBox(b, b.GetCollisionSize(), b.GetCollisionOffset());
+				VehicleContact contact;
+				if (!FindVehicleContact(boxA, boxB, contact)) continue;
+				Vector3 translationA, translationB;
+				ResolveVehicleContact(a, b, contact, translationA, translationB);
+				if (translationA.LengthSq() > 0.0f) cars[i]->TranslateForCollision(translationA);
+				if (translationB.LengthSq() > 0.0f) cars[j]->TranslateForCollision(translationB);
+			}
+		}
+	}
+}
+
 void GameScene::Update()
 {
 	//Scene::Update();
@@ -131,6 +243,12 @@ void GameScene::Update()
 	{
 		m_Car->SetAutoPlay(!m_Car->IsAutoPlay());
 	}
+	if (InputManager::GetInstance()->GetKeyTrigger(VK_F8) && m_Rivals[0])
+	{
+		m_RivalsEnabled = !m_RivalsEnabled;
+		if (m_RivalsEnabled) PlaceRivals();
+		else for (Car* rival : m_Rivals) if (rival) rival->SetRivalAudible(false);
+	}
 	if (InputManager::GetInstance()->GetKeyTrigger(VK_F7))
 		m_RacingLineVisible = !m_RacingLineVisible;
 
@@ -140,6 +258,8 @@ void GameScene::Update()
 
 	const Vector3 before = m_Car->GetPosition();
 	m_Car->Update(true, true, dt);
+	UpdateRivals(dt);
+	ResolveVehicleCollisions();
 	m_Timer.Update(m_Field->GetModel()->GetRacingLine(), before, m_Car->GetPosition(), dt);
 
 
@@ -235,14 +355,24 @@ void GameScene::DrawEnv(int Index)
 
 void GameScene::DrawDepth(int Index)
 {
+	RenderManager::GetInstance()->SetPipelineState("ShadowDepth");
 
 	m_ShadowCamera[Index]->Draw();
 
-
-	if(Index == 0)
-		m_Car->DrawDepth(m_ShadowCamera[Index], 4);
+	if (Index == 0)
+	{
+		m_Car->DrawDepth(m_ShadowCamera[Index], 4, false);
+	}
 	else
+	{
 		m_Field->DrawDepth(m_ShadowCamera[Index], true);
+
+		const bool bodyOnly = Index == 2;
+		if (m_RivalsEnabled)
+			for (Car* rival : m_Rivals)
+				if (rival) rival->DrawDepth(m_ShadowCamera[Index], 4, bodyOnly);
+
+	}
 
 
 }
@@ -294,7 +424,7 @@ void GameScene::Draw()
 
 		guide.Start = (float)nearest;
 		const float currentSpeed = m_Car->GetVelocity().Length();
-		for (std::size_t ahead = 0; ahead < 112; ++ahead)
+		for (std::size_t ahead = 0; ahead < 104; ++ahead)
 		{
 			const std::size_t i0 = (nearest + ahead) % count;
 			const Vector3 p = racingLine[i0].Smooth;
@@ -311,7 +441,13 @@ void GameScene::Draw()
 	m_Sky->Draw(m_CarCamera);
 
 	//m_Car->DrawShadow(m_CarCamera);
+	const Vector3 eye = m_CarCamera->GetDrawPosition();
+	//m_Car->Draw(m_CarCamera, m_Car->GetRenderLod(eye));
 	m_Car->Draw(m_CarCamera, 0);
+	if (m_RivalsEnabled)
+		for (Car* rival : m_Rivals)
+			//if (rival) rival->Draw(m_CarCamera, rival->GetRenderLod(eye));
+			if (rival) rival->Draw(m_CarCamera, 0);
 
 }
 
@@ -384,6 +520,8 @@ void GameScene::DrawUI()
 	const int cameraViewMode = m_CarCamera->GetViewMode();
 	const bool racingLineVisible = m_RacingLineVisible && (cameraViewMode == 0 || cameraViewMode == 1);
 	ImGui::Text("F7 : Racing line (%s)", racingLineVisible ? "ON" : "OFF");
+	if (m_Rivals[0])
+		ImGui::Text("F8 : AI rivals (%s)", m_RivalsEnabled ? "ON" : "OFF");
 
 	ImGui::End();
 

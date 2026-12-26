@@ -40,7 +40,7 @@ private:
 	float		m_SpringLength{};
 
 
-	Model		m_PointModel;
+	std::shared_ptr<Model> m_PointModel;
 
 	float ClampSpringLength(float length) const;
 
@@ -56,6 +56,13 @@ public:
 	void InitTirePose();
 	void Update(float dt);
 	void UpdateGeometry(float dt);
+	void TranslateForCollision(Vector3 offset)
+	{
+		m_UpperMountPos += offset;
+		m_LowerArmBodyPos += offset;
+		m_LowerArmTirePos += offset;
+		m_TireAxisBodyPos += offset;
+	}
 	void DrawDebug(const char* DebugName);
 	void PreDraw();
 	void Draw(class Camera* DrawCamera);

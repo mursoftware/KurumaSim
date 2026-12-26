@@ -8,6 +8,10 @@
 
 class GameScene : public Scene
 {
+public:
+	static constexpr int RivalCount = 2;
+
+private:
 private:
 
 	class CarCamera* m_CarCamera{};
@@ -16,7 +20,12 @@ private:
 
 	class Sky*		m_Sky{};
 	class Field*	m_Field{};
-	class Car*		m_Car{};
+	class Car* m_Car{};
+	class Car* m_Rivals[RivalCount]{};
+	bool m_RivalsEnabled = true;
+	void PlaceRivals();
+	void UpdateRivals(float dt);
+	void ResolveVehicleCollisions();
 	class SmokeManager* m_SmokeManager{};
 
 	LapTimer		m_Timer{};
@@ -25,8 +34,13 @@ private:
 	bool			m_SoundEnabled;
 
 public:
+	class Car* GetRival(int index) const
+	{
+		return m_RivalsEnabled && index >= 0 && index < RivalCount ? m_Rivals[index] : nullptr;
+	}
 
-	explicit GameScene(bool soundEnabled = true);
+
+	explicit GameScene(bool soundEnabled = true, bool rivalsEnabled = true);
 	~GameScene();
 
 	void Load();

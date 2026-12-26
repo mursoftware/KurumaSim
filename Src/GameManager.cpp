@@ -272,8 +272,9 @@ void GameManager::Draw()
 					m_RenderManger.DrawDepthEnd(0);
 				}
 
+				for (int i = 1; i < 3; i++)
 				{
-					int i = m_FrameIndex % 2 + 1;
+					//int i = m_FrameIndex % 2 + 1;
 					m_RenderManger.DrawDepthBegin(i);
 					m_Scene->DrawDepth(i);
 					m_RenderManger.DrawDepthEnd(i);

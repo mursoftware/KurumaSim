@@ -429,11 +429,13 @@ EngineSound::EngineSound()
     m_Spectrogram.resize(SPEC_WIDTH * BUFFER_SAMPLES, dB);
 }
 
-bool EngineSound::Initialize(IXAudio2* XAudio2)
+bool EngineSound::Initialize(IXAudio2* XAudio2, unsigned outputChannels)
 {
+    m_OutputChannels = outputChannels;
     WAVEFORMATEX wfx = { WAVE_FORMAT_PCM, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16, 0 };
     if (FAILED(XAudio2->CreateSourceVoice(&m_PSourceVoice, &wfx))) return false;
 
+    m_PSourceVoice->SetVolume(0.0f);
     m_PSourceVoice->Start();
 
     for (int i = 0; i < NUM_BUFFERS; i++)
@@ -446,17 +448,22 @@ bool EngineSound::Initialize(IXAudio2* XAudio2)
 
 void EngineSound::SetState(float Rpm, float Throttle)
 {
-    m_Rpm = Rpm;
-    m_Throttle = Throttle;
-
-
-	m_Boost = m_Rpm * m_Throttle * 0.0003f - 1.0f;
+    const float rpm = std::isfinite(Rpm) ? fmaxf(100.0f, Rpm) : 800.0f;
+    const float throttle = std::isfinite(Throttle) ? fmaxf(0.0f, fminf(1.0f, Throttle)) : 0.0f;
+    m_Rpm.store(rpm, std::memory_order_relaxed);
+    m_Throttle.store(throttle, std::memory_order_relaxed);
+    m_Boost.store(rpm * throttle * 0.0003f - 1.0f, std::memory_order_relaxed);
 }
 
 void EngineSound::Run()
 {
     while (m_Running)
     {
+        if (!m_Playing.load(std::memory_order_relaxed))
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
         if (!m_PSourceVoice)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -468,7 +475,8 @@ void EngineSound::Run()
 
         while (state.BuffersQueued < NUM_BUFFERS && m_Running)
         {
-            float rpmStep = (m_Rpm - m_PrevRpm) / BUFFER_SAMPLES;
+            float rpmStep = (m_Rpm.load(std::memory_order_relaxed) - m_PrevRpm) / BUFFER_SAMPLES;
+            const float boost = m_Boost.load(std::memory_order_relaxed);
             float processingRpm = m_PrevRpm;
 
 
@@ -490,7 +498,7 @@ void EngineSound::Run()
 							//float throttle = (0.5f + 0.5f * m_Throttle * (1.0f + (rand() / (float)RAND_MAX - 0.5f) * 0.0f));
                             //throttle *= (1.0f + processingRpm * 0.0001f);
                             //e.Start(valveOpenTime, m_Throttle, m_NoiseRatio);
-                            e.Start(valveOpenTime, m_Boost + 1.0f, m_NoiseRatio, m_ValveRift);
+                            e.Start(valveOpenTime, boost + 1.0f, m_NoiseRatio, m_ValveRift);
                             break;
                         }
                     }
@@ -521,7 +529,10 @@ void EngineSound::Run()
 
 
             m_PrevRpm = processingRpm;
-            m_VisBuffer = m_AudioMemory[m_BufferIndex];
+            {
+                std::lock_guard<std::mutex> lock(m_VisualMutex);
+                m_VisBuffer = m_AudioMemory[m_BufferIndex];
+            }
 
             XAUDIO2_BUFFER buf = {};
             buf.AudioBytes = BUFFER_SAMPLES * sizeof(short);
@@ -550,7 +561,7 @@ void EngineSound::DrawDebug()
     ImGui::SliderFloat("PhaseNoise", &m_PhaseNoise, 0.0f, 1.0f);
 
     char buf[32]{};
-    sprintf(buf, "Boost %.2f Bar", m_Boost);
+    sprintf(buf, "Boost %.2f Bar", m_Boost.load());
     ImGui::ProgressBar((m_Boost + 1.0f) / 3.0f, ImVec2(0, 16), buf);
 
     if (ImGui::CollapsingHeader("Exhaust Manifold"))
@@ -567,7 +578,11 @@ void EngineSound::DrawDebug()
 
     ImGui::Begin("Engine Sound");
 
-    std::vector<short> localBuf = m_VisBuffer;
+    std::vector<short> localBuf;
+    {
+        std::lock_guard<std::mutex> lock(m_VisualMutex);
+        localBuf = m_VisBuffer;
+    }
 
     if (localBuf.size() == BUFFER_SAMPLES)
     {
@@ -705,8 +720,23 @@ void EngineSound::SetVolume(float Volume)
 		m_PSourceVoice->SetVolume(Volume);
 }
 
+void EngineSound::SetPlaying(bool playing)
+{
+    if (!m_PSourceVoice || m_Playing.load() == playing) return;
+    const HRESULT result = playing ? m_PSourceVoice->Start() : m_PSourceVoice->Stop();
+    if (SUCCEEDED(result)) m_Playing.store(playing);
+}
+
+void EngineSound::SetPan(float pan)
+{
+    if (!m_PSourceVoice || m_OutputChannels != 2) return;
+    pan = fmaxf(-1.0f, fminf(1.0f, pan));
+    const float matrix[] = { sqrtf(1.0f - pan), sqrtf(1.0f + pan) };
+    m_PSourceVoice->SetOutputMatrix(nullptr, 1, 2, matrix);
+}
+
 void EngineSound::SetPitch(float Pitch)
 {
     if (m_PSourceVoice)
-        m_PSourceVoice->SetFrequencyRatio(Pitch);
+        m_PSourceVoice->SetFrequencyRatio(fmaxf(0.5f, fminf(2.0f, Pitch)));
 }

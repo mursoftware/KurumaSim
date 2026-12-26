@@ -36,7 +36,7 @@ public:
 	{
 		float Start = -1.0f;
 		unsigned Colors[8]{};
-		unsigned Points[112]{};
+		unsigned Points[104]{};
 	};
 	void Draw(class Camera* DrawCamera, bool capture = false, const RacingGuide* guide = nullptr);
 	void DrawDebug();

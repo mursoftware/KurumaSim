@@ -193,6 +193,14 @@ void RigidBody::CalcVelocity(float dt, Vector3* Force, Vector3* Torque)
 
 
 
+Vector3 RigidBody::InverseInertiaWorld(Vector3 angularImpulse)
+{
+	Matrix44 rotation = Matrix44::RotationQuaternion(m_Rotation);
+	const Vector3 local(Vector3::Dot(angularImpulse, rotation.Right()),
+		Vector3::Dot(angularImpulse, rotation.Up()), Vector3::Dot(angularImpulse, rotation.Front()));
+	return Vector3::TransformNormal(rotation, local / m_Inertia);
+}
+
 Vector3 RigidBody::GetAngularVelocityWorld()
 {
 	Matrix44 rotMatrix = Matrix44::RotationQuaternion(m_Rotation);

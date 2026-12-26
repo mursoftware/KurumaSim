@@ -11,6 +11,7 @@ struct TIRE_BRUSH
 	Vector3		Position;
 	bool		Hit{};
 	Vector3		HitPosition;
+	Vector3		HitNormal;
 	Vector3		Displacement;
 
 	float		dx{};
@@ -41,7 +42,7 @@ private:
 
 	float		m_ScaleX{};
 
-	Model		m_Model[5];
+	std::shared_ptr<Model> m_Model[5];
 
 	Matrix44	m_WorldMatrix;
 	Matrix44	m_OldWorldMatrix;
@@ -60,6 +61,7 @@ public:
 	void SetBodyRB(RigidBody* BodyRB) { m_BodyRB = BodyRB; }
 	void Load(const char * FileName, const char * PartName, float ScaleX);
 	void InitBursh();
+	void TranslateForCollision(Vector3 offset);
 	void Update(float dt, float differentialTorque);
 	void ApplyDriveImpulse(float impulse);
 	float GetSpinInertia() const { return m_Inertia.X; }

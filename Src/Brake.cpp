@@ -25,11 +25,11 @@ void Brake::Load(const char * FileName, const char * PartName)
 	std::string fileName;
 	fileName = path;
 	fileName += GetPrivateProfileStdString(PartName, "MODEL", FileName);
-	m_Model[4].Load((fileName + "_4.obj").c_str(), THREAD_PRIORITY_NORMAL, false, true);
-	m_Model[3].Load((fileName + "_3.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
-	m_Model[2].Load((fileName + "_2.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
-	m_Model[1].Load((fileName + "_1.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
-	m_Model[0].Load((fileName + "_0.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
+	m_Model[4] = Model::LoadShared((fileName + "_4.obj").c_str(), THREAD_PRIORITY_NORMAL, true);
+	m_Model[3] = Model::LoadShared((fileName + "_3.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	m_Model[2] = Model::LoadShared((fileName + "_2.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	m_Model[1] = Model::LoadShared((fileName + "_1.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	m_Model[0] = Model::LoadShared((fileName + "_0.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
 
 }
 
@@ -143,7 +143,7 @@ void Brake::Draw(Camera* DrawCamera, int LodLevel)
 	int level = LodLevel;
 	for (; level < 5; level++)
 	{
-		if (m_Model[level].IsLoaded())
+		if (m_Model[level]->IsLoaded())
 		{
 			break;
 		}
@@ -152,7 +152,7 @@ void Brake::Draw(Camera* DrawCamera, int LodLevel)
 	if (level >= 5)
 		return;
 
-	float size = m_Model[level].GetSize();
+	float size = m_Model[level]->GetSize();
 	Matrix44 scale = Matrix44::Scale(size, size, size);
 
 	Matrix44 view = DrawCamera->GetViewMatrix();
@@ -185,7 +185,7 @@ void Brake::Draw(Camera* DrawCamera, int LodLevel)
 
 
 
-	m_Model[level].Draw();
+	m_Model[level]->Draw();
 
 
 	//m_Model[LodLevel].Draw();

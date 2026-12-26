@@ -21,8 +21,8 @@ std::vector<INPUT_STATE>		Car::m_InputHistory;
 
 
 
-Car::Car(bool soundEnable)
-	: m_SoundEnable(soundEnable)
+Car::Car(bool soundEnable, bool engineOnly)
+	: m_SoundEnable(soundEnable), m_EngineOnly(engineOnly)
 {
 
 
@@ -130,12 +130,16 @@ Car::Car(bool soundEnable)
 	{			
 		SoundManager* soundManager = SoundManager::GetInstance();
 
-		m_SoundIndexEngineNoise = soundManager->Play("sound\\noise.wav", true, 0.0f);
-		m_SoundIndexEngineRedNoise = soundManager->Play("sound\\rednoise.wav", true, 0.0f);
-		m_SoundIndexGear = soundManager->Play("sound\\gear.wav", true, 0.0f);
-		m_SoundIndexBrake = soundManager->Play( "sound\\brake.wav", true, 0.0f );
+		if (!m_EngineOnly)
+		{
+			m_SoundIndexEngineNoise = soundManager->Play("sound\\noise.wav", true, 0.0f);
+			m_SoundIndexEngineRedNoise = soundManager->Play("sound\\rednoise.wav", true, 0.0f);
+			m_SoundIndexGear = soundManager->Play("sound\\gear.wav", true, 0.0f);
+			m_SoundIndexBrake = soundManager->Play("sound\\brake.wav", true, 0.0f);
+		}
 
-		m_EngineSound.Initialize(soundManager->GetXAudio());
+		m_EngineSound.Initialize(soundManager->GetXAudio(), soundManager->GetOutputChannels());
+		if (m_EngineOnly) m_EngineSound.SetVolume(0.0f);
 		m_SoundInitialized = true;
 	}
 
@@ -149,10 +153,13 @@ Car::~Car()
 	{
 		SoundManager* soundManager = SoundManager::GetInstance();
 
-		soundManager->Stop("sound\\noise.wav", m_SoundIndexEngineNoise);
-		soundManager->Stop("sound\\rednoise.wav", m_SoundIndexEngineRedNoise);
-		soundManager->Stop("sound\\gear.wav", m_SoundIndexGear);
-		soundManager->Stop( "sound\\brake.wav", m_SoundIndexBrake);
+		if (!m_EngineOnly)
+		{
+			soundManager->Stop("sound\\noise.wav", m_SoundIndexEngineNoise);
+			soundManager->Stop("sound\\rednoise.wav", m_SoundIndexEngineRedNoise);
+			soundManager->Stop("sound\\gear.wav", m_SoundIndexGear);
+			soundManager->Stop("sound\\brake.wav", m_SoundIndexBrake);
+		}
 
 		m_EngineSound.Uninitialize();
 	}
@@ -209,6 +216,19 @@ void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 
 
 
+
+void Car::TranslateForCollision(Vector3 offset)
+{
+	m_BodyRB.TranslateForCollision(offset);
+	m_TireFLRB.TranslateForCollision(offset);
+	m_TireFRRB.TranslateForCollision(offset);
+	m_TireRLRB.TranslateForCollision(offset);
+	m_TireRRRB.TranslateForCollision(offset);
+	m_SuspensionFL.TranslateForCollision(offset);
+	m_SuspensionFR.TranslateForCollision(offset);
+	m_SuspensionRL.TranslateForCollision(offset);
+	m_SuspensionRR.TranslateForCollision(offset);
+}
 
 void Car::SetReplay(bool Replay)
 { 
@@ -357,7 +377,7 @@ void Car::Update( bool Control, bool Input, float dt )
 		inputState = m_InputHistory[m_ReplayFrame];
 		m_ReplayFrame++;
 	}
-	else
+	else if (!m_IsRival)
 	{
 		//inputState.AxisL = inputManager->GetAxisLeft();
 		//inputState.AxisR = inputManager->GetAxisRight();
@@ -477,8 +497,10 @@ void Car::Update( bool Control, bool Input, float dt )
 			const Vector3 rear = (m_TireRLRB.GetPosition() + m_TireRRRB.GetPosition()) * 0.5f;
 			const Vector3 front = (m_TireFLRB.GetPosition() + m_TireFRRB.GetPosition()) * 0.5f;
 			const Vector3 velocity = m_BodyRB.GetVelocity();
+			if (m_IsRival)
+				m_RivalOffset += (m_RivalLaneOffset - m_RivalOffset) * fminf(1.0f, dt * 1.5f);
 			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
-				(front - rear).Length(), speed, m_ActiveSteeringGearRatio);
+				(front - rear).Length(), speed, m_ActiveSteeringGearRatio, m_IsRival ? m_RivalOffset : 0.0f);
 			const float currentSteering = -m_SteeringAngle * m_ActiveSteeringGearRatio
 				/ AutoPlay::SteeringWheelHalfRangeRadians;
 			m_TargetSteering = targetSteering;
@@ -486,9 +508,10 @@ void Car::Update( bool Control, bool Input, float dt )
 			// Allow for the proportional brake input to build up.
 			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity)
 				* (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 4 ? 0.65f : 1.0f);
-			m_TargetSpeed = targetSpeed;
-			inputState.Accel = max(0.0f, min(1.0f, (targetSpeed - speed) * 0.65f));
-			inputState.Brake = max(0.0f, min(1.0f, (speed - targetSpeed) * 0.55f));
+			const float limitedTargetSpeed = m_IsRival ? fminf(targetSpeed * m_RivalSpeedScale, m_RivalTrafficSpeed) : targetSpeed;
+			m_TargetSpeed = limitedTargetSpeed;
+			inputState.Accel = max(0.0f, min(1.0f, (limitedTargetSpeed - speed) * 0.65f));
+			inputState.Brake = max(0.0f, min(1.0f, (speed - limitedTargetSpeed) * 0.55f));
 			// Telemetry profiles leave ordinary AutoPlay and manual input unchanged.
 			if (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 2 || m_AutoPlayTestProfile == 3)
 				inputState.Accel = min(inputState.Accel, 0.25f);
@@ -560,7 +583,7 @@ void Car::Update( bool Control, bool Input, float dt )
 
 	if (!inputState.ShiftDown || inputState.BlipThrottle < 0)
 		m_DownshiftTime = 0;
-	if (!m_Replay)
+	if (!m_Replay && !m_IsRival)
 		m_InputHistory.push_back(inputState);
 
 	float throttle = 0.0f;
@@ -1032,7 +1055,10 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-	if (m_SoundEnable && scene && scene->GetCurrentCamera())
+	if (m_IsRival && m_SoundEnable && m_SoundInitialized)
+		UpdateRivalSound(dt, scene);
+
+	if (m_SoundEnable && !m_IsRival && scene && scene->GetCurrentCamera())
 	{
 		Camera* camera = scene->GetCurrentCamera();
 		Vector3 cameraDirection = camera->GetPosition() - m_BodyRB.GetPosition();
@@ -1103,8 +1129,53 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
+void Car::UpdateRivalSound(float dt, Scene* scene)
+{
+	m_RivalSoundElapsed += dt;
+	if (m_RivalSoundElapsed < 1.0f / 60.0f) return;
+	m_RivalSoundElapsed = 0;
+	Camera* camera = scene ? scene->GetCurrentCamera() : nullptr;
+	if (!camera)
+	{
+		SetRivalAudible(false);
+		return;
+	}
+
+	const Vector3 source = GetPosition();
+	const Vector3 listener = camera->GetPosition();
+	Vector3 toward = listener - source;
+	const float distance = toward.Length();
+	// Stop distant voices and wake them with hysteresis.
+	if (distance > 110.0f || (!m_EngineSound.IsPlaying() && distance > 90.0f))
+	{
+		SetRivalAudible(false);
+		return;
+	}
+	toward /= fmaxf(0.01f, distance);
+	Vector3 listenerVelocity(0, 0, 0);
+	if (camera->GetViewMode() != 4 && camera->GetViewMode() != 6)
+		if (Car* player = scene->GetGameObject<Car>()) listenerVelocity = player->GetVelocity();
+	const float sourceToward = Vector3::Dot(GetVelocity(), toward);
+	const float listenerAway = Vector3::Dot(listenerVelocity, toward);
+	const float doppler = (343.0f - listenerAway) / fmaxf(200.0f, 343.0f - sourceToward);
+	const float fade = 1.0f - fminf(1.0f, fmaxf(0.0f, (distance - 65.0f) / 45.0f));
+	const float normalizedDistance = distance / 14.0f;
+	const float volume = fade * fade * (3.0f - 2.0f * fade)
+		/ (1.0f + normalizedDistance * normalizedDistance);
+	Vector3 right = Vector3::Cross(Vector3(0, 1, 0), camera->GetTarget() - listener);
+	right /= fmaxf(0.01f, right.Length());
+	const float pan = Vector3::Dot(-toward, right);
+
+	m_EngineSound.SetState(m_Engine.GetOutputAngularSpeed1() * 30.0f / PI, m_Engine.GetThrottle());
+	m_EngineSound.SetPitch(fmaxf(0.75f, fminf(1.35f, doppler)));
+	m_EngineSound.SetPan(pan);
+	m_EngineSound.SetVolume(volume);
+	m_EngineSound.SetPlaying(true);
+}
+
 void Car::DrawDebug()
 {
+	if (m_IsRival) return;
 
 	ImGui::Begin("CarDebug");
 
@@ -1284,13 +1355,41 @@ void Car::PreDraw()
 
 
 
-void Car::DrawDepth(Camera* DrawCamera, int LodLevel)
+int Car::GetRenderLod(Vector3 eye)
 {
+	const float distance = (GetPosition() - eye).Length();
+	// Separate enter and exit distances to avoid switching at a boundary.
+	constexpr float thresholds[] = { 12.0f, 28.0f, 60.0f, 110.0f };
+	while (m_RenderLod < 4 && distance > thresholds[m_RenderLod] * 1.10f)
+		++m_RenderLod;
+	while (m_RenderLod > 0 && distance < thresholds[m_RenderLod - 1] * 0.90f)
+		--m_RenderLod;
+	return m_RenderLod;
+}
+
+void Car::DrawDepth(Camera* DrawCamera, int LodLevel, bool bodyOnly)
+{
+	// Test a conservative sphere against the shadow camera's clip planes.
+	const Matrix44 clipMatrix = DrawCamera->GetViewMatrix() * DrawCamera->GetProjectionMatrix();
+	const Vector4 center = Vector3::Transform(clipMatrix, GetPosition());
+	const float c[] = { center.X, center.Y, center.Z, center.W };
+	for (int plane = 0; plane < 6; ++plane)
+	{
+		const int axis = plane / 2;
+		const float sign = (plane & 1) ? -1.0f : 1.0f;
+		const float w = plane == 4 ? 0.0f : 1.0f;
+		const float x = w * clipMatrix.M[0][3] + sign * clipMatrix.M[0][axis];
+		const float y = w * clipMatrix.M[1][3] + sign * clipMatrix.M[1][axis];
+		const float z = w * clipMatrix.M[2][3] + sign * clipMatrix.M[2][axis];
+		if (w * c[3] + sign * c[axis] < -3.5f * sqrtf(x*x + y*y + z*z))
+			return;
+	}
 	LodLevel += m_LodBias;
 	LodLevel = max(LodLevel, 0);
 	LodLevel = min(LodLevel, 4);
 
 	m_BodyRB.Draw(DrawCamera, LodLevel);
+	if (bodyOnly) return;
 
 	m_TireFLRB.Draw(DrawCamera, LodLevel);
 	m_TireFRRB.Draw(DrawCamera, LodLevel);
@@ -1318,16 +1417,20 @@ void Car::Draw(Camera* DrawCamera, int LodLevel)
 	m_TireRLRB.Draw(DrawCamera, LodLevel);
 	m_TireRRRB.Draw(DrawCamera, LodLevel);
 
-	m_BrakeFL.Draw(DrawCamera, LodLevel);
-	m_BrakeFR.Draw(DrawCamera, LodLevel);
-	m_BrakeRL.Draw(DrawCamera, LodLevel);
-	m_BrakeRR.Draw(DrawCamera, LodLevel);
-
-
-	m_SuspensionFL.Draw(DrawCamera);
-	m_SuspensionFR.Draw(DrawCamera);
-	m_SuspensionRL.Draw(DrawCamera);
-	m_SuspensionRR.Draw(DrawCamera);
+	if (LodLevel < 2)
+	{
+		m_BrakeFL.Draw(DrawCamera, LodLevel);
+		m_BrakeFR.Draw(DrawCamera, LodLevel);
+		m_BrakeRL.Draw(DrawCamera, LodLevel);
+		m_BrakeRR.Draw(DrawCamera, LodLevel);
+	}
+	if (LodLevel == 0)
+	{
+		m_SuspensionFL.Draw(DrawCamera);
+		m_SuspensionFR.Draw(DrawCamera);
+		m_SuspensionRL.Draw(DrawCamera);
+		m_SuspensionRR.Draw(DrawCamera);
+	}
 
 }
 
@@ -1355,6 +1458,7 @@ void Car::Draw(Camera* DrawCamera, int LodLevel)
 
 void Car::DrawUI()
 {
+	if (m_IsRival) return;
 
 
 

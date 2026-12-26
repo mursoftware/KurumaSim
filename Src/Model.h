@@ -1,5 +1,8 @@
 #pragma once
 
+#include <atomic>
+#include <memory>
+
 #include "RenderManager.h"
 #include "AutoPlay.h"
 
@@ -100,7 +103,7 @@ class Model
 private:
 
 	std::string		m_FileName;
-	bool			m_Loaded = false;
+	std::atomic<bool>	m_Loaded{false};
 	bool			m_Collision{};
 	bool			m_AO{};
 
@@ -145,6 +148,7 @@ private:
 public:
 
 	~Model();
+	static std::shared_ptr<Model> LoadShared(const char* fileName, int priority, bool ao);
 
 
 	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr, const Vector3* grassCameraPosition = nullptr, float grassModelScale = 1.0f, bool drawGrass = true);

@@ -24,11 +24,11 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 	std::string fileName;
 	fileName = path;
 	fileName += GetPrivateProfileStdString(PartName, "MODEL", FileName);
-	m_Model[4].Load((fileName + "_4.obj").c_str(), THREAD_PRIORITY_ABOVE_NORMAL, false, true);
-	m_Model[3].Load((fileName + "_3.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
-	m_Model[2].Load((fileName + "_2.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
-	m_Model[1].Load((fileName + "_1.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
-	m_Model[0].Load((fileName + "_0.obj").c_str(), THREAD_PRIORITY_LOWEST, false, true);
+	m_Model[4] = Model::LoadShared((fileName + "_4.obj").c_str(), THREAD_PRIORITY_ABOVE_NORMAL, true);
+	m_Model[3] = Model::LoadShared((fileName + "_3.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	m_Model[2] = Model::LoadShared((fileName + "_2.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	m_Model[1] = Model::LoadShared((fileName + "_1.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	m_Model[0] = Model::LoadShared((fileName + "_0.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
 
 	m_ScaleX = ScaleX;
 
@@ -88,6 +88,15 @@ void TireRB::InitBursh()
 }
 
 
+
+void TireRB::TranslateForCollision(Vector3 offset)
+{
+	Translate(offset);
+	// Move the brush anchors along the road plane with the corrected wheel.
+	for (TIRE_BRUSH& brush : m_Brush)
+		if (brush.Hit)
+			brush.HitPosition += offset - brush.HitNormal * Vector3::Dot(offset, brush.HitNormal);
+}
 
 void TireRB::ApplyDriveImpulse(float impulse)
 {
@@ -173,6 +182,7 @@ void TireRB::Update(float dt, float differentialTorque)
 						brush.HitPosition = hitPosition;
 					}
 
+					brush.HitNormal = hitNormal;
 					Vector3 dv = (brush.HitPosition - bp);
 
 					float dy = Vector3::Dot(dv, hitNormal);
@@ -473,7 +483,7 @@ void TireRB::Draw(Camera* DrawCamera, int LodLevel)
 	int level = LodLevel;
 	for (; level < 5; level++)
 	{
-		if (m_Model[level].IsLoaded())
+		if (m_Model[level]->IsLoaded())
 		{
 			break;
 		}
@@ -484,7 +494,7 @@ void TireRB::Draw(Camera* DrawCamera, int LodLevel)
 
 
 
-	float size = m_Model[level].GetSize();
+	float size = m_Model[level]->GetSize();
 	Matrix44 scale = Matrix44::Scale(size, size, size);
 
 	Matrix44 view = DrawCamera->GetViewMatrix();
@@ -520,9 +530,9 @@ void TireRB::Draw(Camera* DrawCamera, int LodLevel)
 
 	for (int level = LodLevel; level < 5; level++)
 	{
-		if (m_Model[level].IsLoaded())
+		if (m_Model[level]->IsLoaded())
 		{
-			m_Model[level].Draw();
+			m_Model[level]->Draw();
 			break;
 		}
 	}

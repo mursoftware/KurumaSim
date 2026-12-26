@@ -53,8 +53,8 @@ class EngineSound
 	IXAudio2SourceVoice* m_PSourceVoice = nullptr;
 	Exhaust m_Exhaust[MAX_CYLINDER];
 
-	float m_Rpm = 800.0f;
-	float m_Throttle = 0.1f;
+	std::atomic<float> m_Rpm{800.0f};
+	std::atomic<float> m_Throttle{0.1f};
 
 	int m_NumCylinders = 6;
 
@@ -70,13 +70,16 @@ class EngineSound
 	float m_Jitter = 0.0;
 	float m_PrevRpm = 800.0f;
 	float m_NoiseRatio = 0.2f;
-    float m_Boost = 0.0f;
+    std::atomic<float> m_Boost{0.0f};
 	float m_ValveRift = 0.5f;
 
 
 	std::vector<short> m_AudioMemory[NUM_BUFFERS];
 	int m_BufferIndex = 0;
 	std::atomic<bool> m_Running = true;
+	std::atomic<bool> m_Playing{true};
+	unsigned m_OutputChannels{};
+	std::mutex m_VisualMutex;
 
 	ExhaustPipe m_P1{ true, 0.9f, -0.6f, 0.08f, 0.8f };
     ExhaustPipe m_P2{ true,0.6f, -0.6f, 0.08f, 0.8f };
@@ -93,10 +96,13 @@ class EngineSound
 public:
     EngineSound();
 
-    bool Initialize(IXAudio2* XAudio2);
+    bool Initialize(IXAudio2* XAudio2, unsigned outputChannels = 0);
     void SetState(float Rpm, float Throttle);
     void SetVolume(float Volume);
     void SetPitch(float Pitch);
+    void SetPan(float pan);
+    void SetPlaying(bool playing);
+    bool IsPlaying() const { return m_Playing.load(); }
     void DrawDebug();
     void Uninitialize();
 

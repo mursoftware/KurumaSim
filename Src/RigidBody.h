@@ -31,6 +31,7 @@ public:
 	void AddTorqueLocal(Vector3 Torque, float dt);
 	void AddForceWorld(Vector3 Force, float dt);
 	void AddForceWorld(Vector3 Position, Vector3 Force, float dt);
+	Vector3 InverseInertiaWorld(Vector3 angularImpulse);
 
 	void RotateAxisWorld(Vector3 Axis);
 
@@ -43,6 +44,7 @@ public:
 
 	Vector3 GetPosition() { return m_Position; }
 	void SetPosition(Vector3 Position) { m_Position = Position; }
+	void Translate(Vector3 offset) { m_Position += offset; m_OldPosition += offset; }
 
 	Quaternion GetRotation() { return m_Rotation; }
 	void SetRotation(Quaternion Rotation) { m_Rotation = Rotation; }

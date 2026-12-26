@@ -1,6 +1,7 @@
 #ifndef TC_CAPTURE
 #define TSUKUBA_GUIDE
 #endif
+#define FIELD_CONTACTS
 #include "Common.hlsl"
 #include "Noise.hlsl"
 
@@ -156,7 +157,10 @@ PS_OUTPUT main(PS_INPUT input)
     // BC7_UNORM supplies raw palette values. Expand midtone contrast before lighting.
     float3 colour = lerp(base.rgb*base.rgb,base.rgb,.12) * input.Color.g;
     float2 contactUV = (mul(float4(p,1),BodyW).xz * float2(1,1/1.5) + float2(-.01,.04))*.171+.5;
-    float ao = pow(input.Color.r,4)*pow(saturate(carContact.Sample(clampLinear,contactUV).r),1.6);
+    float contact = saturate(carContact.Sample(clampLinear,contactUV).r);
+    [unroll] for (int i = 0; i < 2; ++i)
+        contact = min(contact, rivalContact(carContact, clampLinear, p, rivalContacts[i]));
+    float ao = pow(input.Color.r,4)*pow(contact,1.6);
     if (Material.NormalWeight < -.5)
     {
         float3 grain = aggregate.Sample(trackSampler,p.xz/2.048).rgb * 2 - 1;
@@ -178,7 +182,7 @@ PS_OUTPUT main(PS_INPUT input)
         // Distance to the smoothed path in metres, independent of UV rounding.
         float guideAA = clamp(.5*length(fwidth(p.xz)),.01,.24);
         float ahead = frac(uv.x/164.0 - (Param.y-1)/2045.0)*2045.0;
-        [branch] if (Param.y > 0 && ahead < 110 && lane < .18)
+        [branch] if (Param.y > 0 && ahead < 102 && lane < .18)
         {
             uint sampleIndex = (uint)ahead;
             uint first = sampleIndex > 0 ? sampleIndex - 1 : 0;

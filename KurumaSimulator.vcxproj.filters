@@ -58,6 +58,9 @@
     <ClInclude Include="Src\Transmission.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\VehicleCollision.h">
+      <Filter>Car</Filter>
+    </ClInclude>
     <ClInclude Include="Src\BodyRB.h">
       <Filter>Car</Filter>
     </ClInclude>
@@ -188,6 +191,9 @@
     </ClCompile>
     <ClCompile Include="ImGUI\imgui_impl_dx12.cpp">
       <Filter>ImGUI</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\VehicleCollision.cpp">
+      <Filter>Car</Filter>
     </ClCompile>
     <ClCompile Include="Src\BodyRB.cpp">
       <Filter>Car</Filter>

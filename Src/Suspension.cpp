@@ -46,7 +46,7 @@ void Suspension::Load(const char * FileName, const char * PartName, float ScaleX
 
 
 
-	m_PointModel.Load("Asset\\sphere.obj", THREAD_PRIORITY_ABOVE_NORMAL, false, true);
+	m_PointModel = Model::LoadShared("Asset\\sphere.obj", THREAD_PRIORITY_ABOVE_NORMAL, true);
 
 
 
@@ -275,7 +275,7 @@ void Suspension::Draw(Camera* DrawCamera)
 		constant.Param = { 0.0f, 0.0f, 0.1f, 1.0f };
 		render->SetConstant(2, &constant, sizeof(constant));
 
-		m_PointModel.Draw();
+		m_PointModel->Draw();
 	}
 
 	{
@@ -292,7 +292,7 @@ void Suspension::Draw(Camera* DrawCamera)
 		constant.Param = { 0.0f, 0.0f, 0.1f, 1.0f };
 		render->SetConstant(2, &constant, sizeof(constant));
 
-		m_PointModel.Draw();
+		m_PointModel->Draw();
 	}
 
 	{
@@ -309,7 +309,7 @@ void Suspension::Draw(Camera* DrawCamera)
 		constant.Param = { 0.0f, 0.0f, 0.1f, 1.0f };
 		render->SetConstant(2, &constant, sizeof(constant));
 
-		m_PointModel.Draw();
+		m_PointModel->Draw();
 	}
 
 	{
@@ -326,7 +326,7 @@ void Suspension::Draw(Camera* DrawCamera)
 		constant.Param = { 0.0f, 0.0f, 0.1f, 1.0f };
 		render->SetConstant(2, &constant, sizeof(constant));
 
-		m_PointModel.Draw();
+		m_PointModel->Draw();
 	}
 
 }

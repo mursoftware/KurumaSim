@@ -125,6 +125,9 @@ class Car : public GameObject
 
 		bool			m_SoundEnable{};
 		bool			m_SoundInitialized{};
+		bool m_EngineOnly{};
+		float m_RivalSoundElapsed{};
+		void UpdateRivalSound(float dt, class Scene* scene);
 		int				m_SoundIndexBrake{};
 		int				m_SoundIndexEngineNoise{};
 		int				m_SoundIndexEngineRedNoise{};
@@ -143,7 +146,10 @@ class Car : public GameObject
 
 		bool								m_Replay{};
 		int									m_ReplayFrame{};
-		bool								m_AutoPlay{};
+		bool m_IsRival{};
+		float m_RivalLaneOffset{}, m_RivalOffset{}, m_RivalSpeedScale = 1.0f;
+		float m_RivalTrafficSpeed = 1000.0f;
+		bool m_AutoPlay{};
 		int								m_AutoPlayTestProfile{};
 		float							m_AutoPlayThrottleCap = 1.0f;
 		int								m_AutoShiftCooldown{};
@@ -161,6 +167,7 @@ class Car : public GameObject
 		int				m_SmokeInterval{};
 
 		int				m_LodBias{};
+		int m_RenderLod{};
 
 		float			m_KeybordSteering{};
 
@@ -171,7 +178,7 @@ class Car : public GameObject
 
 
 	public:
-		explicit Car(bool soundEnable = true);
+		explicit Car(bool soundEnable = true, bool engineOnly = false);
 		~Car();
 
 		void InitPositionRotation(Vector3 Position, float Rotation, class Field* Ground = nullptr);
@@ -179,7 +186,8 @@ class Car : public GameObject
 		void Update( bool Control, bool Input, float dt );
 		void WriteTelemetry(std::ostream& out, class Field* field);
 		void PreDraw() override;
-		void DrawDepth(class Camera* DrawCamera, int LodLevel=4);
+		int GetRenderLod(Vector3 eye);
+		void DrawDepth(class Camera* DrawCamera, int LodLevel=4, bool bodyOnly=false);
 		void Draw(class Camera* DrawCamera, int LodLevel=0);
 		void DrawDebug() override;
 		//void DrawShadow(class Camera* DrawCamera);
@@ -191,6 +199,8 @@ class Car : public GameObject
 		Vector3 GetUp() { return m_BodyRB.GetMatrix().Up(); }
 		Matrix44 GetRotationMatrix() { return m_BodyRB.GetMatrix(); }
 		Vector3 GetVelocity() { return m_BodyRB.GetVelocity(); }
+		bool CanCollideWithCars() const { return !m_JackUp && m_Frame >= 60; }
+		void TranslateForCollision(Vector3 offset);
 
 
 
@@ -204,6 +214,27 @@ class Car : public GameObject
 		void SetAutoPlayThrottleCap(float cap) { m_AutoPlayThrottleCap = cap; }
 		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
+		void SetRival(Vector4 paint, float laneOffset, float speedScale)
+		{
+			m_IsRival = true;
+			m_RivalLaneOffset = m_RivalOffset = laneOffset;
+			m_RivalSpeedScale = speedScale;
+			m_BodyRB.SetPaintColor(paint);
+			SetAutoPlay(true);
+		}
+		void SetRivalTraffic(float offset, float speed)
+		{
+			m_RivalLaneOffset = offset;
+			m_RivalTrafficSpeed = speed;
+		}
+		void SetRivalAudible(bool audible)
+		{
+			if (m_SoundInitialized && !audible)
+			{
+				m_EngineSound.SetVolume(0.0f);
+				m_EngineSound.SetPlaying(false);
+			}
+		}
 		void SetSoundEnable(bool SoundEnable) { m_SoundEnable = SoundEnable; }
 		void SetJackUp(bool JackUp) { m_JackUp = JackUp; }
 

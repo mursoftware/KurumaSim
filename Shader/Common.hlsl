@@ -104,14 +104,33 @@ cbuffer BlobShadowBuffer : register(b4)
 {
 	float4x4 BodyW;
 #ifdef TSUKUBA_GUIDE
-	uint4 guidePoints[28];
+	float4 rivalContacts[2];
+	uint4 guidePoints[26];
+#else
+#ifdef FIELD_CONTACTS
+	float4 rivalContacts[2];
 #else
 	float4x4 TireW[4];
+#endif
 #endif
 };
 
 
 
+
+#ifdef FIELD_CONTACTS
+// The horizontal body axes keep the contact footprint aligned on sloped roads.
+float rivalContact(Texture2D<float4> contactMap, SamplerState contactSampler, float3 world, float4 car)
+{
+	if (dot(car.zw,car.zw) < .5) return 1;
+	float2 delta = world.xz - car.xy;
+	if (any(abs(delta) > 5)) return 1;
+	float2 local = float2(dot(delta,car.zw), dot(delta,float2(-car.w,car.z)));
+	float2 uv = (local * float2(1,1/1.5) + float2(-.01,.04)) * .171 + .5;
+	if (any(uv <= 0) || any(uv >= 1)) return 1;
+	return saturate(contactMap.Sample(contactSampler,uv).r);
+}
+#endif
 
 float4 DecodePosition(int3 input)
 {

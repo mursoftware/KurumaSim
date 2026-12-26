@@ -26,7 +26,7 @@ private:
 	bool		m_BrakeLamp{};
 
 	bool		m_Visible{};
-	Model		m_Model[5];
+	std::shared_ptr<Model> m_Model[5];
 	Model		m_PointModel;
 
 	Matrix44	m_WorldMatrix;
@@ -55,8 +55,16 @@ public:
 	void Draw(class Camera* DrawCamera, int LodLevel=2);
 	void DrawDebug();
 
+	void SetPaintColor(Vector4 color) { m_Material.BaseColor = color; }
 	void SetBrakeLamp(bool BrakeLamp) { m_BrakeLamp = BrakeLamp; }
 	int GetContactCount() const { return m_ContactCount; }
+	Vector3 GetCollisionSize() const { return m_Size; }
+	Vector3 GetCollisionOffset() const { return m_Offset; }
+	void TranslateForCollision(Vector3 offset)
+	{
+		Translate(offset);
+		for (HITPOSITION& hit : m_HitPositions) hit.OldPosition += offset;
+	}
 
 	
 	TEXTURE* GetShadowTexture() { return m_ShadowTexture.get(); }

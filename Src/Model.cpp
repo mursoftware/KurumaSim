@@ -50,6 +50,26 @@ Model::~Model()
 
 
 
+std::shared_ptr<Model> Model::LoadShared(const char* fileName, int priority, bool ao)
+{
+	// Car parts are identical across vehicles. Keep one GPU model per file.
+	static std::mutex mutex;
+	static std::unordered_map<std::string, std::weak_ptr<Model>> cache;
+	std::lock_guard<std::mutex> lock(mutex);
+	const std::string key = std::string(fileName) + (ao ? "|ao" : "|plain");
+	if (auto existing = cache[key].lock())
+		return existing;
+	auto model = std::make_shared<Model>();
+	model->m_FileName = fileName;
+	model->m_AO = ao;
+	cache[key] = model;
+	if (priority == THREAD_PRIORITY_ABOVE_NORMAL)
+		model->LoadThread();
+	else
+		std::thread([model] { model->LoadThread(); }).detach();
+	return model;
+}
+
 void Model::Load(const char* FileName, int Priority, bool Collision, bool AO)
 {
 	m_FileName = FileName;

@@ -244,7 +244,7 @@ namespace AutoPlay
 	}
 
 	inline float Steering(const std::vector<RACING_LINE_POINT>& line, size_t i,
-		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio)
+		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio, float laneOffset = 0.0f)
 	{
 		// Blend pursuit curvatures along the same smoothed path as the guide.
 		// Near samples correct drift, farther samples anticipate the next bend.
@@ -269,7 +269,18 @@ namespace AutoPlay
 			if (steps == n)
 				break;
 			const float t = fmaxf(0, distances[sample] - station) / fmaxf(0.001f, line[i].Distance);
-			Vector3 delta = line[i].Smooth + (line[(i + 1) % n].Smooth - line[i].Smooth) * t - rear;
+			auto pathPoint = [&](size_t index) {
+				const auto& p = line[index];
+				Vector3 across = p.PositiveEdge - p.NegativeEdge;
+				across.Y = 0;
+				across /= fmaxf(0.01f, across.Length());
+				const float room = laneOffset >= 0 ? Vector3::Dot(p.PositiveEdge - p.Smooth, across)
+					: Vector3::Dot(p.Smooth - p.NegativeEdge, across);
+				const float offset = fminf(fabsf(laneOffset), fmaxf(0.0f, room - 1.0f));
+				return p.Smooth + across * (laneOffset < 0 ? -offset : offset);
+			};
+			const Vector3 start = pathPoint(i), end = pathPoint((i + 1) % n);
+			Vector3 delta = start + (end - start) * t - rear;
 			delta.Y = 0;
 			if (Vector3::Dot(forward, delta) <= 0)
 				continue;
