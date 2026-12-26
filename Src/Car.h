@@ -147,8 +147,11 @@ class Car : public GameObject
 		bool								m_Replay{};
 		int									m_ReplayFrame{};
 		bool m_IsRival{};
+		size_t m_DriverIndex{};
 		float m_TrafficSpeedLimit = 1000.0f;
 		float m_TrafficBrakeFeed{}, m_TrafficThrottleFeed{}, m_LastThrottleRequest{};
+		float m_LaneOffset{}, m_RequestedLaneOffset{};
+		float m_DriverThrottle{};
 		bool m_AutoPlay{};
 		int								m_AutoPlayTestProfile{};
 		float							m_AutoPlayThrottleCap = 1.0f;
@@ -212,24 +215,28 @@ class Car : public GameObject
 		void SetDrivingAssists(bool abs, bool tcs, bool esc) { m_AbsEnabled = abs; m_TcsEnabled = tcs; m_EscEnabled = esc; }
 		void SetAutoPlayTestProfile(int profile) { m_AutoPlayTestProfile = profile; }
 		void SetAutoPlayThrottleCap(float cap) { m_AutoPlayThrottleCap = cap; }
-		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
+		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DriverThrottle = 0; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
-		void SetRival(Vector4 paint)
+		void SetRival(Vector4 paint, size_t driverIndex)
 		{
 			m_IsRival = true;
+			m_DriverIndex = driverIndex;
 			m_BodyRB.SetPaintColor(paint);
 			SetAutoPlay(true);
 		}
+		void SetGridLaneOffset(float offset) { m_LaneOffset = m_RequestedLaneOffset = offset; }
+		float GetLaneOffset() const { return m_LaneOffset; }
 		void SetTrafficSpeedLimit(float speed)
 		{
 			m_TrafficSpeedLimit = speed;
-			if (speed >= 1000.0f) m_TrafficBrakeFeed = m_TrafficThrottleFeed = 0;
+			if (speed >= 1000.0f) m_TrafficBrakeFeed = m_TrafficThrottleFeed = m_RequestedLaneOffset = 0;
 		}
-		void SetTrafficControl(float speed, float brake, float throttle)
+		void SetTrafficControl(float speed, float brake, float throttle, float laneOffset)
 		{
 			m_TrafficSpeedLimit = speed;
 			m_TrafficBrakeFeed = brake;
 			m_TrafficThrottleFeed = throttle;
+			m_RequestedLaneOffset = laneOffset;
 		}
 		float GetBrakeRequest() const { return m_Brake; }
 		float GetThrottleRequest() const { return m_LastThrottleRequest; }

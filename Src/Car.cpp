@@ -169,6 +169,8 @@ Car::~Car()
 void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 {
 	m_AutoLineIndex = -1;
+	m_LaneOffset = m_RequestedLaneOffset = 0;
+	m_DriverThrottle = 0;
 	m_TcsActive = false;
 	m_TcsThrottleLimit = 1.0f;
 	m_TcsIntegral = 0.0f;
@@ -494,28 +496,34 @@ void Car::Update( bool Control, bool Input, float dt )
 			m_AutoLineIndex = (int)nearest;
 
 			const float speed = m_BodyRB.GetVelocity().Length();
+			const AutoPlay::RaceDriverProfile driver = AutoPlay::RaceDriver(m_DriverIndex);
+			const float laneStep = fminf(3.0f, 0.8f + speed * 0.065f) * dt;
+			m_LaneOffset += fmaxf(-laneStep, fminf(laneStep, m_RequestedLaneOffset - m_LaneOffset));
 			const Vector3 rear = (m_TireRLRB.GetPosition() + m_TireRRRB.GetPosition()) * 0.5f;
 			const Vector3 front = (m_TireFLRB.GetPosition() + m_TireFRRB.GetPosition()) * 0.5f;
 			const Vector3 velocity = m_BodyRB.GetVelocity();
 			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
 				(front - rear).Length(), speed, m_ActiveSteeringGearRatio,
-				m_BodyRB.GetAngularVelocityWorld().Y);
+				m_BodyRB.GetAngularVelocityWorld().Y, m_LaneOffset, driver.SteeringReach);
 			const float currentSteering = -m_SteeringAngle * m_ActiveSteeringGearRatio
 				/ AutoPlay::SteeringWheelHalfRangeRadians;
 			m_TargetSteering = targetSteering;
 			inputState.Steering = AutoPlay::SmoothSteering(currentSteering, targetSteering, dt, speed);
 			// Allow for the proportional brake input to build up.
-			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity)
+			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity,
+				m_LaneOffset, driver.BrakePreview)
 				* (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 4 ? 0.65f : 1.0f);
 			const float limitedTargetSpeed = fminf(targetSpeed, m_TrafficSpeedLimit);
 			m_TargetSpeed = limitedTargetSpeed;
 			const AutoPlay::Pedals pedals = AutoPlay::Longitudinal(line, nearest, speed, limitedTargetSpeed);
-			inputState.Accel = pedals.Accel;
+			m_DriverThrottle = fminf(pedals.Accel, m_DriverThrottle + driver.ThrottleRate * dt);
+			inputState.Accel = m_DriverThrottle;
 			inputState.Brake = pedals.Brake;
 			if (m_TrafficBrakeFeed > 0.005f)
 			{
 				inputState.Brake = max(inputState.Brake, m_TrafficBrakeFeed);
 				inputState.Accel = 0;
+				m_DriverThrottle = 0;
 			}
 			else if (limitedTargetSpeed < targetSpeed - 0.5f && speed < limitedTargetSpeed + 0.1f
 				&& inputState.Brake == 0)

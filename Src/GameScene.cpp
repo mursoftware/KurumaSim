@@ -13,6 +13,75 @@
 #include "VehicleCollision.h"
 #include "SmokeManager.h"
 
+namespace
+{
+	struct LineLocation
+	{
+		size_t Segment{};
+		float Fraction{};
+	};
+
+	LineLocation FindLineLocation(const std::vector<RACING_LINE_POINT>& line, Vector3 position)
+	{
+		size_t nearest = 0;
+		float best = FLT_MAX;
+		for (size_t i = 0; i < line.size(); ++i)
+		{
+			const Vector3 delta = line[i].Smooth - position;
+			const float distance = delta.X * delta.X + delta.Z * delta.Z;
+			if (distance < best) { best = distance; nearest = i; }
+		}
+		LineLocation location{ nearest, 0 };
+		best = FLT_MAX;
+		for (size_t i : { (nearest + line.size() - 1) % line.size(), nearest })
+		{
+			Vector3 edge = line[(i + 1) % line.size()].Smooth - line[i].Smooth;
+			Vector3 delta = position - line[i].Smooth;
+			edge.Y = delta.Y = 0;
+			const float fraction = fminf(1, fmaxf(0, Vector3::Dot(delta, edge) / fmaxf(0.001f, edge.LengthSq())));
+			const float distance = (delta - edge * fraction).LengthSq();
+			if (distance < best) { best = distance; location = { i, fraction }; }
+		}
+		return location;
+	}
+
+	LineLocation MoveAlongLine(const std::vector<RACING_LINE_POINT>& line, LineLocation location, float distance)
+	{
+		const bool backwards = distance < 0;
+		float remaining = fabsf(distance);
+		for (size_t step = 0; step < line.size(); ++step)
+		{
+			Vector3 edge = line[(location.Segment + 1) % line.size()].Smooth - line[location.Segment].Smooth;
+			edge.Y = 0;
+			const float length = fmaxf(0.001f, edge.Length());
+			const float available = length * (backwards ? location.Fraction : 1 - location.Fraction);
+			if (remaining <= available)
+			{
+				location.Fraction += (backwards ? -remaining : remaining) / length;
+				break;
+			}
+			remaining -= available;
+			location.Segment = backwards ? (location.Segment + line.size() - 1) % line.size()
+				: (location.Segment + 1) % line.size();
+			location.Fraction = backwards ? 1.0f : 0.0f;
+		}
+		return location;
+	}
+
+	void PlaceCarOnLine(Car& car, Field& field, const std::vector<RACING_LINE_POINT>& line,
+		LineLocation location, float offset)
+	{
+		const size_t i = location.Segment, next = (i + 1) % line.size();
+		const Vector3 start = AutoPlay::PathPoint(line[i], offset);
+		const Vector3 end = AutoPlay::PathPoint(line[next], offset);
+		const Vector3 forward = end - start;
+		Vector3 position = start + forward * location.Fraction;
+		position.Y += 0.45f;
+		car.InitPositionRotation(position, atan2f(forward.X, forward.Z), &field);
+		car.SetGridLaneOffset(offset);
+	}
+}
+
 
 
 
@@ -96,10 +165,11 @@ void GameScene::Load()
 	if (m_Field->IsTsukuba() && line.size() > 32 && m_RivalsEnabled)
 	{
 		m_Rivals[0] = AddGameObject<Car>(m_SoundEnabled, true);
-		m_Rivals[0]->SetRival(Vector4(0.02f, 0.11f, 0.30f, 1.0f));
+		m_Rivals[0]->SetRival(Vector4(0.02f, 0.11f, 0.30f, 1.0f), 1);
 		m_Rivals[1] = AddGameObject<Car>(m_SoundEnabled, true);
-		m_Rivals[1]->SetRival(Vector4(0.40f, 0.25f, 0.02f, 1.0f));
-		PlaceRivals(true);
+		m_Rivals[1]->SetRival(Vector4(0.40f, 0.25f, 0.02f, 1.0f), 2);
+		PlaceStartingGrid();
+		m_Car->SetAutoPlay(true);
 	}
 
 
@@ -130,74 +200,46 @@ void GameScene::Load()
 
 
 
-void GameScene::PlaceRivals(bool alignPlayer)
+void GameScene::PlaceStartingGrid()
 {
 	m_Traffic.Reset();
 	m_TrafficCountdown = 0;
 	m_TrafficCommands = {};
 	const auto& line = m_Field->GetModel()->GetRacingLine();
 	if (line.size() <= 32) return;
-	const Vector3 player = m_Car->GetPosition();
-	size_t nearest = 0;
-	float best = FLT_MAX;
-	for (size_t i = 0; i < line.size(); ++i)
+	const LineLocation pole = FindLineLocation(line, m_Car->GetPosition());
+	// Place the patient driver on pole and the late braker behind.
+	std::array<Car*, 3> cars{ m_Rivals[1], m_Rivals[0], m_Car };
+	for (size_t i = 0; i < cars.size(); ++i)
 	{
-		Vector3 d = line[i].Smooth - player;
-		const float distance = d.X * d.X + d.Z * d.Z;
-		if (distance < best) { best = distance; nearest = i; }
+		const LineLocation slot = MoveAlongLine(line, pole, -8.5f * static_cast<float>(i));
+		const auto bounds = AutoPlay::AvailableLane(line[slot.Segment]);
+		const float center = (bounds.Min + bounds.Max) * 0.5f;
+		const float halfSpacing = fminf(1.55f, fmaxf(0, (bounds.Max - bounds.Min) * 0.5f));
+		const float offset = center + (i % 2 == 0 ? halfSpacing : -halfSpacing);
+		PlaceCarOnLine(*cars[i], *m_Field, line, slot, offset);
 	}
-	// Start each car just beyond the preceding car's bumper on the same line.
-	size_t startSegment = nearest;
-	float startFraction = 0, bestSegment = FLT_MAX;
-	for (size_t i : { (nearest + line.size() - 1) % line.size(), nearest })
-	{
-		Vector3 edge = line[(i + 1) % line.size()].Smooth - line[i].Smooth;
-		Vector3 delta = player - line[i].Smooth;
-		edge.Y = delta.Y = 0;
-		const float t = fminf(1, fmaxf(0, Vector3::Dot(delta, edge) / fmaxf(0.001f, edge.LengthSq())));
-		const float error = (delta - edge * t).LengthSq();
-		if (error < bestSegment) { bestSegment = error; startSegment = i; startFraction = t; }
-	}
-	if (alignPlayer)
-	{
-		const Vector3 forward = line[(startSegment + 1) % line.size()].Smooth - line[startSegment].Smooth;
-		Vector3 position = line[startSegment].Smooth + forward * startFraction;
-		position.Y += 0.45f;
-		m_Car->InitPositionRotation(position, atan2f(forward.X, forward.Z), m_Field);
-	}
-	// When rivals are re-enabled during a drive, put stationary cars behind
-	// a forward-moving player rather than placing an obstacle in the braking path.
-	const Vector3 startForward = line[(startSegment + 1) % line.size()].Smooth - line[startSegment].Smooth;
-	const bool behind = !alignPlayer && Vector3::Dot(m_Car->GetVelocity(), startForward) > 2.0f * startForward.Length();
-	float distanceAhead = 0;
+}
+
+void GameScene::PlaceRivals()
+{
+	m_Traffic.Reset();
+	m_TrafficCountdown = 0;
+	m_TrafficCommands = {};
+	const auto& line = m_Field->GetModel()->GetRacingLine();
+	if (line.size() <= 32) return;
+	const LineLocation start = FindLineLocation(line, m_Car->GetPosition());
+	const Vector3 forward = line[(start.Segment + 1) % line.size()].Smooth - line[start.Segment].Smooth;
+	// Rejoining stationary rivals are placed behind a moving player.
+	const bool behind = Vector3::Dot(m_Car->GetVelocity(), forward) > 2.0f * forward.Length();
+	float distance = 0;
 	for (int r = 0; r < RivalCount; ++r)
 	{
 		if (!m_Rivals[r]) continue;
 		Car* preceding = r == 0 ? m_Car : m_Rivals[r - 1];
-		distanceAhead += 0.5f * (preceding->GetBodyRB()->GetCollisionSize().Z
+		distance += 0.5f * (preceding->GetBodyRB()->GetCollisionSize().Z
 			+ m_Rivals[r]->GetBodyRB()->GetCollisionSize().Z) + 0.35f;
-		size_t i = startSegment;
-		float fraction = startFraction, remaining = distanceAhead;
-		for (size_t step = 0; step < line.size(); ++step)
-		{
-			Vector3 edge = line[(i + 1) % line.size()].Smooth - line[i].Smooth;
-			edge.Y = 0;
-			const float length = fmaxf(0.001f, edge.Length());
-			const float available = length * (behind ? fraction : 1 - fraction);
-			if (remaining <= available)
-			{
-				fraction += (behind ? -remaining : remaining) / length;
-				break;
-			}
-			remaining -= available;
-			i = behind ? (i + line.size() - 1) % line.size() : (i + 1) % line.size();
-			fraction = behind ? 1.0f : 0.0f;
-		}
-		const Vector3 forward = line[(i + 1) % line.size()].Smooth - line[i].Smooth;
-		const float yaw = atan2f(forward.X, forward.Z);
-		Vector3 position = line[i].Smooth + forward * fraction;
-		position.Y += 0.45f;
-		m_Rivals[r]->InitPositionRotation(position, yaw, m_Field);
+		PlaceCarOnLine(*m_Rivals[r], *m_Field, line, MoveAlongLine(line, start, behind ? -distance : distance), 0);
 		m_Rivals[r]->SetTrafficSpeedLimit(TrafficAvoidance::Unrestricted);
 	}
 }
@@ -216,7 +258,8 @@ void GameScene::UpdateTraffic(float dt)
 		{
 			BodyRB& body = *cars[i]->GetBodyRB();
 			const VehicleBox box = MakeVehicleBox(body, body.GetCollisionSize(), body.GetCollisionOffset());
-			vehicles[i] = { box.Center, cars[i]->GetVelocity(), box.Axis[0], box.Axis[2], box.HalfSize };
+			vehicles[i] = { box.Center, cars[i]->GetVelocity(), box.Axis[0], box.Axis[2], box.HalfSize,
+				cars[i]->IsAutoPlay(), cars[i]->GetBrakeRequest() };
 		}
 		m_Traffic.Plan(m_Field->GetModel()->GetRacingLine(), vehicles, m_TrafficCommands);
 	}
@@ -226,7 +269,7 @@ void GameScene::UpdateTraffic(float dt)
 		const auto& command = m_TrafficCommands[i];
 		Car* leader = command.Leader >= 0 ? cars[command.Leader] : nullptr;
 		cars[i]->SetTrafficControl(command.SpeedLimit, leader ? leader->GetBrakeRequest() * command.BrakeBlend : 0,
-			leader ? leader->GetThrottleRequest() * command.ThrottleBlend : 0);
+			leader ? leader->GetThrottleRequest() * command.ThrottleBlend : 0, command.LaneOffset);
 	}
 }
 
@@ -614,7 +657,8 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 		if (!traffic) return 4;
 		traffic << "time_s,contacts_01,contacts_02,contacts_12,min_clearance_01,min_clearance_02,min_clearance_12";
 		for (int i = 0; i <= RivalCount; ++i)
-			traffic << ",x_" << i << ",z_" << i << ",speed_mps_" << i << ",limit_mps_" << i;
+			traffic << ",x_" << i << ",z_" << i << ",speed_mps_" << i << ",limit_mps_" << i
+				<< ",lane_offset_" << i << ",pass_target_" << i << ",passes_" << i;
 		traffic << '\n';
 		traffic.precision(9);
 		m_TrafficContactTicks = {};
@@ -652,6 +696,8 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 		if (trafficTest == TrafficTest::Rejoin && m_RivalsEnabled && tick == 20 * physicsHz)
 			PlaceRivals();
 		UpdateTraffic(dt);
+		if (trafficTest == TrafficTest::PassCheck && tick >= 5 * physicsHz && tick < 45 * physicsHz)
+			m_Rivals[1]->SetTrafficSpeedLimit(12.0f);
 		// A telemetry-only emergency stop by the middle car tests following distance.
 		const int brakeStart = trafficTest == TrafficTest::BrakeCheck ? 12 : 45;
 		const bool brakeTest = trafficTest == TrafficTest::BrakeCheck || trafficTest == TrafficTest::LateBrakeCheck;
@@ -670,11 +716,14 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 				traffic << tick / double(physicsHz);
 				for (auto contacts : m_TrafficContactTicks) traffic << ',' << contacts;
 				for (float clearance : m_TrafficMinClearance) traffic << ',' << clearance;
-				for (Car* car : { m_Car, m_Rivals[0], m_Rivals[1] })
+				const std::array<Car*, TrafficAvoidance::VehicleCount> cars{ m_Car, m_Rivals[0], m_Rivals[1] };
+				for (size_t i = 0; i < cars.size(); ++i)
 				{
+					Car* car = cars[i];
 					const Vector3 p = car->GetPosition();
 					traffic << ',' << p.X << ',' << p.Z << ',' << car->GetVelocity().Length()
-						<< ',' << car->GetTrafficSpeedLimit();
+						<< ',' << car->GetTrafficSpeedLimit() << ',' << car->GetLaneOffset()
+						<< ',' << m_TrafficCommands[i].PassingTarget << ',' << m_Traffic.GetPassCounts()[i];
 				}
 				traffic << '\n';
 			}

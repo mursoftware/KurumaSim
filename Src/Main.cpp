@@ -46,6 +46,7 @@ struct TelemetryOptions
                 else if (mode == L"brake-check") trafficTest = GameScene::TrafficTest::BrakeCheck;
                 else if (mode == L"late-brake-check") trafficTest = GameScene::TrafficTest::LateBrakeCheck;
                 else if (mode == L"rejoin") trafficTest = GameScene::TrafficTest::Rejoin;
+				else if (mode == L"pass-check") trafficTest = GameScene::TrafficTest::PassCheck;
                 else return false;
                 continue;
             }

@@ -11,7 +11,7 @@ class GameScene : public Scene
 {
 public:
 	static constexpr int RivalCount = 2;
-	enum class TrafficTest { Normal, BrakeCheck, LateBrakeCheck, Rejoin };
+	enum class TrafficTest { Normal, BrakeCheck, LateBrakeCheck, Rejoin, PassCheck };
 
 private:
 private:
@@ -31,7 +31,8 @@ private:
 	std::array<unsigned long long, 3> m_TrafficContactTicks{};
 	std::array<float, 3> m_TrafficMinClearance{ 1000, 1000, 1000 };
 	bool m_MeasureTrafficClearance{};
-	void PlaceRivals(bool alignPlayer = false);
+	void PlaceStartingGrid();
+	void PlaceRivals();
 	void UpdateTraffic(float dt);
 	void UpdateRivals(float dt);
 	void ResolveVehicleCollisions();

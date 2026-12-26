@@ -307,7 +307,8 @@ namespace AutoPlay
 		limitBraking();
 	}
 
-	float TargetSpeed(const std::vector<RACING_LINE_POINT>& line, size_t i, Vector3 position, Vector3 velocity)
+	float TargetSpeed(const std::vector<RACING_LINE_POINT>& line, size_t i, Vector3 position, Vector3 velocity,
+		float laneOffset, float brakePreview)
 	{
 		const size_t n = line.size();
 		const size_t prev = (i + n - 1) % n, next = (i + 1) % n;
@@ -319,7 +320,8 @@ namespace AutoPlay
 		const float a = line[i].Speed, b = line[(i + 1) % n].Speed;
 		// Give the brake controller a speed-dependent preview of falling targets.
 		size_t preview = i;
-		float distance = t * line[i].Distance + fmaxf(3.0f, velocity.Length() * Tune().preview * Driver.previewScale);
+		const float previewDistance = fmaxf(3.0f, velocity.Length() * Tune().preview * Driver.previewScale * brakePreview);
+		float distance = t * line[i].Distance + previewDistance;
 		for (size_t steps = 0; steps + 1 < n && distance > line[preview].Distance; ++steps)
 		{
 			distance -= line[preview].Distance;
@@ -327,7 +329,7 @@ namespace AutoPlay
 		}
 		const float fraction = fminf(1.0f, distance / fmaxf(0.001f, line[preview].Distance));
 		const float c = line[preview].Speed, d = line[(preview + 1) % n].Speed;
-		const float planned = fminf(a + (b - a) * t, c + (d - c) * fraction);
+		float planned = fminf(a + (b - a) * t, c + (d - c) * fraction);
 
 		// Project lateral error briefly ahead, ignoring straight-line offsets.
 		const Vector3 incoming = line[i].Smooth - line[(i + n - 6) % n].Smooth;
@@ -336,12 +338,49 @@ namespace AutoPlay
 		Vector3 tangent = incoming + outgoing;
 		tangent.Y = 0;
 		const float length = fmaxf(0.01f, tangent.Length());
-		const Vector3 error = line[i].Smooth + segment * t - position - velocity * Driver.errorForecast;
+		const Vector3 path = PathPoint(line[i], laneOffset) * (1 - t)
+			+ PathPoint(line[next], laneOffset) * t;
+		const Vector3 error = path - position - velocity * Driver.errorForecast;
 		const float outside = Vector3::Cross(tangent, error).Y / length * (turn > 0 ? 1 : -1);
 		const float bend = fminf(1, fabsf(turn) / fmaxf(0.01f, incoming.Length() * outgoing.Length() * 0.08f));
 		const float departure = fabsf(Vector3::Cross(tangent, error).Y / length);
 		const float recovery = fmaxf(0.35f, 1.0f - Driver.recoveryScale * 0.18f * fmaxf(0, departure - 0.8f));
-		return planned * fminf(recovery, 1 - bend * fminf(0.16f, fmaxf(0, outside - 0.42f) * 0.12f));
+		float cornerScale = 1;
+		if (laneOffset != 0)
+		{
+			const Vector3 across = line[i].PositiveEdge - line[i].NegativeEdge;
+			const float side = Vector3::Cross(tangent, across).Y >= 0 ? 1.0f : -1.0f;
+			cornerScale = sqrtf(fmaxf(0.70f, 1 - fmaxf(0, line[i].Curvature * side * laneOffset)));
+
+			// The shifted path can bend more sharply where it meets a track edge.
+			// Preview its curvature so a passing car can brake before that bend.
+			auto advance = [&](size_t index, float distance, bool backwards)
+			{
+				for (size_t step = 0; step + 1 < n && distance > 0; ++step)
+				{
+					if (backwards) index = (index + n - 1) % n;
+					distance -= fmaxf(0.01f, line[index].Distance);
+					if (!backwards) index = (index + 1) % n;
+				}
+				return index;
+			};
+			for (float ahead : { 0.0f, 8.0f, 18.0f, 30.0f })
+			{
+				const size_t middle = advance(i, ahead, false);
+				const Vector3 a = PathPoint(line[middle], laneOffset)
+					- PathPoint(line[advance(middle, 6, true)], laneOffset);
+				const Vector3 b = PathPoint(line[advance(middle, 6, false)], laneOffset)
+					- PathPoint(line[middle], laneOffset);
+				const float curvature = 2 * fabsf(Vector3::Cross(a, b).Y)
+					/ fmaxf(0.01f, a.Length() * b.Length() * (a + b).Length());
+				const float curveSpeedSq = 0.90f * Tune().cornerG * 9.80665f / fmaxf(0.0001f, curvature);
+				const float approachSpeed = sqrtf(curveSpeedSq + 2 * 6.0f * fmaxf(0, ahead - 4));
+				cornerScale = fminf(cornerScale, approachSpeed / fmaxf(1, planned));
+			}
+			cornerScale = 1 - (1 - cornerScale) * fminf(1, fabsf(laneOffset));
+		}
+		return planned * cornerScale
+			* fminf(recovery, 1 - bend * fminf(0.16f, fmaxf(0, outside - 0.42f) * 0.12f));
 	}
 
 	float SmoothSteering(float current, float target, float dt, float speed)
@@ -354,7 +393,8 @@ namespace AutoPlay
 	}
 
 	float Steering(const std::vector<RACING_LINE_POINT>& line, size_t i,
-		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio, float yawRate)
+		Vector3 rear, Vector3 forward, float wheelbase, float speed, float ratio, float yawRate,
+		float laneOffset, float reachScale)
 	{
 		// Blend pursuit curvatures along the same smoothed path as the guide.
 		// Near samples correct drift, farther samples anticipate the next bend.
@@ -370,7 +410,8 @@ namespace AutoPlay
 			straightCurvature = fmaxf(straightCurvature, fabsf(line[ahead].BroadCurvature));
 		}
 		const float straight = fminf(1, fmaxf(0, (0.0025f - straightCurvature) / 0.002f));
-		const float reach = Driver.reachScale * fminf(32.0f, 5.5f + 0.50f * speed) + Driver.straightReach * straight;
+		const float reach = (Driver.reachScale * fminf(32.0f, 5.5f + 0.50f * speed)
+			+ Driver.straightReach * straight) * reachScale;
 		const float distances[] = { 0.65f * reach, reach, 1.45f * reach };
 		const float weights[] = { Driver.nearWeight, 0.50f, 0.50f - Driver.nearWeight };
 		const size_t n = line.size();
@@ -392,7 +433,7 @@ namespace AutoPlay
 			if (steps == n)
 				break;
 			const float t = fmaxf(0, distances[sample] - station) / fmaxf(0.001f, line[i].Distance);
-			const Vector3 start = line[i].Smooth, end = line[(i + 1) % n].Smooth;
+			const Vector3 start = PathPoint(line[i], laneOffset), end = PathPoint(line[(i + 1) % n], laneOffset);
 			Vector3 delta = start + (end - start) * t - rear;
 			delta.Y = 0;
 			if (Vector3::Dot(forward, delta) <= 0)
