@@ -267,6 +267,7 @@ void Car::SetTransmissionMode(bool automatic)
 	m_Clutch.Reset();
 	m_TorqueConverter.Reset();
 	m_ClutchRatio = automatic ? 1.0f : 0.0f;
+	m_MtShiftClutchActive = false;
 	m_ShitUp = m_ShitDown = m_AutoUpshiftPending = false;
 	m_DownshiftTime = 0.0f;
 	m_AutoShiftCooldown = 0;
@@ -693,11 +694,13 @@ void Car::Update( bool Control, bool Input, float dt )
 		//automatic clutch
 		if (inputState.ShiftDown && m_Transmission.GetGear() > 1)
 		{
+			m_MtShiftClutchActive = true;
 			m_ClutchRatio -= 15.0f * dt;
 			throttle = (1.0f - m_ClutchRatio) * 1.0f;
 		}
 		else if (inputState.ShiftUp && m_Transmission.GetGear() < m_Transmission.GetGearCount())
 		{
+			m_MtShiftClutchActive = true;
 			m_ClutchRatio -= 15.0f * dt;
 			throttle = m_ClutchRatio;
 
@@ -724,6 +727,9 @@ void Car::Update( bool Control, bool Input, float dt )
 			m_ShitDown = false;
 			m_ShitUp = false;
 		}
+
+		if (m_ClutchRatio >= 1.0f)
+			m_MtShiftClutchActive = false;
 	}
 	else
 	{
@@ -883,6 +889,7 @@ void Car::Update( bool Control, bool Input, float dt )
 		m_TcsThrottleLimit = DrivingAssists::UpdateTractionLimit(m_TcsThrottleLimit, m_Throttle,
 			tractionDemand, m_TcsIntegral, dt);
 	m_TcsActive = controlTraction && m_TcsThrottleLimit + 0.0001f < m_Throttle;
+	m_Meter.SetGear(m_Transmission.GetGear(), m_AutomaticModeActive, m_MtShiftClutchActive);
 	m_Meter.Update(dt, { m_AbsEnabled, IsAbsActive(), m_Brake > 0.0f }, { m_TcsEnabled, m_TcsActive },
 		{ m_EscEnabled, IsEscActive() });
 	const float shiftThrottleScale = m_AutomaticModeActive && m_AtShiftDuration > 0.0f && !m_AtShiftIsDown
@@ -1503,7 +1510,6 @@ void Car::DrawUI()
 
 	m_Meter.SetRPM(m_Engine.GetOutputAngularSpeed1());
 	m_Meter.SetSpeed(m_BodyRB.GetVelocity().Length());
-	m_Meter.SetGear(m_Transmission.GetGear());
 
 	m_Meter.DrawUI();
 

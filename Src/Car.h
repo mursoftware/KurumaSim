@@ -75,6 +75,7 @@ class Car : public GameObject
 
 		float		m_Throttle{};
 		float		m_ClutchRatio{};
+		bool m_MtShiftClutchActive{};
 		float		m_SteeringAngle{};
 		float		m_Brake{};
 		std::string m_CarDataPath;

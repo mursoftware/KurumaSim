@@ -14,6 +14,7 @@ Meter::Meter()
 	m_PanleTexture = RenderManager::GetInstance()->LoadTexture("Asset\\meter.dds");
 	m_NeedleTexture = RenderManager::GetInstance()->LoadTexture("Asset\\needle.dds");
 	m_NumberTexture = RenderManager::GetInstance()->LoadTexture("Asset\\number_digi.dds");
+	m_GearTexture = RenderManager::GetInstance()->LoadTexture("Asset\\gear_display.dds");
 	m_AssistTexture = RenderManager::GetInstance()->LoadTexture("Asset\\assist_indicators.dds");
 
 }
@@ -89,20 +90,25 @@ void Meter::DrawUI()
 
 
 
+	if (m_GearTexture && m_GearTexture->Resource.Get())
 	{
-		int gear = m_Gear;
-		if (gear == -1)
-			gear = 8;
+		const int displayState = m_GearDisplayState.load();
+		const bool clutchDisengaged = displayState >= GearDisplayCellCount;
+		const int displayIndex = displayState % GearDisplayCellCount;
+		const int column = displayIndex % GearDisplayColumns;
+		const int row = displayIndex / GearDisplayColumns;
+		const float cellWidth = 1.0f / GearDisplayColumns;
+		const float cellHeight = 1.0f / GearDisplayRows;
 
-		render->SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_NumberTexture->ShaderResourceView.Index);
-
+		// The first row is MT, and the second contains the AT positions.
+		render->SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_GearTexture->ShaderResourceView.Index);
 		render->DrawSprite(
-			position + Vector3(0.0, 70.0f, 0.0f),
-			Vector3(size / 9.0f, size / 4.5f, 1.0f),
+			position + Vector3(0.0f, 65.0f, 0.0f),
+			Vector3(size / 5.0f, size / 5.0f, 1.0f),
 			Vector3(0.0f, 0.0f, 0.0f),
-			Vector4(1.0f, 1.0f, 1.0f, 0.8f),
-			Vector2(gear * 0.1f, 0.0f),
-			Vector2(0.1f, 1.0f));
+			Vector4(1.0f, 1.0f, 1.0f, clutchDisengaged ? 0.3f : 0.75f),
+			Vector2(column * cellWidth, row * cellHeight),
+			Vector2(cellWidth, cellHeight));
 	}
 
 
@@ -121,10 +127,10 @@ void Meter::DrawUI()
 			speedkmph /= 10;
 
 			render->DrawSprite(
-				position + Vector3(130.0, -80.0f, 0.0f) + Vector3(-30.0f * i, 0.0f, 0.0f),
+				position + Vector3(130.0, -85.0f, 0.0f) + Vector3(-30.0f * i, 0.0f, 0.0f),
 				Vector3(size / 10.0f, size / 5.0f, 1.0f),
 				Vector3(0.0f, 0.0f, 0.0f),
-				Vector4(1.0f, 1.0f, 1.0f, 0.8f),
+				Vector4(1.0f, 1.0f, 1.0f, 0.75f),
 				Vector2(num * 0.1f, 0.0f),
 				Vector2(0.1f, 1.0f));
 		}
