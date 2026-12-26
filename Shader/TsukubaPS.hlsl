@@ -325,8 +325,6 @@ PS_OUTPUT main(PS_INPUT input)
         output.Color.rgb = (direct + indirect) * (1-.43*braking);
     }
     output.Color.a = 1;
-    float2 oldUV = input.OldPosition.xy/input.OldPosition.w * float2(.5,-.5)+.5;
-    output.Velocity.xy = (input.Position.xy/SSBufferSize.xy-oldUV)*Param.w;
-    output.Velocity.a = 1;
+    output.Velocity = TemporalMotion(input);
     return output;
 }

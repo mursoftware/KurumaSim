@@ -13,6 +13,13 @@ private:
 
 	bool m_Tsukuba{};
 	int m_CourseView{};
+	bool m_HasPreviousFrame{};
+	bool m_CameraCut = true;
+	int m_PreviousViewMode = -1;
+	int m_PreviousAAMode = -1;
+	int m_PreviousCourseView = -1;
+	float m_PreviousFocalLength = 0.0f;
+	Vector3 m_PreviousForward{};
 	Vector3 m_SavedPosition{};
 	float m_SavedFocalLength{};
 	float m_SavedFocalBlur{};

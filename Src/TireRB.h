@@ -27,10 +27,6 @@ private:
 	float		m_Radius{};
 	float		m_Width{};
 
-	Vector3		m_DrawPosition{};
-	Quaternion	m_DrawRotation{};
-	Vector3		m_OldDrawPosition{};
-	Quaternion	m_OldDrawRotation{};
 
 	static const int	BRUSHES_PER_ROW = 100;
 	static const int	BRUSH_ROW_COUNT = 5;

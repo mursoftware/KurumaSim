@@ -37,6 +37,7 @@ void EnvCamera::Update()
 void EnvCamera::PreDraw()
 {
 	m_OldViewMatrix = m_ViewMatrix;
+	m_OldDrawPosition = m_DrawPosition;
 
 	m_DrawPosition = m_Position;
 

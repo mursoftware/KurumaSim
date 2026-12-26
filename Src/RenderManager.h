@@ -220,6 +220,10 @@ struct CAMERA_CONSTANT
 	int         TemporalFrame;
 	int         EnvBufferMipLevel;
 	int         TonemapMode;
+
+	Vector2     TemporalJitterDelta;
+	int         TemporalHistoryValid;
+	float       TemporalPadding;
 };
 
 
@@ -481,6 +485,7 @@ private:
 	RESOURCE							m_ExposureBuffer{};
 
 	int									m_TemporalFrameIndex{};
+	bool m_TemporalHistoryValid = false;
 
 
 
@@ -541,6 +546,8 @@ public:
 	int GetBackBufferHeight() { return m_BackBufferHeight; }
 	//float GetSSRatio() { return m_SSRatio; }
 	int GetEnvBufferMipLevel() { return m_EnvBufferMipLevel; }
+	bool IsTemporalHistoryValid() const { return m_TemporalHistoryValid; }
+	void InvalidateTemporalHistory() { m_TemporalHistoryValid = false; }
 
 	std::mutex* GetResourceCommandMutex() { return &m_ResourceCommandMutex; }
 

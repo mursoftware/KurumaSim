@@ -39,6 +39,9 @@ protected:
 	Vector3		m_OldVelocity;
 
 	Vector3		m_DrawPosition;
+	Vector3		m_OldDrawPosition;
+	Vector2		m_TemporalJitterUV{};
+	Vector2		m_TemporalJitterDelta{};
 
 
 	int			m_ViewMode = 0;
@@ -63,7 +66,9 @@ public:
 	Matrix44 GetViewMatrix() { return m_ViewMatrix; }
 	Matrix44 GetOldViewMatrix() { return m_OldViewMatrix; }
 	Matrix44 GetProjectionMatrix() { return m_ProjectionMatrix; }
-	Matrix44 GetOldProjectionMatrix() { return m_ProjectionMatrix; }
+	Matrix44 GetOldProjectionMatrix() { return m_OldProjectionMatrix; }
+	Vector3 GetDrawPosition() { return m_DrawPosition; }
+	Vector3 GetOldDrawPosition() { return m_OldDrawPosition; }
 
 	//bool GetTSSEnable() { return m_TSSEnable && m_TSS; }
 

@@ -207,22 +207,7 @@ PS_OUTPUT main(PS_INPUT input)
     
     
 
-    //velocity vector
-    {
-		float2 oldPosition = input.OldPosition.xy;
-		oldPosition /= input.OldPosition.w;
-		oldPosition.y = -oldPosition.y;
-		oldPosition = (oldPosition + 1.0) * 0.5;
+    output.Velocity = TemporalMotion(input);
 
-		float2 newPosition = input.Position.xy;
-		newPosition.x /= SSBufferSize.x;
-		newPosition.y /= SSBufferSize.y;
-
-		float2 velocity = (newPosition - oldPosition);
-		output.Velocity.xy = velocity * Param.w;
-		output.Velocity.a = 1.0;
-	}
-
-    
 	return output;
 }

@@ -45,6 +45,10 @@ cbuffer CameraConstantBuffer : register(b1)
 	int         TemporalFrame;
 	int         EnvBufferMipLevel;
     int         TonemapMode;
+
+	float2      TemporalJitterDelta;
+	int         TemporalHistoryValid;
+	float       TemporalPadding;
 };
 
 
@@ -196,6 +200,18 @@ struct PS_INPUT
     float4 ShadowPosition[3] : SHADOW_POSITION0;
 
 };
+
+// Motion is stored in unjittered UV space. The third component is the
+// expected previous view-space depth, or zero when reprojection is invalid.
+float4 TemporalMotion(PS_INPUT input)
+{
+    float previousW = input.OldPosition.w;
+    if (TemporalHistoryValid == 0 || previousW <= 0.0001)
+        return float4(0, 0, 0, 1);
+    float2 previousUV = input.OldPosition.xy / previousW * float2(0.5, -0.5) + 0.5;
+    float2 currentUV = input.Position.xy / SSBufferSize;
+    return float4(currentUV - previousUV - TemporalJitterDelta, previousW, 1);
+}
 
 struct PS_OUTPUT
 {

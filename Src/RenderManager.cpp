@@ -810,7 +810,7 @@ void RenderManager::Initialize()
 		int height = (int)(m_SSBufferHeight);
 
 		m_VelocityBuffer.Resource = CreateTextureResource(width, height,
-			DXGI_FORMAT_R16G16_FLOAT,
+			DXGI_FORMAT_R16G16B16A16_FLOAT,
 			D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
 
 		m_VelocityBuffer.Resource->SetName(L"VelocityBuffer");
@@ -987,7 +987,7 @@ void RenderManager::Initialize()
 		DXGI_FORMAT RTVFormats[] =
 		{
 			m_HDRBufferFormat,
-			DXGI_FORMAT_R16G16_FLOAT
+			DXGI_FORMAT_R16G16B16A16_FLOAT
 		};
 
 		D3D12_RENDER_TARGET_BLEND_DESC blendDesc{};
@@ -1190,6 +1190,8 @@ void RenderManager::WaitGPU()
 
 void RenderManager::PreDraw()
 {
+	// Keep depth and resolved color on the same frame, independently of the swap chain.
+	m_TemporalFrameIndex = (m_TemporalFrameIndex + 1) % 2;
 
 
 
@@ -1219,7 +1221,7 @@ void RenderManager::PreDraw()
 
 
 
-	SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthBuffer[m_RTIndex].Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE, 0);
+	SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthBuffer[m_TemporalFrameIndex].Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE, 0);
 
 
 
@@ -1301,7 +1303,7 @@ void RenderManager::DrawEnvBegin(int Index)
 
 
 		FLOAT clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_RTIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_TemporalFrameIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 		m_GraphicsCommandList->ClearRenderTargetView(m_EnvBuffer.RTVHandleArray[Index][0], clearColor, 0, nullptr);
 
 
@@ -1309,7 +1311,7 @@ void RenderManager::DrawEnvBegin(int Index)
 		{
 			m_EnvBuffer.RTVHandleArray[Index][0],
 		};
-		m_GraphicsCommandList->OMSetRenderTargets(1, rt, false, &m_DepthBufferHandle[m_RTIndex]);
+		m_GraphicsCommandList->OMSetRenderTargets(1, rt, false, &m_DepthBufferHandle[m_TemporalFrameIndex]);
 
 
 
@@ -1451,7 +1453,7 @@ void RenderManager::DrawEnvStaticBegin(int Index)
 
 
 		FLOAT clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_RTIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_TemporalFrameIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 		m_GraphicsCommandList->ClearRenderTargetView(m_EnvStaticBuffer.RTVHandleArray[Index][0], clearColor, 0, nullptr);
 
 
@@ -1459,7 +1461,7 @@ void RenderManager::DrawEnvStaticBegin(int Index)
 		{
 			m_EnvStaticBuffer.RTVHandleArray[Index][0],
 		};
-		m_GraphicsCommandList->OMSetRenderTargets(1, rt, false, &m_DepthBufferHandle[m_RTIndex]);
+		m_GraphicsCommandList->OMSetRenderTargets(1, rt, false, &m_DepthBufferHandle[m_TemporalFrameIndex]);
 
 
 
@@ -1555,11 +1557,11 @@ void RenderManager::DrawZPrePassBegin()
 			m_VelocityBuffer.RTVHandle,
 		};
 */
-		m_GraphicsCommandList->OMSetRenderTargets(0, nullptr, false, &m_DepthBufferHandle[m_RTIndex]);
+		m_GraphicsCommandList->OMSetRenderTargets(0, nullptr, false, &m_DepthBufferHandle[m_TemporalFrameIndex]);
 
 
 		FLOAT clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_RTIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_TemporalFrameIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 		//m_GraphicsCommandList->ClearRenderTargetView(m_HDRBuffer.RTVHandleArray[0][0], clearColor, 0, nullptr);
 		//m_GraphicsCommandList->ClearRenderTargetView(m_VelocityBuffer.RTVHandle, clearColor, 0, nullptr);
 
@@ -1591,8 +1593,6 @@ void RenderManager::DrawZPrePassEnd()
 void RenderManager::DrawBegin()
 {
 
-	m_TemporalFrameIndex = (m_TemporalFrameIndex + 1) % 2;
-
 
 	{
 		m_GraphicsCommandList->RSSetViewports(1, &m_SSViewport);
@@ -1608,13 +1608,14 @@ void RenderManager::DrawBegin()
 			m_HDRBuffer.RTVHandle,
 			m_VelocityBuffer.RTVHandle,
 		};
-		m_GraphicsCommandList->OMSetRenderTargets(2, rt, false, &m_DepthBufferHandle[m_RTIndex]);
+		m_GraphicsCommandList->OMSetRenderTargets(2, rt, false, &m_DepthBufferHandle[m_TemporalFrameIndex]);
 
 
 		FLOAT clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_RTIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_TemporalFrameIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 		m_GraphicsCommandList->ClearRenderTargetView(m_HDRBuffer.RTVHandle, clearColor, 0, nullptr);
-		m_GraphicsCommandList->ClearRenderTargetView(m_VelocityBuffer.RTVHandle, clearColor, 0, nullptr);
+		const FLOAT clearVelocity[4] = { 0, 0, 0, 0 };
+		m_GraphicsCommandList->ClearRenderTargetView(m_VelocityBuffer.RTVHandle, clearVelocity, 0, nullptr);
 
 
 
@@ -1643,7 +1644,7 @@ void RenderManager::DrawEnd()
 		//SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthDummyBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 		SetResourceBarrier(m_GraphicsCommandList.Get(), m_HDRBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
 		SetResourceBarrier(m_GraphicsCommandList.Get(), m_VelocityBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthBuffer[m_RTIndex].Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthBuffer[m_TemporalFrameIndex].Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
 
 	}
 
@@ -1669,8 +1670,8 @@ void RenderManager::DrawAntiAliasing()
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_HDRBuffer.SRVIndex);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 1, m_TemporalBuffer[(m_TemporalFrameIndex + 1) % 2].SRVIndex);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 2, m_VelocityBuffer.SRVIndex);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, m_DepthBufferSRVIndex[m_RTIndex]);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 4, m_DepthBufferSRVIndex[(m_RTIndex + 1) % 2]);
+		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, m_DepthBufferSRVIndex[m_TemporalFrameIndex]);
+		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 4, m_DepthBufferSRVIndex[(m_TemporalFrameIndex + 1) % 2]);
 
 
 		D3D12_CPU_DESCRIPTOR_HANDLE rt[1] =
@@ -1686,6 +1687,7 @@ void RenderManager::DrawAntiAliasing()
 
 
 		SetResourceBarrier(m_GraphicsCommandList.Get(), m_TemporalBuffer[m_TemporalFrameIndex].Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
+		m_TemporalHistoryValid = true;
 
 	}
 
@@ -1846,7 +1848,7 @@ void RenderManager::DrawShrinkBegin()
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_EnvBuffer.SRVIndex);
 		//SetGraphicsRootDescriptorTable(5, m_HDRBuffer.SRVIndex);
 		//SetGraphicsRootDescriptorTable(5, m_IBLBuffer.SRVIndex);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 1, m_DepthBufferSRVIndex[m_RTIndex]);
+		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 1, m_DepthBufferSRVIndex[m_TemporalFrameIndex]);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, m_IBLStaticBuffer.SRVIndex);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 5, m_ShadowDepthBufferSRVIndex[0]);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 6, m_ShadowDepthBufferSRVIndex[1]);
@@ -1907,7 +1909,7 @@ void RenderManager::DrawPost()
 
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_TemporalBuffer[m_TemporalFrameIndex].SRVIndex);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 1, m_VelocityBuffer.SRVIndex);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 2, m_DepthBufferSRVIndex[m_RTIndex]);
+		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 2, m_DepthBufferSRVIndex[m_TemporalFrameIndex]);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, m_ShrinkBuffer.SRVIndex);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 4, m_ExposureBuffer.SRVIndex);
 

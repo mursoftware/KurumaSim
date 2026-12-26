@@ -469,6 +469,7 @@ void CarCamera::PreDraw()
 
 
 	m_OldViewMatrix = m_ViewMatrix;
+	m_OldDrawPosition = m_DrawPosition;
 	m_ViewMatrix = Matrix44::LookAt(m_Position, m_Target, m_Up);
 
 
@@ -547,6 +548,33 @@ void CarCamera::PreDraw()
 
 	m_ProjectionMatrix *= Matrix44::TranslateXYZ(dx, dy, 0.0f);
 
+	// Projection translation is in NDC, while motion vectors use texture UVs.
+	const Vector2 jitterUV(dx * 0.5f, -dy * 0.5f);
+	m_TemporalJitterDelta = Vector2(jitterUV.X - m_TemporalJitterUV.X, jitterUV.Y - m_TemporalJitterUV.Y);
+	m_TemporalJitterUV = jitterUV;
+	Vector3 forward = m_Target - m_Position;
+	forward.Normalize();
+	m_CameraCut = !m_HasPreviousFrame || m_PreviousViewMode != m_ViewMode
+		|| m_PreviousAAMode != m_AntiAliasng
+		|| (m_ViewMode == 6 && m_PreviousCourseView != m_CourseView)
+		|| m_FocalLength > m_PreviousFocalLength * 1.5f
+		|| m_FocalLength < m_PreviousFocalLength / 1.5f
+		|| (m_DrawPosition - m_OldDrawPosition).LengthSq() > 25.0f
+		|| Vector3::Dot(forward, m_PreviousForward) < 0.75f;
+	if (!m_HasPreviousFrame)
+	{
+		m_OldViewMatrix = m_ViewMatrix;
+		m_OldProjectionMatrix = m_ProjectionMatrix;
+		m_OldDrawPosition = m_DrawPosition;
+		m_TemporalJitterDelta = Vector2(0.0f, 0.0f);
+	}
+	m_PreviousForward = forward;
+	m_PreviousViewMode = m_ViewMode;
+	m_PreviousAAMode = m_AntiAliasng;
+	m_PreviousCourseView = m_CourseView;
+	m_PreviousFocalLength = m_FocalLength;
+	m_HasPreviousFrame = true;
+
 	
 }
 
@@ -563,7 +591,12 @@ void CarCamera::Draw()
 
 
 
+	RenderManager* render = RenderManager::GetInstance();
+	if (m_CameraCut)
+		render->InvalidateTemporalHistory();
 	CAMERA_CONSTANT constant{};
+	constant.TemporalJitterDelta = m_TemporalJitterDelta;
+	constant.TemporalHistoryValid = render->IsTemporalHistoryValid() ? 1 : 0;
 	constant.CameraPosition = { m_DrawPosition.X, m_DrawPosition.Y, m_DrawPosition.Z, 0.0f };	
 
 	constant.Exposure = std::powf(2.0f, -m_Exposure) * 10000.0f;//Luminance unit in shader is 1/10000 nit

@@ -456,11 +456,7 @@ void TireRB::PreDraw()
 	m_WorldMatrix *= GetMatrix();
 
 
-	m_OldDrawPosition = m_DrawPosition;
-	m_OldDrawRotation = m_DrawRotation;
 
-	m_DrawPosition = m_Position;
-	m_DrawRotation = m_Rotation;
 
 }
 
@@ -510,27 +506,10 @@ void TireRB::Draw(Camera* DrawCamera, int LodLevel)
 
 
 
-	Matrix44 oldWorldMatrix, transMatrix, rotMatrix;
-	{
-		Matrix44 transMatrix, rotMatrix;
-
-		oldWorldMatrix = Matrix44::Scale(-m_ScaleX, 1.0f, -m_ScaleX);
-
-		Quaternion slr = Quaternion::Slerp(m_OldDrawRotation, m_Rotation, 0.9f);
-		rotMatrix = Matrix44::RotationQuaternion(slr);
-		oldWorldMatrix = Matrix44::Multiply(oldWorldMatrix, rotMatrix);
-
-		transMatrix = Matrix44::TranslateXYZ((float)m_OldDrawPosition.X, (float)m_OldDrawPosition.Y, (float)m_OldDrawPosition.Z);
-		oldWorldMatrix = Matrix44::Multiply(oldWorldMatrix, transMatrix);
-	}
-
-
-
-
-
+	// Use the exact transform drawn in the preceding frame.
 	OBJECT_CONSTANT constant;
 	constant.WVP = Matrix44::Transpose(scale * m_WorldMatrix * view * projection);
-	constant.OldWVP = Matrix44::Transpose(scale * oldWorldMatrix * oldView * oldProjection);
+	constant.OldWVP = Matrix44::Transpose(scale * m_OldWorldMatrix * oldView * oldProjection);
 	constant.World = Matrix44::Transpose(scale * m_WorldMatrix);
 	constant.ShadowWVP[0] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView0 * shadowProjection0);
 	constant.ShadowWVP[1] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView1 * shadowProjection1);

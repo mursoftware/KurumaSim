@@ -67,14 +67,16 @@ void Sky::Draw(Camera* DrawCamera)
 	Matrix44 oldView = DrawCamera->GetOldViewMatrix();
 
 
-	Vector3 cameraPosition = DrawCamera->GetPosition();
+	Vector3 cameraPosition = DrawCamera->GetDrawPosition();
+	Vector3 oldCameraPosition = DrawCamera->GetOldDrawPosition();
 	Matrix44 trans = Matrix44::TranslateXYZ(cameraPosition.X, cameraPosition.Y, cameraPosition.Z);
+	Matrix44 oldTrans = Matrix44::TranslateXYZ(oldCameraPosition.X, oldCameraPosition.Y, oldCameraPosition.Z);
 
 
 
 	OBJECT_CONSTANT constant;
 	constant.WVP = Matrix44::Transpose(scale * m_WorldMatrix * trans * view * projection);
-	constant.OldWVP = Matrix44::Transpose(scale * m_OldWorldMatrix * trans * oldView * projection);
+	constant.OldWVP = Matrix44::Transpose(scale * m_OldWorldMatrix * oldTrans * oldView * DrawCamera->GetOldProjectionMatrix());
 	constant.World = Matrix44::Transpose(scale * m_WorldMatrix * trans);
 	constant.Param = { 0.0f, 0.0f, 0.4f, 1.0f };
 	render->SetConstant(2, &constant, sizeof(constant));
