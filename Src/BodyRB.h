@@ -39,6 +39,7 @@ private:
 
 
 	HITPOSITION m_HitPositions[12];
+	int m_ContactCount{};
 
 
 	std::unordered_map<std::string, MATERIAL> m_OverridMaterial;
@@ -55,6 +56,7 @@ public:
 	void DrawDebug();
 
 	void SetBrakeLamp(bool BrakeLamp) { m_BrakeLamp = BrakeLamp; }
+	int GetContactCount() const { return m_ContactCount; }
 
 	
 	TEXTURE* GetShadowTexture() { return m_ShadowTexture.get(); }

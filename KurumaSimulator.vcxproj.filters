@@ -76,6 +76,12 @@
     <ClInclude Include="Src\SportShift.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\DrivingAssists.h">
+      <Filter>Car</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\TireBrushGrip.h">
+      <Filter>Car</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Differential.h">
       <Filter>Car</Filter>
     </ClInclude>

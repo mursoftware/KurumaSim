@@ -30,7 +30,7 @@ public:
 	~GameScene();
 
 	void Load();
-	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false);
+	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false, int assists = 7, int profile = 0, int throttlePercent = 100);
 
 	void Update() override;
 	void DrawEnvStatic(int Index) override;

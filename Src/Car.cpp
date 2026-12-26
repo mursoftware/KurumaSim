@@ -7,6 +7,7 @@
 #include "GameManager.h"
 #include "RigidBody.h"
 #include "Car.h"
+#include "DrivingAssists.h"
 #include "AutoPlay.h"
 #include "Field.h"
 #include "CarCamera.h"
@@ -163,6 +164,7 @@ void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 	m_AutoLineIndex = -1;
 	m_TcsActive = false;
 	m_TcsThrottleLimit = 1.0f;
+	m_TcsIntegral = 0.0f;
 	for (float& scale : m_AbsBrakeScale)
 		scale = 1.0f;
 	m_EscBrakeWheel = -1;
@@ -482,10 +484,21 @@ void Car::Update( bool Control, bool Input, float dt )
 			m_TargetSteering = targetSteering;
 			inputState.Steering = AutoPlay::SmoothSteering(currentSteering, targetSteering, dt, speed);
 			// Allow for the proportional brake input to build up.
-			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity);
+			const float targetSpeed = AutoPlay::TargetSpeed(line, nearest, position, velocity)
+				* (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 4 ? 0.65f : 1.0f);
 			m_TargetSpeed = targetSpeed;
 			inputState.Accel = max(0.0f, min(1.0f, (targetSpeed - speed) * 0.65f));
 			inputState.Brake = max(0.0f, min(1.0f, (speed - targetSpeed) * 0.55f));
+			// Telemetry profiles leave ordinary AutoPlay and manual input unchanged.
+			if (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 2 || m_AutoPlayTestProfile == 3)
+				inputState.Accel = min(inputState.Accel, 0.25f);
+			if (m_AutoPlayTestProfile == 2 || m_AutoPlayTestProfile == 5)
+			{
+				inputState.Steering = m_TargetSteering = 0.0f;
+				inputState.Accel = m_AutoPlayTestProfile == 2 ? 0.25f : 1.0f;
+				inputState.Brake = 0.0f;
+			}
+			inputState.Accel = min(inputState.Accel, m_AutoPlayThrottleCap);
 
 			inputState.ShiftDown = inputState.ShiftUp = false;
 			inputState.ShiftDownRelease = inputState.ShiftUpRelease = false;
@@ -697,8 +710,10 @@ void Car::Update( bool Control, bool Input, float dt )
 	const Vector3 velocity = m_BodyRB.GetVelocity();
 	const Vector3 omega = m_BodyRB.GetAngularVelocityWorld();
 	const Vector3 position = m_BodyRB.GetPosition();
+	// Keep the limit while the filtered throttle is still above it on pedal lift.
+	const bool tractionRequest = inputState.Accel > 0.0f || m_TcsThrottleLimit < m_Throttle;
 	const bool controlTraction = m_TcsEnabled && !bodyHeld && gearRatio != 0.0f
-		&& m_ClutchRatio > 0.0f && inputState.Accel > 0.0f && inputState.BlipThrottle < 0.0f;
+		&& m_ClutchRatio > 0.0f && tractionRequest && inputState.BlipThrottle < 0.0f;
 	const float brake = bodyHeld ? 1.0f : m_Brake;
 	const bool controlBraking = m_AbsEnabled && !bodyHeld && m_Brake > 0.0f;
 	float brakeRequests[] = { brake, brake, brake, brake };
@@ -737,12 +752,18 @@ void Car::Update( bool Control, bool Input, float dt )
 	if (m_EscBrakeWheel != previousEscWheel || m_EscBrakeWheel < 0 || controlBraking)
 		m_EscBrakeScale = 1.0f;
 	const float driveDirection = gearRatio < 0.0f ? -1.0f : 1.0f;
-	float driveSlip = 0.0f;
+	// Keep the worst signed demand. A negative value permits torque recovery.
+	float tractionDemand = -1.0f;
 	for (int i = 0; i < 4; ++i)
 	{
 		float& brakeScale = m_AbsBrakeScale[i];
 		const bool controlEscBrake = i == m_EscBrakeWheel && !controlBraking;
-		if ((!controlTraction && !controlBraking && !controlEscBrake) || !wheels[i]->IsGrounded())
+		const bool driven = controlTraction && splits[i] > 0.0f;
+		const bool wasDriven = m_TcsDriven[i];
+		m_TcsDriven[i] = driven;
+		m_TcsSlip[i] = 0.0f;
+		const bool grounded = wheels[i]->IsGrounded();
+		if ((!driven && !controlBraking && !controlEscBrake) || (!grounded && !driven))
 		{
 			brakeScale = 1.0f;
 			continue;
@@ -753,26 +774,34 @@ void Car::Update( bool Control, bool Input, float dt )
 		const Vector3 rolling = Vector3::Cross(wheel.GetMatrix().Right(), up);
 		const float roadSpeed = Vector3::Dot(wheelVelocity, rolling) / max(0.001f, rolling.Length());
 		const float treadSpeed = wheel.GetInputAngularSpeed1() * wheel.GetRadius();
-		if (controlTraction && splits[i] > 0.0f)
+		const TireBrushGrip::SlipTargets targets = wheel.GetSlipTargets();
+		if (driven)
 		{
-			// Ignore small speed differences at launch and normal rolling slip.
-			const float forwardRoadSpeed = max(0.0f, driveDirection * roadSpeed);
-			const float slip = (driveDirection * treadSpeed - forwardRoadSpeed) / max(10.0f, forwardRoadSpeed);
-			driveSlip = max(driveSlip, slip);
+			const float slip = DrivingAssists::TractionSlip(roadSpeed, treadSpeed, driveDirection);
+			m_TcsSlip[i] = slip;
+			float& filtered = m_TcsFilteredSlip[i];
+			filtered = wasDriven ? DrivingAssists::FilterTractionSlip(filtered, slip, dt) : slip;
+			// Ignore brief oscillations while still responding quickly to large wheelspin.
+			const float demand = max(DrivingAssists::TractionDemand(filtered, targets),
+				DrivingAssists::TractionDemand(slip, targets) - 1.0f);
+			tractionDemand = max(tractionDemand, demand);
+		}
+
+		if (!grounded)
+		{
+			brakeScale = 1.0f;
+			continue;
 		}
 
 		const float speed = fabsf(roadSpeed);
-		if ((controlBraking || controlEscBrake) && speed > 2.0f)
+		if ((controlBraking || controlEscBrake) && speed > DrivingAssists::BrakeMinSpeed)
 		{
-			const float signedTreadSpeed = roadSpeed < 0.0f ? -treadSpeed : treadSpeed;
-			const float slip = (speed - signedTreadSpeed) / speed;
-			// Limit braking above 15% slip and restore it as the wheel recovers.
-			const float targetScale = max(0.0f, min(1.0f, (0.30f - slip) / 0.15f));
+			const float slip = DrivingAssists::BrakeSlip(roadSpeed, treadSpeed);
 			if (controlBraking)
-				brakeScale = min(targetScale, brakeScale + 8.0f * dt);
+				brakeScale = DrivingAssists::UpdateBrakeScale(brakeScale, slip, targets, dt);
 			else
 			{
-				m_EscBrakeScale = min(targetScale, m_EscBrakeScale + 8.0f * dt);
+				m_EscBrakeScale = DrivingAssists::UpdateBrakeScale(m_EscBrakeScale, slip, targets, dt);
 				brakeRequests[i] = brake + (brakeRequests[i] - brake) * m_EscBrakeScale;
 				brakeScale = 1.0f;
 			}
@@ -787,12 +816,14 @@ void Car::Update( bool Control, bool Input, float dt )
 	if (m_EscBrakeWheel >= 0)
 		m_EscBrakeApplied = (brakeRequests[m_EscBrakeWheel] - brake) * m_AbsBrakeScale[m_EscBrakeWheel];
 	if (!controlTraction)
+	{
 		m_TcsThrottleLimit = 1.0f;
-	else if (driveSlip > 0.10f)
-		m_TcsThrottleLimit = max(0.0f, m_TcsThrottleLimit - dt * min(12.0f, 60.0f * (driveSlip - 0.10f)));
-	else if (driveSlip < 0.07f)
-		m_TcsThrottleLimit = min(1.0f, m_TcsThrottleLimit + dt * 2.5f);
-	m_TcsActive = m_TcsThrottleLimit < m_Throttle;
+		m_TcsIntegral = 0.0f;
+	}
+	else
+		m_TcsThrottleLimit = DrivingAssists::UpdateTractionLimit(m_TcsThrottleLimit, m_Throttle,
+			tractionDemand, m_TcsIntegral, dt);
+	m_TcsActive = controlTraction && m_TcsThrottleLimit + 0.0001f < m_Throttle;
 	m_Meter.Update(dt, { m_AbsEnabled, IsAbsActive(), m_Brake > 0.0f }, { m_TcsEnabled, m_TcsActive },
 		{ m_EscEnabled, IsEscActive() });
 	const float shiftThrottleScale = m_AutomaticModeActive && m_AtShiftDuration > 0.0f && !m_AtShiftIsDown
@@ -1031,7 +1062,7 @@ void Car::Update( bool Control, bool Input, float dt )
 		
 
 
-		m_EngineSound.SetState(rpm, m_Throttle);
+		m_EngineSound.SetState(rpm, m_Engine.GetThrottle());
 		m_EngineSound.SetPitch(pitch);
 		m_EngineSound.SetVolume(volume);
 
@@ -1092,9 +1123,6 @@ void Car::DrawDebug()
 		ImGui::Checkbox("ABS", &m_AbsEnabled);
 		ImGui::SameLine();
 		ImGui::TextUnformatted(IsAbsActive() ? "Active" : "Idle");
-		ImGui::Text("Brake scale: FL %.0f%%  FR %.0f%%  RL %.0f%%  RR %.0f%%",
-			100.0f * m_AbsBrakeScale[0], 100.0f * m_AbsBrakeScale[1],
-			100.0f * m_AbsBrakeScale[2], 100.0f * m_AbsBrakeScale[3]);
 
 		ImGui::Checkbox("ESC", &m_EscEnabled);
 		ImGui::SameLine();
@@ -1107,8 +1135,6 @@ void Car::DrawDebug()
 		else
 			ImGui::TextUnformatted("Idle");
 		ImGui::SliderFloat("ESC strength", &m_EscStrength, 0.0f, 50.0f, "%.2f");
-		ImGui::Text("Yaw rate: target %+.1f / actual %+.1f deg/s",
-			m_EscTargetYawRate * 180.0f / PI, m_EscYawRate * 180.0f / PI);
 
 
 		m_BodyRB.DrawDebug();
@@ -1371,5 +1397,21 @@ void Car::WriteTelemetry(std::ostream& out, Field* field)
 		<< m_Clutch.GetRequiredTorque() << ',' << m_Clutch.GetOutputTorque1() << ',' << m_Clutch.GetCapacity() << ','
 		<< (m_AutomaticModeActive ? "AT" : "MT") << ',' << m_TorqueConverter.GetLockup() << ','
 		<< m_TorqueConverter.GetSpeedRatio() << ',' << -m_TorqueConverter.GetInputTorque1() << ','
-		<< m_TorqueConverter.GetOutputTorque1() << '\n';
+		<< m_TorqueConverter.GetOutputTorque1();
+	// Positive slip denotes wheelspin, negative slip denotes braking slip.
+	TireRB* const wheels[] = { &m_TireFLRB, &m_TireFRRB, &m_TireRLRB, &m_TireRRRB };
+	const float direction = m_Transmission.GetGearRatio() < 0.0f ? -1.0f : 1.0f;
+	for (TireRB* wheel : wheels)
+	{
+		const Vector3 rolling = Vector3::Cross(wheel->GetMatrix().Right(), m_BodyRB.GetMatrix().Up());
+		const Vector3 wheelVelocity = v + Vector3::Cross(omega, wheel->GetPosition() - pos);
+		const float roadSpeed = Vector3::Dot(wheelVelocity, rolling) / max(0.001f, rolling.Length());
+		out << ',' << DrivingAssists::TractionSlip(roadSpeed,
+			wheel->GetInputAngularSpeed1() * wheel->GetRadius(), direction);
+	}
+	for (float scale : m_AbsBrakeScale) out << ',' << scale;
+	out << ',' << m_EscBrakeApplied;
+	for (TireRB* wheel : wheels) out << ',' << wheel->GetGripLoad();
+	for (TireRB* wheel : wheels) out << ',' << (wheel->IsGrounded() ? 1 : 0);
+	out << ',' << m_BodyRB.GetContactCount() << '\n';
 }

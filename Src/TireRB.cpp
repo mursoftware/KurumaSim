@@ -48,6 +48,9 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 	m_BrushDynamicFrictionRatio = GetPrivateProfileFloat(PartName, "DYNAMIC_FRICTION", FileName);
 
 	m_BrushSpringRatio = GetPrivateProfileVector3(PartName, "SPRING_RATIO", FileName) / static_cast<float>(BRUSH_ROW_COUNT);
+	m_GripProfile.Build({ m_Radius, m_BrushSpringRatio.Y * BRUSH_ROW_COUNT,
+		m_BrushSpringRatio.Z * BRUSH_ROW_COUNT, m_BrushStaticFrictionRatio,
+		m_BrushDynamicFrictionRatio, BRUSHES_PER_ROW });
 
 	m_BrushDamping = 1000.0f;
 	m_BrushDampingMax = 5000.0f;
@@ -63,6 +66,7 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 void TireRB::InitBursh()
 {
 	m_Grounded = false;
+	m_GripLoad = m_GripLateralForce = 0.0f;
 
 	const float rowWidth = m_Width / BRUSH_ROW_COUNT;
 	for (int row = 0; row < BRUSH_ROW_COUNT; row++)
@@ -115,6 +119,7 @@ void TireRB::Update(float dt, float differentialTorque)
 
 
 	float ddt = dt / 5.0f;
+	float gripLoad = 0.0f, gripLateral = 0.0f;
 	constexpr int brushesPerGroup = 10;
 	// Arc length bounds the distance from the middle brush to either end.
 	const float groupRadius = m_Radius * (brushesPerGroup / 2) * (2.0f * PI / BRUSHES_PER_ROW);
@@ -200,7 +205,7 @@ void TireRB::Update(float dt, float differentialTorque)
 					Vector3 fh = fx + fz;
 					float fhl = fh.Length();
 
-					constexpr float brushNormalForceLimit = 1000.0f / BRUSH_ROW_COUNT;
+					constexpr float brushNormalForceLimit = TireBrushGrip::NormalLimitPerSample / BRUSH_ROW_COUNT;
 					float fyl = fy.Length();
 					if (fyl > brushNormalForceLimit)
 					{
@@ -208,6 +213,7 @@ void TireRB::Update(float dt, float differentialTorque)
 						fyl = brushNormalForceLimit;
 						fy *= fyl;
 					}
+					gripLoad += fyl / 5.0f;
 					
 					if (fhl > fyl * m_BrushStaticFrictionRatio)
 					{
@@ -228,7 +234,11 @@ void TireRB::Update(float dt, float differentialTorque)
 					const Vector3 lateral = tireRight - hitNormal * Vector3::Dot(tireRight, hitNormal);
 					const float lateralSq = Vector3::Dot(lateral, lateral);
 					if (lateralSq > 1e-6f)
-						fh += lateral * ((lateralGrip - 1.0f) * Vector3::Dot(fh, lateral) / lateralSq);
+					{
+						const float lateralForce = Vector3::Dot(fh, lateral);
+						gripLateral += fabsf(lateralForce) / (5.0f * sqrtf(lateralSq));
+						fh += lateral * ((lateralGrip - 1.0f) * lateralForce / lateralSq);
+					}
 
 					AddForceWorld(hitPosition, fy + fh, ddt);
 
@@ -246,6 +256,20 @@ void TireRB::Update(float dt, float differentialTorque)
 
 
 		UpdatePositionRotation(ddt);
+	}
+	// Smooth the load estimate used by the assist thresholds across contact samples.
+	if (!m_Grounded)
+		m_GripLoad = m_GripLateralForce = 0.0f;
+	else if (m_GripLoad <= 0.0f)
+	{
+		m_GripLoad = gripLoad;
+		m_GripLateralForce = gripLateral;
+	}
+	else
+	{
+		const float blend = 1.0f - expf(-fmaxf(0.0f, dt) / 0.03f);
+		m_GripLoad += (gripLoad - m_GripLoad) * blend;
+		m_GripLateralForce += (gripLateral - m_GripLateralForce) * blend;
 	}
 
 }

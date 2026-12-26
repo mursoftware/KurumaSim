@@ -100,6 +100,10 @@ class Car : public GameObject
 		float		m_EscStrength = 50.0f;
 		bool		m_TcsActive{};
 		float		m_TcsThrottleLimit = 1.0f;
+		float		m_TcsIntegral{};
+		float		m_TcsSlip[4]{};
+		float		m_TcsFilteredSlip[4]{};
+		bool		m_TcsDriven[4]{};
 		float		m_AbsBrakeScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 		int			m_EscBrakeWheel = -1;
 		float		m_EscBrakeApplied{};
@@ -140,6 +144,8 @@ class Car : public GameObject
 		bool								m_Replay{};
 		int									m_ReplayFrame{};
 		bool								m_AutoPlay{};
+		int								m_AutoPlayTestProfile{};
+		float							m_AutoPlayThrottleCap = 1.0f;
 		int								m_AutoShiftCooldown{};
 		bool							m_AutoUpshiftPending{};
 		float							m_DownshiftTime{};
@@ -193,6 +199,9 @@ class Car : public GameObject
 
 		void SetReplay(bool Replay);
 		void SetAutomaticTransmission(bool automatic) { m_UseAutomaticTransmission = automatic; }
+		void SetDrivingAssists(bool abs, bool tcs, bool esc) { m_AbsEnabled = abs; m_TcsEnabled = tcs; m_EscEnabled = esc; }
+		void SetAutoPlayTestProfile(int profile) { m_AutoPlayTestProfile = profile; }
+		void SetAutoPlayThrottleCap(float cap) { m_AutoPlayThrottleCap = cap; }
 		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
 		void SetSoundEnable(bool SoundEnable) { m_SoundEnable = SoundEnable; }

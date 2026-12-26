@@ -2,6 +2,7 @@
 #include "RigidBody.h"
 #include "DriveTrain.h"
 #include "Model.h"
+#include "TireBrushGrip.h"
 
 
 
@@ -38,6 +39,9 @@ private:
 
 	float		m_Srip{};
 	bool		m_Grounded{};
+	float		m_GripLoad{};
+	float		m_GripLateralForce{};
+	TireBrushGrip::Profile m_GripProfile;
 
 	float		m_ScaleX{};
 
@@ -70,6 +74,8 @@ public:
 
 	float GetSrip() { return m_Srip; }
 	bool IsGrounded() const { return m_Grounded; }
+	float GetGripLoad() const { return m_GripLoad; }
+	TireBrushGrip::SlipTargets GetSlipTargets() const { return m_GripProfile.Get(m_GripLoad, m_GripLateralForce); }
 
 	bool RayHitCheck(Vector3 facePosition, Vector3 faceNormal, Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);
 

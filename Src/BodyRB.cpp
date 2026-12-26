@@ -120,6 +120,7 @@ void BodyRB::Load(const char * FileName, const char * PartName)
 
 void BodyRB::Update(float dt)
 {
+	m_ContactCount = 0;
 	GameScene* scene = (GameScene*)GameManager::GetInstance()->GetScene();
 	Field* field = scene->GetGameObject<Field>();
 
@@ -268,6 +269,7 @@ void BodyRB::Update(float dt)
 
 				if (Vector3::Dot(hitVelocity, hitNormal) < 0.0f)
 				{
+					++m_ContactCount;
 					hitDirection = hitPosition - worldPos;
 					hitLength = Vector3::Dot(hitDirection, hitNormal);
 					offset = hitNormal * hitLength;

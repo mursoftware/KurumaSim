@@ -14,6 +14,9 @@ struct TelemetryOptions
     int seconds = 75;
     int hz = 60;
     bool automatic = false;
+    int assists = 7;
+    int profile = 0;
+    int throttlePercent = 100;
 
     bool Parse(int argc, wchar_t** argv)
     {
@@ -33,8 +36,37 @@ struct TelemetryOptions
                 automatic = mode == L"at";
                 continue;
             }
+            if (key == L"--assists")
+            {
+                const std::wstring mode = argv[i + 1];
+                if (mode == L"all") assists = 7;
+                else if (mode == L"off") assists = 0;
+                else if (mode == L"abs") assists = 1;
+                else if (mode == L"tcs") assists = 2;
+                else if (mode == L"esc") assists = 4;
+                else return false;
+                continue;
+            }
+            if (key == L"--profile")
+            {
+                const std::wstring mode = argv[i + 1];
+                if (mode == L"normal") profile = 0;
+                else if (mode == L"gentle") profile = 1;
+                else if (mode == L"straight") profile = 2;
+                else if (mode == L"capped") profile = 3;
+                else if (mode == L"slow") profile = 4;
+                else if (mode == L"straight-full") profile = 5;
+                else return false;
+                continue;
+            }
             wchar_t* end = nullptr;
             const long value = wcstol(argv[i + 1], &end, 10);
+            if (key == L"--throttle-cap")
+            {
+                if (end == argv[i + 1] || *end || value < 0 || value > 100) return false;
+                throttlePercent = static_cast<int>(value);
+                continue;
+            }
             if (*end || value < 1 || value > 3600) return false;
             if (key == L"--seconds") seconds = value;
             else if (key == L"--hz" && 600 % value == 0) hz = value;
@@ -182,7 +214,8 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
         {
             GameManager simulation(true);
             return simulation.SetScene<GameScene>(false)->RunTelemetry(
-                telemetry.path.c_str(), telemetry.seconds, telemetry.hz, telemetry.automatic);
+                telemetry.path.c_str(), telemetry.seconds, telemetry.hz, telemetry.automatic,
+                telemetry.assists, telemetry.profile, telemetry.throttlePercent);
         }
         GameManager gameManager;
 
