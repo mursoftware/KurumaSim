@@ -24,7 +24,7 @@ protected:
 	float		m_LensFlare = 0.2f;
 	float		m_MotionBlur = 0.5f;
 	float		m_Vignette = 0.0f;
-	float       m_TemporalRatio = 0.9f;
+	float       m_TemporalRatio = 1.0f;
 	int         m_MotionBlurCount = 5;
 	int         m_TonemapMode = 3;
 

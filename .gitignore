@@ -25,6 +25,7 @@
 *.la
 *.a
 *.lib
+__pycache__/
 
 # Executables
 *.exe
@@ -47,3 +48,4 @@
 /AGENTS.md
 /Scripts
 /Tests
+/Validation/

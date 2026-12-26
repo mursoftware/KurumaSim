@@ -124,24 +124,25 @@ PS_OUTPUT main(PS_INPUT input)
 {
     PS_OUTPUT output = (PS_OUTPUT)0;
     float3 p = input.WorldPosition.xyz;
-    // Terrain U carries the same wear field used to distribute grass blades.
+    // Terrain U carries continuous soil coverage across both material subsets.
     bool gravel = input.TexCoord.x >= -129 && input.TexCoord.x < -117;
     bool turf = input.TexCoord.x >= -201 && input.TexCoord.x < -189;
     bool terrain = gravel || turf;
     float2 groundXZ = -p.xz - float2(36,0);
     float4 base = albedoMap.Sample(trackSampler,terrain ? groundXZ/(gravel ? 5 : 9) : input.TexCoord.xy);
     float grassMix = 0;
+    float terrainMottle = 0;
     if (terrain)
     {
-        float patch = perlinNoise2(p.xz*1.35);
-        float fleck = perlinNoise2(p.xz*8.7);
-        float band = clamp(.8 + .65*patch + .35*fleck, .35, 1.3);
-        float wear = saturate((input.TexCoord.x + (gravel ? 128 : 200))*.1);
-        float detail = 1-smoothstep(18,55,length(CameraPosition.xyz-p));
-        wear = saturate(wear + (.37*patch+.33*fleck)*detail*4*wear*(1-wear));
-        grassMix = (1-wear)*(gravel ? 1-smoothstep(0,band,input.TexCoord.y) : 1);
+        float soil = saturate((input.TexCoord.x + (gravel ? 128 : 200))*.1);
+        float patch = perlinNoise2(p.xz*.23);
+        float fleck = perlinNoise2(p.xz*1.4);
+        float aa = 1-smoothstep(.3,1.2,length(fwidth(p.xz))*1.4);
+        soil = saturate(soil+(.27*patch+.16*fleck*aa)*4*soil*(1-soil));
+        grassMix = 1-soil;
         float3 other = aggregate.Sample(trackSampler,groundXZ/(gravel ? 9 : 5)).rgb;
         base.rgb = lerp(base.rgb,other,gravel ? grassMix : 1-grassMix);
+        terrainMottle = .10*patch+.055*fleck*aa;
     }
     clip(base.a - .5);
     // BC1 transparent texels are black. Undo filtered edge darkening.
@@ -149,6 +150,19 @@ PS_OUTPUT main(PS_INPUT input)
     float3 n = normalize(input.Normal.xyz);
     float3 toEye = CameraPosition.xyz-p;
     float3 v = normalize(toEye);
+    if (terrain)
+    {
+        // A small, continuous slope adds granular relief between mesh samples.
+        float detail = (1-smoothstep(12,42,length(toEye))) *
+                       (1-smoothstep(.18,.7,length(fwidth(p.xz))*2.7));
+        [branch] if (detail > 0)
+        {
+            float h = perlinNoise2(p.xz*2.7);
+            float2 slope = (float2(perlinNoise2(p.xz*2.7+float2(.08,0)),
+                                   perlinNoise2(p.xz*2.7+float2(0,.08)))-h)/.08;
+            n = normalize(n-float3(slope.x,0,slope.y)*lerp(.19,.10,grassMix)*detail);
+        }
+    }
     float3 l = normalize(LightDirection.xyz);
     float3 h = normalize(v+l);
     float rough = terrain ? lerp(.9,.95,grassMix) : Material.BaseRoughness;
@@ -156,6 +170,7 @@ PS_OUTPUT main(PS_INPUT input)
     float braking = 0;
     // BC7_UNORM supplies raw palette values. Expand midtone contrast before lighting.
     float3 colour = lerp(base.rgb*base.rgb,base.rgb,.12) * input.Color.g;
+    if (terrain) colour *= 1+terrainMottle;
     float2 contactUV = (mul(float4(p,1),BodyW).xz * float2(1,1/1.5) + float2(-.01,.04))*.171+.5;
     float contact = saturate(carContact.Sample(clampLinear,contactUV).r);
     [unroll] for (int i = 0; i < 2; ++i)
