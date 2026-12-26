@@ -44,6 +44,14 @@ void Engine::Load(const char * FileName, const char * PartName)
 
 
 
+float Engine::GetTorqueAtRpm(float rpm) const
+{
+	constexpr int lastSample = sizeof(m_TorqueMap) / sizeof(m_TorqueMap[0]) - 1;
+	const float sample = max(0.0f, min(rpm / 500.0f, static_cast<float>(lastSample)));
+	const int lower = min(static_cast<int>(sample), lastSample - 1);
+	return m_TorqueMap[lower] + (m_TorqueMap[lower + 1] - m_TorqueMap[lower]) * (sample - lower);
+}
+
 void Engine::Update(float dt)
 {
 
@@ -60,10 +68,7 @@ void Engine::Update(float dt)
 
 
 	//Torque Map -> Torque
-	constexpr int lastSample = sizeof(m_TorqueMap) / sizeof(m_TorqueMap[0]) - 1;
-	const float sample = max(0.0f, min(rpm / 500.0f, static_cast<float>(lastSample)));
-	const int lower = min(static_cast<int>(sample), lastSample - 1);
-	const float et = m_TorqueMap[lower] + (m_TorqueMap[lower + 1] - m_TorqueMap[lower]) * (sample - lower);
+	const float et = GetTorqueAtRpm(rpm);
 
 	float mt = 0.0f;
 	if (m_OutputAngularSpeed1 > 100.0f)

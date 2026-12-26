@@ -500,7 +500,8 @@ void Car::Update( bool Control, bool Input, float dt )
 			if (m_IsRival)
 				m_RivalOffset += (m_RivalLaneOffset - m_RivalOffset) * fminf(1.0f, dt * 1.5f);
 			const float targetSteering = AutoPlay::Steering(line, nearest, rear, forward,
-				(front - rear).Length(), speed, m_ActiveSteeringGearRatio, m_IsRival ? m_RivalOffset : 0.0f);
+				(front - rear).Length(), speed, m_ActiveSteeringGearRatio,
+				m_BodyRB.GetAngularVelocityWorld().Y, m_IsRival ? m_RivalOffset : 0.0f);
 			const float currentSteering = -m_SteeringAngle * m_ActiveSteeringGearRatio
 				/ AutoPlay::SteeringWheelHalfRangeRadians;
 			m_TargetSteering = targetSteering;
@@ -510,8 +511,9 @@ void Car::Update( bool Control, bool Input, float dt )
 				* (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 4 ? 0.65f : 1.0f);
 			const float limitedTargetSpeed = m_IsRival ? fminf(targetSpeed * m_RivalSpeedScale, m_RivalTrafficSpeed) : targetSpeed;
 			m_TargetSpeed = limitedTargetSpeed;
-			inputState.Accel = max(0.0f, min(1.0f, (limitedTargetSpeed - speed) * 0.65f));
-			inputState.Brake = max(0.0f, min(1.0f, (speed - limitedTargetSpeed) * 0.55f));
+			const AutoPlay::Pedals pedals = AutoPlay::Longitudinal(line, nearest, speed, limitedTargetSpeed);
+			inputState.Accel = pedals.Accel;
+			inputState.Brake = pedals.Brake;
 			// Telemetry profiles leave ordinary AutoPlay and manual input unchanged.
 			if (m_AutoPlayTestProfile == 1 || m_AutoPlayTestProfile == 2 || m_AutoPlayTestProfile == 3)
 				inputState.Accel = min(inputState.Accel, 0.25f);
@@ -532,6 +534,20 @@ void Car::Update( bool Control, bool Input, float dt )
 				const float rpm = m_Engine.GetOutputAngularSpeed1() * 30.0f / PI;
 				const int gear = m_Transmission.GetGear();
 				const bool slowing = inputState.Brake > 0.04f;
+				bool upshift = false;
+				if (gear > 0 && gear < m_Transmission.GetGearCount())
+				{
+					// Compare wheel torque in the two gears at clutch engagement.
+					// Allow for the revs gained while the shift is being initiated.
+					const float shiftRpm = fminf(m_Engine.GetLimiter(), rpm + 150.0f);
+					const float currentRatio = m_Transmission.GetForwardRatio(gear);
+					const float nextRatio = m_Transmission.GetForwardRatio(gear + 1);
+					const float nextRpm = shiftRpm * nextRatio / currentRatio;
+					const float currentTorque = m_Engine.GetTorqueAtRpm(shiftRpm) * currentRatio;
+					const float nextTorque = m_Engine.GetTorqueAtRpm(nextRpm) * nextRatio;
+					upshift = rpm >= 4500.0f && (nextTorque > currentTorque * 1.01f
+						|| rpm >= m_Engine.GetLimiter() - 180.0f);
+				}
 				if (m_AutoShiftCooldown == 0 && !m_AutoUpshiftPending)
 				{
 					if (gear <= 0)
@@ -539,7 +555,7 @@ void Car::Update( bool Control, bool Input, float dt )
 						inputState.ShiftUpRelease = true;
 						m_AutoShiftCooldown = 55;
 					}
-					else if (m_DownshiftTime == 0 && !slowing && gear < m_Transmission.GetGearCount() && rpm > 6650.0f)
+					else if (m_DownshiftTime == 0 && !slowing && upshift)
 					{
 						m_AutoUpshiftPending = true;
 					}

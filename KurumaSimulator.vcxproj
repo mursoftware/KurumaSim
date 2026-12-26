@@ -229,6 +229,7 @@
     </ClCompile>
     <ClCompile Include="Src\BodyRB.cpp" />
     <ClCompile Include="Src\Brake.cpp" />
+    <ClCompile Include="Src\AutoPlayControl.cpp" />
     <ClCompile Include="Src\Car.cpp" />
     <ClCompile Include="Src\CarCamera.cpp" />
     <ClCompile Include="Src\CarSelectScene.cpp" />

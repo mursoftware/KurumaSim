@@ -13,6 +13,7 @@ struct TelemetryOptions
     std::wstring path;
     int seconds = 75;
     int hz = 60;
+    int physicsHz = 600;
     bool automatic = false;
     int assists = 7;
     int profile = 0;
@@ -70,9 +71,10 @@ struct TelemetryOptions
             if (*end || value < 1 || value > 3600) return false;
             if (key == L"--seconds") seconds = value;
             else if (key == L"--hz" && 600 % value == 0) hz = value;
+            else if (key == L"--physics-hz" && (value == 300 || value == 600)) physicsHz = value;
             else return false;
         }
-        return argc == 1 || !path.empty();
+        return (argc == 1 || !path.empty()) && physicsHz % hz == 0;
     }
 };
 
@@ -215,7 +217,7 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
             GameManager simulation(true);
             return simulation.SetScene<GameScene>(false, false)->RunTelemetry(
                 telemetry.path.c_str(), telemetry.seconds, telemetry.hz, telemetry.automatic,
-                telemetry.assists, telemetry.profile, telemetry.throttlePercent);
+                telemetry.assists, telemetry.profile, telemetry.throttlePercent, telemetry.physicsHz);
         }
         GameManager gameManager;
 

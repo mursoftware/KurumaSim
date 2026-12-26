@@ -213,6 +213,9 @@
     <ClCompile Include="Src\Brake.cpp">
       <Filter>Car</Filter>
     </ClCompile>
+    <ClCompile Include="Src\AutoPlayControl.cpp">
+      <Filter>Car</Filter>
+    </ClCompile>
     <ClCompile Include="Src\Car.cpp">
       <Filter>Car</Filter>
     </ClCompile>

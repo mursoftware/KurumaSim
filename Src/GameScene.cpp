@@ -528,7 +528,7 @@ void GameScene::DrawUI()
 }
 
 
-int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic, int assists, int profile, int throttlePercent)
+int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic, int assists, int profile, int throttlePercent, int physicsHz)
 {
 	if (!m_Field->IsTsukuba() || m_Field->GetModel()->GetRacingLine().size() <= 32)
 		return 3;
@@ -547,18 +547,35 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 	m_Car->SetAutoPlayThrottleCap(throttlePercent * 0.01f);
 	m_Car->SetDrivingAssists((assists & 1) != 0, (assists & 2) != 0, (assists & 4) != 0);
 	const auto& line = m_Field->GetModel()->GetRacingLine();
-	constexpr float dt = 1.0f / 600;
-	for (int tick = 1; tick <= seconds * 600; ++tick)
+	// Optional geometry export for reviewing the planned line in telemetry.
+	if (const char* linePath = std::getenv("KURUMA_AI_LINE_CSV"))
+	{
+		std::ofstream geometry(linePath, std::ios::out | std::ios::_Noreplace);
+		if (!geometry) return 4;
+		geometry << "station,x,z,positive_x,positive_z,negative_x,negative_z,original_x,original_z,speed,curvature,broad_curvature\n";
+		geometry.precision(9);
+		for (size_t i = 0; i < line.size(); ++i)
+		{
+			const auto& p = line[i];
+			geometry << i << ',' << p.Smooth.X << ',' << p.Smooth.Z << ','
+				<< p.PositiveEdge.X << ',' << p.PositiveEdge.Z << ','
+				<< p.NegativeEdge.X << ',' << p.NegativeEdge.Z << ','
+				<< p.Position.X << ',' << p.Position.Z << ',' << p.Speed << ','
+				<< p.Curvature << ',' << p.BroadCurvature << '\n';
+		}
+	}
+	const float dt = 1.0f / physicsHz;
+	for (int tick = 1; tick <= seconds * physicsHz; ++tick)
 	{
 		const Vector3 before = m_Car->GetPosition();
 		m_Car->Update(true, true, dt);
 		m_Timer.Update(line, before, m_Car->GetPosition(), dt);
-		if (tick % (600 / hz) == 0)
+		if (tick % (physicsHz / hz) == 0)
 		{
-			out << tick / 600.0 << ',' << m_Timer.Lap << ',' << m_Timer.Current << ',';
+			out << tick / double(physicsHz) << ',' << m_Timer.Lap << ',' << m_Timer.Current << ',';
 			m_Car->WriteTelemetry(out, m_Field);
 		}
-		if (tick % 600 == 0 && !out.flush()) return 5;
+		if (tick % physicsHz == 0 && !out.flush()) return 5;
 	}
 	out.close();
 	return out ? 0 : 5;

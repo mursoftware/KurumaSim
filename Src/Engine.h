@@ -33,6 +33,7 @@ public:
 	float GetOutputTorque1() override;
 	float GetInertia() const { return m_Inertia; }
 	float GetLimiter() const { return m_Limiter; }
+	float GetTorqueAtRpm(float rpm) const;
 	float GetOutputAngularSpeed1() override { return m_OutputAngularSpeed1; }
 
 
