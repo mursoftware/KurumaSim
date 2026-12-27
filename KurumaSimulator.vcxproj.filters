@@ -184,6 +184,9 @@
     <ClInclude Include="Src\ExhaustSynth.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\AutoPlay.h">
+      <Filter>Car</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ImGUI\imgui_impl_win32.cpp">
