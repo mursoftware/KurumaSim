@@ -11,6 +11,7 @@
 #include "Field.h"
 #include "Car.h"
 #include "VehicleCollision.h"
+#include "Slipstream.h"
 #include "SmokeManager.h"
 
 namespace
@@ -295,6 +296,37 @@ void GameScene::UpdateRivals(float dt)
 		if (rival) rival->Update(true, true, dt);
 }
 
+void GameScene::UpdateSlipstreams()
+{
+	if (!m_Car) return;
+	m_Car->GetBodyRB()->SetSlipstream(0.0f);
+	if (!m_RivalsEnabled) return;
+
+	const std::array<Car*, TrafficAvoidance::VehicleCount> cars{ m_Car, m_Rivals[0], m_Rivals[1] };
+	std::array<VehicleBox, TrafficAvoidance::VehicleCount> boxes{};
+	std::array<Vector3, TrafficAvoidance::VehicleCount> velocities{};
+	for (size_t i = 0; i < cars.size(); ++i)
+	{
+		if (!cars[i]) continue;
+		BodyRB& body = *cars[i]->GetBodyRB();
+		boxes[i] = MakeVehicleBox(body, body.GetCollisionSize(), body.GetCollisionOffset());
+		velocities[i] = cars[i]->GetVelocity();
+	}
+
+	// Use one snapshot for every car so update order cannot change the wake.
+	for (size_t i = 0; i < cars.size(); ++i)
+	{
+		if (!cars[i]) continue;
+		float strength = 0.0f;
+		for (size_t j = 0; j < cars.size(); ++j)
+		{
+			if (i == j || !cars[j]) continue;
+			strength = fmaxf(strength, Slipstream::Strength(boxes[i], boxes[j], velocities[j]));
+		}
+		cars[i]->GetBodyRB()->SetSlipstream(strength);
+	}
+}
+
 void GameScene::ResolveVehicleCollisions()
 {
 	if (!m_RivalsEnabled) return;
@@ -366,6 +398,7 @@ void GameScene::Update()
 
 	const Vector3 before = m_Car->GetPosition();
 	UpdateTraffic(dt);
+	UpdateSlipstreams();
 	m_Car->Update(true, true, dt);
 	UpdateRivals(dt);
 	ResolveVehicleCollisions();
@@ -673,7 +706,7 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 		traffic << "time_s,contacts_01,contacts_02,contacts_12,min_clearance_01,min_clearance_02,min_clearance_12";
 		for (int i = 0; i <= RivalCount; ++i)
 			traffic << ",x_" << i << ",z_" << i << ",speed_mps_" << i << ",limit_mps_" << i
-				<< ",lane_offset_" << i << ",pass_target_" << i << ",passes_" << i;
+				<< ",lane_offset_" << i << ",pass_target_" << i << ",passes_" << i << ",slipstream_" << i;
 		traffic << '\n';
 		traffic.precision(9);
 		m_TrafficContactTicks = {};
@@ -718,6 +751,7 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 		const bool brakeTest = trafficTest == TrafficTest::BrakeCheck || trafficTest == TrafficTest::LateBrakeCheck;
 		if (brakeTest && m_RivalsEnabled && tick >= brakeStart * physicsHz && tick < (brakeStart + 6) * physicsHz)
 			m_Rivals[0]->SetTrafficSpeedLimit(0);
+		UpdateSlipstreams();
 		m_Car->Update(true, true, dt);
 		UpdateRivals(dt);
 		ResolveVehicleCollisions();
@@ -738,7 +772,8 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 					const Vector3 p = car->GetPosition();
 					traffic << ',' << p.X << ',' << p.Z << ',' << car->GetVelocity().Length()
 						<< ',' << car->GetTrafficSpeedLimit() << ',' << car->GetLaneOffset()
-						<< ',' << m_TrafficCommands[i].PassingTarget << ',' << m_Traffic.GetPassCounts()[i];
+						<< ',' << m_TrafficCommands[i].PassingTarget << ',' << m_Traffic.GetPassCounts()[i]
+						<< ',' << car->GetBodyRB()->GetSlipstream();
 				}
 				traffic << '\n';
 			}
