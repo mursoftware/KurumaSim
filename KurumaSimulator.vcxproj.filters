@@ -383,5 +383,8 @@
     <FxCompile Include="Shader\Noise.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <FxCompile Include="Shader\TsukubaPS.hlsl" />
+    <FxCompile Include="Shader\TsukubaCapturePS.hlsl" />
+    <FxCompile Include="Shader\TsukubaDepthPS.hlsl" />
   </ItemGroup>
 </Project>
