@@ -1,4 +1,6 @@
 
+#include "Pch.h"
+
 #include <stdio.h>
 #include <map>
 #include <cmath>
@@ -6,7 +8,6 @@
 #include <shlwapi.h>
 #pragma comment(lib, "shlwapi.lib")
 
-#include "Pch.h"
 #include "GameManager.h"
 #include "RenderManager.h"
 #include "DrawCallTimer.h"
@@ -16,6 +17,74 @@
 namespace
 {
 	constexpr float COLLISION_CELL_SIZE = 5.0f;
+
+	int ToCollisionCell(float value, float minimum, float maximum, int count)
+	{
+		const int cell = (int)((value - minimum) / (maximum - minimum) * count);
+		return max(0, min(count - 1, cell));
+	}
+
+	float MaxAbsComponent(const Vector3& value)
+	{
+		return max(fabsf(value.X), max(fabsf(value.Y), fabsf(value.Z)));
+	}
+
+	float CoefficientMagnitude(const Vector4& row)
+	{
+		return fabsf(row.X) + fabsf(row.Y) + fabsf(row.Z);
+	}
+
+	float TransformDirection(const Vector4& row, const Vector3& direction)
+	{
+		return row.X * direction.X + row.Y * direction.Y + row.Z * direction.Z;
+	}
+
+	float TransformPosition(const Vector4& row, const Vector3& position)
+	{
+		return TransformDirection(row, position) + row.W;
+	}
+
+	bool IsFiniteRow(const Vector4& row)
+	{
+		return std::isfinite(row.X) && std::isfinite(row.Y) && std::isfinite(row.Z) && std::isfinite(row.W);
+	}
+
+	void BuildBaldwinWeberTransform(COLLISION_FACE& face)
+	{
+		const Vector3 edge1 = face.Position[1] - face.Position[0];
+		const Vector3 edge2 = face.Position[2] - face.Position[0];
+		const Vector3 normal = Vector3::Cross(edge1, edge2);
+		const float determinant = Vector3::Dot(normal, face.Normal);
+		if (!(determinant > 0.0f) || !std::isfinite(determinant))
+			return;
+
+		// Invert the basis formed by the two edges and the face normal.
+		const float inverse = 1.0f / determinant;
+		const Vector3 u = Vector3::Cross(edge2, face.Normal) * inverse;
+		const Vector3 v = Vector3::Cross(face.Normal, edge1) * inverse;
+		const Vector3& w = face.Normal;
+		const Vector3& origin = face.Position[0];
+		const Vector4 rowU(u.X, u.Y, u.Z, -Vector3::Dot(u, origin));
+		const Vector4 rowV(v.X, v.Y, v.Z, -Vector3::Dot(v, origin));
+		const Vector4 rowW(w.X, w.Y, w.Z, -Vector3::Dot(w, origin));
+		if (!IsFiniteRow(rowU) || !IsFiniteRow(rowV) || !IsFiniteRow(rowW))
+			return;
+
+		const float gradient = max(CoefficientMagnitude(rowU), CoefficientMagnitude(rowV));
+		const float vertexScale = max(MaxAbsComponent(face.Position[0]),
+			max(MaxAbsComponent(face.Position[1]), MaxAbsComponent(face.Position[2])));
+		// Allow for rounding in the affine transforms near triangle edges.
+		const float tolerance = 8.0f * FLT_EPSILON * max(1.0f, gradient)
+			* max(1.0f, CoefficientMagnitude(rowW)) * (vertexScale + 8.0f);
+		if (!(tolerance > 0.0f) || tolerance >= 0.05f || !std::isfinite(tolerance))
+			return;
+
+		face.m_BaldwinWeber.m_U = rowU;
+		face.m_BaldwinWeber.m_V = rowV;
+		face.m_BaldwinWeber.m_WOffset = rowW.W;
+		face.m_BaldwinWeber.m_Tolerance = tolerance;
+		face.m_BaldwinWeber.m_MaxPointScale = vertexScale + 8.0f;
+	}
 
 	// CPU counterpart of Noise.hlsl perlinNoise2 for the Tsukuba rubber lane.
 	float RoadNoise(float x, float z)
@@ -209,7 +278,7 @@ void Model::LoadThread()
 				for (unsigned int i = model.SubsetArray[s].StartIndex; i < model.SubsetArray[s].StartIndex + model.SubsetArray[s].IndexNum; i += 3)
 					//for (unsigned int i = 0; i < model.IndexNum; i += 3)
 				{
-					COLLISION_FACE collisionFace;
+					COLLISION_FACE collisionFace{};
 
 					collisionFace.Position[0] = model.VertexArray[model.IndexArray[i + 0]].Position;
 					collisionFace.Position[0] *= m_Size;
@@ -232,11 +301,7 @@ void Model::LoadThread()
 					{
 						c /= l;
 						collisionFace.Normal = c;
-						for (int edge = 0; edge < 3; ++edge)
-						{
-							const Vector3 edgeVector = collisionFace.Position[(edge + 1) % 3] - collisionFace.Position[edge];
-							collisionFace.EdgePlaneNormal[edge] = Vector3::Cross(c, edgeVector);
-						}
+						BuildBaldwinWeberTransform(collisionFace);
 
 						const float minX = min(collisionFace.Position[0].X, min(collisionFace.Position[1].X, collisionFace.Position[2].X));
 						const float maxX = max(collisionFace.Position[0].X, max(collisionFace.Position[1].X, collisionFace.Position[2].X));
@@ -1315,15 +1380,10 @@ bool Model::VisitCollisionFaces(Vector3 lower, Vector3 upper, const Visitor& vis
 	if (!m_Loaded || !m_CollisionFace)
 		return false;
 
-	auto toCell = [](float value, float minimum, float maximum, int count)
-	{
-		int cell = (int)((value - minimum) / (maximum - minimum) * count);
-		return max(0, min(count - 1, cell));
-	};
-	const int minX = toCell(lower.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
-	const int maxX = toCell(upper.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
-	const int minZ = toCell(lower.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
-	const int maxZ = toCell(upper.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
+	const int minX = ToCollisionCell(lower.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+	const int maxX = ToCollisionCell(upper.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+	const int minZ = ToCollisionCell(lower.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
+	const int maxZ = ToCollisionCell(upper.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
 
 	for (int x = minX; x <= maxX; ++x)
 	{
@@ -1344,9 +1404,23 @@ bool Model::VisitCollisionFaces(Vector3 lower, Vector3 upper, const Visitor& vis
 	return false;
 }
 
-static bool IntersectCollisionFace(const COLLISION_FACE& face, float planeDistance,
-	Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal)
+static bool ContainsCollisionPointReference(const COLLISION_FACE& face, const Vector3& point)
 {
+	for (int i = 0; i < 3; ++i)
+	{
+		const Vector3 edge = face.Position[(i + 1) % 3] - face.Position[i];
+		const Vector3 edgeNormal = Vector3::Cross(face.Normal, edge);
+		if (Vector3::Dot(edgeNormal, point - face.Position[i]) < 0.0f)
+			return false;
+	}
+
+	return true;
+}
+
+static bool IntersectCollisionFace(const COLLISION_FACE& face, float planeDistance,
+	const Vector3& position, const Vector3& direction, Vector3* hitPosition, Vector3* hitNormal)
+{
+	// The W coordinate is the face plane. Reuse its cached distance and normal.
 	const float denominator = Vector3::Dot(face.Normal, direction);
 	if (denominator >= 0.0f)
 		return false;
@@ -1356,11 +1430,32 @@ static bool IntersectCollisionFace(const COLLISION_FACE& face, float planeDistan
 		return false;
 
 	const Vector3 point = position + direction * t;
-	for (int i = 0; i < 3; ++i)
+	const BaldwinWeberTransform& transform = face.m_BaldwinWeber;
+	const float tolerance = transform.m_Tolerance;
+	bool inside = true;
+
+	if (tolerance == 0.0f)
 	{
-		if (Vector3::Dot(face.EdgePlaneNormal[i], point - face.Position[i]) < 0.0f)
-			return false;
+		inside = ContainsCollisionPointReference(face, point);
 	}
+	else
+	{
+		const float u = TransformPosition(transform.m_U, point);
+		if (u < -tolerance)
+			return false;
+
+		const float v = TransformPosition(transform.m_V, point);
+		const float nearest = min(u, min(v, 1.0f - (u + v)));
+		if (nearest < -tolerance)
+			return false;
+
+		// Resolve edge cases with the original edge planes.
+		if (nearest <= tolerance || MaxAbsComponent(point) > transform.m_MaxPointScale)
+			inside = ContainsCollisionPointReference(face, point);
+	}
+
+	if (!inside)
+		return false;
 
 	*hitPosition = point;
 	*hitNormal = face.Normal;
@@ -1379,6 +1474,45 @@ bool Model::RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPositio
 	});
 }
 
+static bool OverlapsRayBounds(const COLLISION_FACE& face, const Vector3& lower, const Vector3& upper)
+{
+	const Vector3& a = face.Position[0];
+	const Vector3& b = face.Position[1];
+	const Vector3& c = face.Position[2];
+	return !((a.X < lower.X && b.X < lower.X && c.X < lower.X)
+		|| (a.X > upper.X && b.X > upper.X && c.X > upper.X)
+		|| (a.Y < lower.Y && b.Y < lower.Y && c.Y < lower.Y)
+		|| (a.Y > upper.Y && b.Y > upper.Y && c.Y > upper.Y)
+		|| (a.Z < lower.Z && b.Z < lower.Z && c.Z < lower.Z)
+		|| (a.Z > upper.Z && b.Z > upper.Z && c.Z > upper.Z));
+}
+
+static void AppendRayCandidate(const COLLISION_FACE& face, const Vector3& position, float extent,
+	const Vector3& lower, const Vector3& upper, std::vector<COLLISION_RAY_CANDIDATE>& candidates)
+{
+	const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
+	if (distance > 0.0f || distance < -extent || !OverlapsRayBounds(face, lower, upper))
+		return;
+
+	candidates.push_back({ &face, distance });
+}
+
+void Model::PrepareRayFaceCache(Vector3 position, float radius, std::vector<const COLLISION_FACE*>& faces) const
+{
+	faces.clear();
+	const float extent = radius + 0.001f;
+	const Vector3 lower = position - Vector3(extent, extent, extent);
+	const Vector3 upper = position + Vector3(extent, extent, extent);
+	VisitCollisionFaces(lower, upper, [&](const COLLISION_FACE& face)
+	{
+		// A moving row can approach a plane from either side of the cache center.
+		const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
+		if (fabsf(distance) <= extent && OverlapsRayBounds(face, lower, upper))
+			faces.push_back(&face);
+		return false;
+	});
+}
+
 void Model::PrepareRayCandidates(Vector3 position, float radius, std::vector<COLLISION_RAY_CANDIDATE>& candidates) const
 {
 	candidates.clear();
@@ -1388,23 +1522,47 @@ void Model::PrepareRayCandidates(Vector3 position, float radius, std::vector<COL
 	const Vector3 upper = position + Vector3(extent, extent, extent);
 	VisitCollisionFaces(lower, upper, [&](const COLLISION_FACE& face)
 	{
-		const float distance = Vector3::Dot(face.Normal, face.Position[0] - position);
-		if (distance > 0.0f || distance < -extent)
-			return false;
-
-		const Vector3& a = face.Position[0];
-		const Vector3& b = face.Position[1];
-		const Vector3& c = face.Position[2];
-		if ((a.X < lower.X && b.X < lower.X && c.X < lower.X)
-			|| (a.X > upper.X && b.X > upper.X && c.X > upper.X)
-			|| (a.Y < lower.Y && b.Y < lower.Y && c.Y < lower.Y)
-			|| (a.Y > upper.Y && b.Y > upper.Y && c.Y > upper.Y)
-			|| (a.Z < lower.Z && b.Z < lower.Z && c.Z < lower.Z)
-			|| (a.Z > upper.Z && b.Z > upper.Z && c.Z > upper.Z))
-			return false;
-
-		candidates.push_back({ &face, distance });
+		AppendRayCandidate(face, position, extent, lower, upper, candidates);
 		return false;
+	});
+}
+
+void Model::PrepareRayCandidates(Vector3 position, float radius, const std::vector<const COLLISION_FACE*>& faces,
+	std::vector<COLLISION_RAY_CANDIDATE>& candidates) const
+{
+	candidates.clear();
+	if (!m_Loaded || !m_CollisionFace || m_CollisionDevideX <= 0 || m_CollisionDevideZ <= 0)
+		return;
+
+	const float extent = radius + 0.001f;
+	const Vector3 lower = position - Vector3(extent, extent, extent);
+	const Vector3 upper = position + Vector3(extent, extent, extent);
+	const int minX = ToCollisionCell(lower.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+	const int maxX = ToCollisionCell(upper.X, m_BBMinX, m_BBMaxX, m_CollisionDevideX);
+	const int minZ = ToCollisionCell(lower.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
+	const int maxZ = ToCollisionCell(upper.Z, m_BBMinZ, m_BBMaxZ, m_CollisionDevideZ);
+
+	for (const COLLISION_FACE* face : faces)
+	{
+		if (face->CellMaxX < minX || face->CellMinX > maxX || face->CellMaxZ < minZ || face->CellMinZ > maxZ)
+			continue;
+		AppendRayCandidate(*face, position, extent, lower, upper, candidates);
+	}
+
+	// Keep the grid traversal order, which determines the first reported hit.
+	std::sort(candidates.begin(), candidates.end(), [&](const COLLISION_RAY_CANDIDATE& a, const COLLISION_RAY_CANDIDATE& b)
+	{
+		const int ax = max(minX, a.Face->CellMinX);
+		const int bx = max(minX, b.Face->CellMinX);
+		if (ax != bx)
+			return ax < bx;
+
+		const int az = max(minZ, a.Face->CellMinZ);
+		const int bz = max(minZ, b.Face->CellMinZ);
+		if (az != bz)
+			return az < bz;
+
+		return a.Face < b.Face;
 	});
 }
 

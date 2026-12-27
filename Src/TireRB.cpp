@@ -130,8 +130,11 @@ void TireRB::Update(float dt, float differentialTorque)
 	float ddt = dt / 5.0f;
 	float gripLoad = 0.0f, gripLateral = 0.0f;
 	constexpr int brushesPerGroup = 10;
+	constexpr float cachePadding = 0.1f;
 	// Arc length bounds the distance from the middle brush to either end.
 	const float groupRadius = m_Radius * (brushesPerGroup / 2) * (2.0f * PI / BRUSHES_PER_ROW);
+	Vector3 cacheCenter{};
+	bool cacheValid = false;
 
 	for (int d = 0; d < 5; d++)
 	{
@@ -145,11 +148,21 @@ void TireRB::Update(float dt, float differentialTorque)
 		const float roundoff = 8.0f * FLT_EPSILON * (fabsf(position.X) + fabsf(position.Y)
 			+ fabsf(position.Z) + m_Width + m_Radius + 1.0f);
 
+		// Reuse the spatial search while all rows remain inside the cached volume.
+		const Vector3 cacheOffset = position - cacheCenter;
+		if (!cacheValid || Vector3::Dot(cacheOffset, cacheOffset) > cachePadding * cachePadding)
+		{
+			cacheCenter = position;
+			const float cacheRadius = m_Radius + fabsf(m_Width) * 0.5f + cachePadding + 0.002f + roundoff;
+			road->PrepareRayFaceCache(cacheCenter, cacheRadius, m_RayFaceCache);
+			cacheValid = true;
+		}
+
 		for (int row = 0; row < BRUSH_ROW_COUNT; ++row)
 		{
 			TIRE_BRUSH* const brushes = m_Brush + row * BRUSHES_PER_ROW;
 			const Vector3 rowCenter = position + tireRight * brushes[0].Position.X;
-			road->PrepareRayCandidates(rowCenter, m_Radius, m_RayCandidates);
+			road->PrepareRayCandidates(rowCenter, m_Radius, m_RayFaceCache, m_RayCandidates);
 			bool groupMayHit = false;
 			for (int i = 0; i < BRUSHES_PER_ROW; ++i)
 			{
