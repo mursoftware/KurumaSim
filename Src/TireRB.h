@@ -39,7 +39,8 @@ private:
 	bool		m_Grounded{};
 	float		m_GripLoad{};
 	float		m_GripLateralForce{};
-	TireBrushGrip::Profile m_GripProfile;
+	std::array<float, RoadSurfaceCount> m_SurfaceLoads{};
+	std::array<TireBrushGrip::Profile, RoadSurfaceCount> m_GripProfiles;
 
 	float		m_ScaleX{};
 
@@ -74,7 +75,7 @@ public:
 	float GetSrip() { return m_Srip; }
 	bool IsGrounded() const { return m_Grounded; }
 	float GetGripLoad() const { return m_GripLoad; }
-	TireBrushGrip::SlipTargets GetSlipTargets() const { return m_GripProfile.Get(m_GripLoad, m_GripLateralForce); }
+	TireBrushGrip::SlipTargets GetSlipTargets() const;
 
 	bool RayHitCheck(Vector3 facePosition, Vector3 faceNormal, Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);
 

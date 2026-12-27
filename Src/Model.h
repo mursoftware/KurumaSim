@@ -5,6 +5,7 @@
 
 #include "RenderManager.h"
 #include "AutoPlay.h"
+#include "RoadSurface.h"
 
 
 
@@ -90,6 +91,7 @@ struct COLLISION_FACE
 	Vector3			Position[3];
 	Vector3			Normal;
 	BaldwinWeberTransform m_BaldwinWeber{};
+	RoadSurface Surface = RoadSurface::Asphalt;
 	int				CellMinX;
 	int				CellMinZ;
 	int				CellMaxX;
@@ -178,7 +180,7 @@ public:
 	void PrepareRayCandidates(Vector3 position, float radius, const std::vector<const COLLISION_FACE*>& faces,
 		std::vector<COLLISION_RAY_CANDIDATE>& candidates) const;
 	static bool RayHitCheck(Vector3 position, Vector3 direction, const std::vector<COLLISION_RAY_CANDIDATE>& candidates,
-		Vector3* hitPosition, Vector3* hitNormal);
+		Vector3* hitPosition, Vector3* hitNormal, RoadSurface* surface = nullptr);
 
 
 	std::vector<Vector3>* GetPositionList() { return &m_PositionList; }

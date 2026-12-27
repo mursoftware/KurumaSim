@@ -91,6 +91,9 @@
     <ClInclude Include="Src\TireBrushGrip.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\RoadSurface.h">
+      <Filter>Resouce</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Differential.h">
       <Filter>Car</Filter>
     </ClInclude>

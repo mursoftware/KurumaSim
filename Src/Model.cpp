@@ -275,10 +275,12 @@ void Model::LoadThread()
 		{
 			if (model.SubsetArray[s].Name[0] == '#')
 			{
+				const RoadSurface surface = ClassifyRoadSurface(model.SubsetArray[s].Name, model.SubsetArray[s].Material.Name);
 				for (unsigned int i = model.SubsetArray[s].StartIndex; i < model.SubsetArray[s].StartIndex + model.SubsetArray[s].IndexNum; i += 3)
 					//for (unsigned int i = 0; i < model.IndexNum; i += 3)
 				{
 					COLLISION_FACE collisionFace{};
+					collisionFace.Surface = surface;
 
 					collisionFace.Position[0] = model.VertexArray[model.IndexArray[i + 0]].Position;
 					collisionFace.Position[0] *= m_Size;
@@ -1598,11 +1600,15 @@ void Model::PrepareRayCandidates(Vector3 position, float radius, const std::vect
 }
 
 bool Model::RayHitCheck(Vector3 position, Vector3 direction, const std::vector<COLLISION_RAY_CANDIDATE>& candidates,
-	Vector3* hitPosition, Vector3* hitNormal)
+	Vector3* hitPosition, Vector3* hitNormal, RoadSurface* surface)
 {
 	for (const COLLISION_RAY_CANDIDATE& candidate : candidates)
 		if (IntersectCollisionFace(*candidate.Face, candidate.PlaneDistance, position, direction, hitPosition, hitNormal))
+		{
+			if (surface)
+				*surface = candidate.Face->Surface;
 			return true;
+		}
 	return false;
 }
 

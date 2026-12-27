@@ -215,6 +215,7 @@
     <ClInclude Include="Src\SportShift.h" />
     <ClInclude Include="Src\DrivingAssists.h" />
     <ClInclude Include="Src\TireBrushGrip.h" />
+    <ClInclude Include="Src\RoadSurface.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ImGUI\imgui.cpp">

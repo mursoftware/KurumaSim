@@ -48,9 +48,13 @@ void TireRB::Load(const char* FileName, const char* PartName, float ScaleX)
 	m_BrushDynamicFrictionRatio = GetPrivateProfileFloat(PartName, "DYNAMIC_FRICTION", FileName);
 
 	m_BrushSpringRatio = GetPrivateProfileVector3(PartName, "SPRING_RATIO", FileName) / static_cast<float>(BRUSH_ROW_COUNT);
-	m_GripProfile.Build({ m_Radius, m_BrushSpringRatio.Y * BRUSH_ROW_COUNT,
-		m_BrushSpringRatio.Z * BRUSH_ROW_COUNT, m_BrushStaticFrictionRatio,
-		m_BrushDynamicFrictionRatio, BRUSHES_PER_ROW });
+	for (std::size_t i = 0; i < RoadSurfaceCount; ++i)
+	{
+		const auto& friction = RoadSurfaceFrictionScales[i];
+		m_GripProfiles[i].Build({ m_Radius, m_BrushSpringRatio.Y * BRUSH_ROW_COUNT,
+			m_BrushSpringRatio.Z * BRUSH_ROW_COUNT, m_BrushStaticFrictionRatio * friction.StaticScale,
+			m_BrushDynamicFrictionRatio * friction.SlidingScale, BRUSHES_PER_ROW });
+	}
 
 	m_BrushDamping = 1000.0f;
 	m_BrushDampingMax = 5000.0f;
@@ -67,6 +71,7 @@ void TireRB::InitBursh()
 {
 	m_Grounded = false;
 	m_GripLoad = m_GripLateralForce = 0.0f;
+	m_SurfaceLoads.fill(0.0f);
 
 	const float rowWidth = m_Width / BRUSH_ROW_COUNT;
 	for (int row = 0; row < BRUSH_ROW_COUNT; row++)
@@ -104,6 +109,28 @@ void TireRB::ApplyDriveImpulse(float impulse)
 	m_BodyRB->AddTorqueWorld(GetPosition(), GetMatrix().Right() * -impulse, 1.0f);
 }
 
+TireBrushGrip::SlipTargets TireRB::GetSlipTargets() const
+{
+	if (m_GripLoad <= 0.0f)
+		return m_GripProfiles[RoadSurfaceIndex(RoadSurface::Asphalt)].Get(0.0f, 0.0f);
+
+	// Blend assist targets by the normal load on each surface across the tread.
+	TireBrushGrip::SlipTargets result{ 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+	for (std::size_t i = 0; i < RoadSurfaceCount; ++i)
+	{
+		const float weight = m_SurfaceLoads[i] / m_GripLoad;
+		if (weight <= 0.0f)
+			continue;
+		const auto targets = m_GripProfiles[i].Get(m_GripLoad, m_GripLateralForce * weight);
+		result.brakeStart += targets.brakeStart * weight;
+		result.brakeFull += targets.brakeFull * weight;
+		result.tractionStart += targets.tractionStart * weight;
+		result.tractionRelease += targets.tractionRelease * weight;
+		result.freeDriveSlip += targets.freeDriveSlip * weight;
+	}
+	return result;
+}
+
 
 void TireRB::Update(float dt, float differentialTorque)
 {
@@ -129,6 +156,7 @@ void TireRB::Update(float dt, float differentialTorque)
 
 	float ddt = dt / 5.0f;
 	float gripLoad = 0.0f, gripLateral = 0.0f;
+	std::array<float, RoadSurfaceCount> surfaceLoads{};
 	constexpr int brushesPerGroup = 10;
 	constexpr float cachePadding = 0.1f;
 	// Arc length bounds the distance from the middle brush to either end.
@@ -184,9 +212,10 @@ void TireRB::Update(float dt, float differentialTorque)
 
 				TIRE_BRUSH& brush = brushes[i];
 				Vector3 bp;
+				RoadSurface surface = RoadSurface::Asphalt;
 				if (groupMayHit)
 					bp = Vector3::TransformCoord(matrix, brush.Position);
-				if (groupMayHit && Model::RayHitCheck(rowCenter, bp - rowCenter, m_RayCandidates, &hitPosition, &hitNormal))
+				if (groupMayHit && Model::RayHitCheck(rowCenter, bp - rowCenter, m_RayCandidates, &hitPosition, &hitNormal, &surface))
 				{
 					m_Grounded = true;
 					if (!brush.Hit)
@@ -237,10 +266,12 @@ void TireRB::Update(float dt, float differentialTorque)
 						fy *= fyl;
 					}
 					gripLoad += fyl / 5.0f;
+					surfaceLoads[RoadSurfaceIndex(surface)] += fyl / 5.0f;
 					
-					if (fhl > fyl * m_BrushStaticFrictionRatio)
+					const auto& friction = RoadSurfaceFrictionScales[RoadSurfaceIndex(surface)];
+					if (fhl > fyl * m_BrushStaticFrictionRatio * friction.StaticScale)
 					{
-						float fhld = fyl * m_BrushDynamicFrictionRatio;
+						float fhld = fyl * m_BrushDynamicFrictionRatio * friction.SlidingScale;
 						fh.Normalize();
 						fh *= fhld;
 						Vector3 fxd = tireRight * Vector3::Dot(fh, tireRight);
@@ -282,17 +313,23 @@ void TireRB::Update(float dt, float differentialTorque)
 	}
 	// Smooth the load estimate used by the assist thresholds across contact samples.
 	if (!m_Grounded)
+	{
 		m_GripLoad = m_GripLateralForce = 0.0f;
+		m_SurfaceLoads.fill(0.0f);
+	}
 	else if (m_GripLoad <= 0.0f)
 	{
 		m_GripLoad = gripLoad;
 		m_GripLateralForce = gripLateral;
+		m_SurfaceLoads = surfaceLoads;
 	}
 	else
 	{
 		const float blend = 1.0f - expf(-fmaxf(0.0f, dt) / 0.03f);
 		m_GripLoad += (gripLoad - m_GripLoad) * blend;
 		m_GripLateralForce += (gripLateral - m_GripLateralForce) * blend;
+		for (std::size_t i = 0; i < RoadSurfaceCount; ++i)
+			m_SurfaceLoads[i] += (surfaceLoads[i] - m_SurfaceLoads[i]) * blend;
 	}
 
 }
