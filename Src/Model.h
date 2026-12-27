@@ -75,11 +75,21 @@ struct MODEL
 
 
 
+struct BaldwinWeberTransform
+{
+	Vector4 m_U{};
+	Vector4 m_V{};
+	// The W row uses COLLISION_FACE::Normal for its xyz components.
+	float m_WOffset{};
+	float m_Tolerance{};
+	float m_MaxPointScale{};
+};
+
 struct COLLISION_FACE
 {
 	Vector3			Position[3];
 	Vector3			Normal;
-	Vector3			EdgePlaneNormal[3];
+	BaldwinWeberTransform m_BaldwinWeber{};
 	int				CellMinX;
 	int				CellMinZ;
 	int				CellMaxX;
@@ -162,7 +172,10 @@ public:
 
 
 	bool RayHitCheck(Vector3 position, Vector3 direction, Vector3* hitPosition, Vector3* hitNormal);
+	void PrepareRayFaceCache(Vector3 position, float radius, std::vector<const COLLISION_FACE*>& faces) const;
 	void PrepareRayCandidates(Vector3 position, float radius, std::vector<COLLISION_RAY_CANDIDATE>& candidates) const;
+	void PrepareRayCandidates(Vector3 position, float radius, const std::vector<const COLLISION_FACE*>& faces,
+		std::vector<COLLISION_RAY_CANDIDATE>& candidates) const;
 	static bool RayHitCheck(Vector3 position, Vector3 direction, const std::vector<COLLISION_RAY_CANDIDATE>& candidates,
 		Vector3* hitPosition, Vector3* hitNormal);
 

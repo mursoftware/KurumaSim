@@ -32,6 +32,7 @@ private:
 	static const int	BRUSHES_PER_ROW = 100;
 	static const int	BRUSH_ROW_COUNT = 5;
 	TIRE_BRUSH	m_Brush[BRUSH_ROW_COUNT * BRUSHES_PER_ROW];
+	std::vector<const COLLISION_FACE*> m_RayFaceCache;
 	std::vector<COLLISION_RAY_CANDIDATE> m_RayCandidates;
 
 	float		m_Srip{};
