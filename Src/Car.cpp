@@ -184,6 +184,10 @@ void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 	m_AutoShiftCooldown = 0;
 	m_AutoUpshiftPending = false;
 	m_DownshiftTime = 0;
+	for (float& energy : m_SmokeEnergy)
+		energy = 0.0f;
+	m_SmokeElapsed = 0.0;
+	m_SkidPower = 0.0f;
 	const Quaternion rotation = Quaternion::RotationAxis(Vector3(0.0f, Rotation, 0.0f));
 	auto initPose = [&](Vector3 position)
 	{
@@ -1054,46 +1058,55 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-	//Tire Smoke
-	m_SmokeInterval++;
-	if(m_SmokeInterval == 10)
+	// Emit at a fixed cadence and use the interval's friction work for opacity.
+	constexpr double smokeInterval = 1.0 / 30.0;
+	constexpr float joulesPerFullAlpha = 10000.0f;
+	constexpr float minimumSmokePower = 1000.0f;
+	constexpr float minimumSmokeEnergy = static_cast<float>(minimumSmokePower * smokeInterval);
+	float frictionEnergy = 0.0f;
+	float wheelEnergy[4]{};
+	for (int i = 0; i < 4; ++i)
 	{
-		m_SmokeInterval = 0;
-
-		SmokeManager* smokeManager = scene ? scene->GetGameObject<SmokeManager>() : nullptr;
-		if (smokeManager)
+		wheelEnergy[i] = wheels[i]->GetFrictionEnergy();
+		frictionEnergy += wheelEnergy[i];
+		if (wheelEnergy[i] > 0.0f)
+			m_SmokePosition[i] = wheels[i]->GetFrictionPosition();
+	}
+	if (dt > 0.0f)
+	{
+		double remaining = dt;
+		while (remaining > 0.0)
 		{
-			float srip;
-			Vector3 position;
-
-			srip = m_TireFLRB.GetSrip();
-			position = m_TireFLRB.GetPosition();
-			if (srip > 0.1f)
+			const double untilEmission = smokeInterval - m_SmokeElapsed;
+			const double slice = remaining < untilEmission ? remaining : untilEmission;
+			const float fraction = static_cast<float>(slice / dt);
+			for (int i = 0; i < 4; ++i)
+				m_SmokeEnergy[i] += wheelEnergy[i] * fraction;
+			remaining -= slice;
+			if (slice < untilEmission)
 			{
-				smokeManager->Create(position, min(srip * 1.0f, 1.0f));
+				m_SmokeElapsed += slice;
+				continue;
 			}
 
-			srip = m_TireFRRB.GetSrip();
-			position = m_TireFRRB.GetPosition();
-			if (srip > 0.1f)
+			m_SmokeElapsed = 0.0;
+			SmokeManager* smokeManager = scene ? scene->GetGameObject<SmokeManager>() : nullptr;
+			for (int i = 0; i < 4; ++i)
 			{
-				smokeManager->Create(position, min(srip * 1.0f, 1.0f));
-			}
-
-			srip = m_TireRLRB.GetSrip();
-			position = m_TireRLRB.GetPosition();
-			if (srip > 0.1f)
-			{
-				smokeManager->Create(position, min(srip * 1.0f, 1.0f));
-			}
-
-			srip = m_TireRRRB.GetSrip();
-			position = m_TireRRRB.GetPosition();
-			if (srip > 0.1f)
-			{
-				smokeManager->Create(position, min(srip * 1.0f, 1.0f));
+				if (smokeManager && m_SmokeEnergy[i] > minimumSmokeEnergy)
+				{
+					const float alpha = fminf(1.0f, m_SmokeEnergy[i] / joulesPerFullAlpha);
+					smokeManager->Create(m_SmokePosition[i] + Vector3(0.0f, 0.05f, 0.0f), alpha);
+				}
+				m_SmokeEnergy[i] = 0.0f;
 			}
 		}
+	}
+	if (dt > 0.0f)
+	{
+		// Smooth power for the looping sound while preserving the steady-state scale.
+		const float blend = 1.0f - expf(-dt / 0.04f);
+		m_SkidPower += (frictionEnergy / dt - m_SkidPower) * blend;
 	}
 
 
@@ -1156,11 +1169,10 @@ void Car::Update( bool Control, bool Input, float dt )
 		soundManager->SetVolume("sound\\gear.wav", m_SoundIndexGear, m_TireRLRB.GetInputAngularSpeed1() * 0.0003f * volume);
 
 
-		float sripL = (m_TireFLRB.GetSrip() + m_TireRLRB.GetSrip()) / 2.0f;
-		float sripR = (m_TireFRRB.GetSrip() + m_TireRRRB.GetSrip()) / 2.0f;
-
 		soundManager->SetPitch("sound\\brake.wav", m_SoundIndexBrake, 0.5f * pitch);
-		soundManager->SetVolume("sound\\brake.wav", m_SoundIndexBrake, (sripL + sripR) * 2.0f * volume);
+		constexpr float wattsPerUnitVolume = 400000.0f;
+		const float skidVolume = 2.0f * fminf(2.0f, m_SkidPower / wattsPerUnitVolume * volume);
+		soundManager->SetVolume("sound\\brake.wav", m_SoundIndexBrake, skidVolume, 4.0f);
 
 	}
 
@@ -1560,5 +1572,5 @@ void Car::WriteTelemetry(std::ostream& out, Field* field)
 	out << ',' << m_EscBrakeApplied;
 	for (TireRB* wheel : wheels) out << ',' << wheel->GetGripLoad();
 	for (TireRB* wheel : wheels) out << ',' << (wheel->IsGrounded() ? 1 : 0);
-	out << ',' << m_BodyRB.GetContactCount() << '\n';
+	out << ',' << m_BodyRB.GetContactCount() << ',' << m_SkidPower << '\n';
 }

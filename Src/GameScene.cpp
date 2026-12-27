@@ -744,7 +744,7 @@ int GameScene::RunTelemetry(const wchar_t* path, int seconds, int hz, bool autom
 		"target_steer_deg,steer_deg,throttle,brake,tcs_limit,clutch,gear,rpm,gear_ratio,driven_rpm,clutch_required_nm,clutch_torque_nm,clutch_capacity_nm,"
 		"transmission_mode,converter_lockup,converter_speed_ratio,converter_pump_nm,converter_turbine_nm,"
 		"slip_fl,slip_fr,slip_rl,slip_rr,abs_fl,abs_fr,abs_rl,abs_rr,esc_brake,"
-		"load_fl,load_fr,load_rl,load_rr,ground_fl,ground_fr,ground_rl,ground_rr,body_contacts\n";
+		"load_fl,load_fr,load_rl,load_rr,ground_fl,ground_fr,ground_rl,ground_rr,body_contacts,skid_power_w\n";
 	out.precision(9);
 	m_Car->SetAutoPlay(true);
 	m_Car->SetAutomaticTransmission(automatic);

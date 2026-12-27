@@ -168,7 +168,10 @@ class Car : public GameObject
 		int				m_Frame{};
 
 
-		int				m_SmokeInterval{};
+		float			m_SmokeEnergy[4]{};
+		Vector3			m_SmokePosition[4]{};
+		double			m_SmokeElapsed{};
+		float			m_SkidPower{};
 
 		int				m_LodBias{};
 		int m_RenderLod{};

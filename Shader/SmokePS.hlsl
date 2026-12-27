@@ -24,8 +24,9 @@ PS_OUTPUT2 main(PS_INPUT input)
 
 
 
-    float4 baseColorTex = float4( 1.0, 1.0, 1.0, textureDif.Sample(sampler0, input.TexCoord).a);
+    float4 baseColorTex = float4( 1.0, 1.0, 1.0, textureDif.Sample(sampler0, input.TexCoord.xy).a);
     float4 baseColor = baseColorTex * Material.BaseColor;
+    baseColor.a *= input.Color.a;
     float3 normal = normalize(input.Normal.xyz);
     float3 position = input.WorldPosition.xyz;
 

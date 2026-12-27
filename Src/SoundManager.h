@@ -61,7 +61,7 @@ class SoundManager
 		void Stop( const char* FileName, int Index);
 		void SetPitch( const char* FileName, int Index, float pitch );
 		//void SetPan(const char* FileName, int Index, float pan);
-		void SetVolume( const char* FileName, int Index, float volume );
+		void SetVolume( const char* FileName, int Index, float volume, float maxVolume = 2.0f );
 
 		SOUND* LoadData( const char* FileName );
 

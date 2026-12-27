@@ -522,13 +522,12 @@ private:
 	void SetResourceBarrier(ID3D12GraphicsCommandList* CommandList, ID3D12Resource* Resource, D3D12_RESOURCE_STATES BeforeState, D3D12_RESOURCE_STATES AfterState, unsigned int Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
 
 	ComPtr<ID3D12PipelineState> CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f);
+		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f, bool Instanced=false);
 
 
 	void DrawScreen(unsigned int Width, unsigned int Height, float Alpha=1.0f);
 
 
-	ComPtr<ID3D12Resource> CreateConstantResource(unsigned int Size);
 	ComPtr<ID3D12Resource> CreateTextureResource(unsigned int Width, unsigned int Height, DXGI_FORMAT Format, D3D12_RESOURCE_FLAGS Flags, unsigned int MipLevel=1, unsigned int ArraySize=1, const float* ClearColor=nullptr);
 
 	unsigned int CreateConstantBufferView(ID3D12Resource* Resource, unsigned int Offset, unsigned int Size);
@@ -544,12 +543,15 @@ private:
 
 
 public:
+	static constexpr UINT BackBufferCount = 2;
 
 
 
 	static RenderManager* GetInstance() { return m_Instance; }
 
 	ID3D12Device* GetDevice() { return m_Device.Get(); }
+	UINT GetBackBufferIndex() const { return m_RTIndex; }
+	ComPtr<ID3D12Resource> CreateUploadBuffer(unsigned int Size);
 	ID3D12GraphicsCommandList* GetGraphicsCommandList() { return m_GraphicsCommandList.Get(); }
 	ID3D12GraphicsCommandList* GetResourceCommandList() { return m_ResourceCommandList.Get(); }
 

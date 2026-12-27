@@ -286,10 +286,10 @@ void SoundManager::SetPitch( const char *FileName, int Index, float Pitch )
 
 
 
-void SoundManager::SetVolume( const char *FileName, int Index, float Volume )
+void SoundManager::SetVolume( const char *FileName, int Index, float Volume, float maxVolume )
 {
 	SOUND *sound = m_BufferList[FileName];
 
-	Volume = min(Volume, 2.0f);
+	Volume = min(Volume, maxVolume);
 	sound->SourceVoice[Index]->SetVolume( Volume );
 }

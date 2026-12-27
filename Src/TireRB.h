@@ -35,7 +35,8 @@ private:
 	std::vector<const COLLISION_FACE*> m_RayFaceCache;
 	std::vector<COLLISION_RAY_CANDIDATE> m_RayCandidates;
 
-	float		m_Srip{};
+	float		m_FrictionEnergy{};
+	Vector3		m_FrictionPosition{};
 	bool		m_Grounded{};
 	float		m_GripLoad{};
 	float		m_GripLateralForce{};
@@ -72,7 +73,8 @@ public:
 	void Draw(class Camera* DrawCamera, int LodLevel = 2);
 
 
-	float GetSrip() { return m_Srip; }
+	float GetFrictionEnergy() const { return m_FrictionEnergy; }
+	Vector3 GetFrictionPosition() const { return m_FrictionPosition; }
 	bool IsGrounded() const { return m_Grounded; }
 	float GetGripLoad() const { return m_GripLoad; }
 	TireBrushGrip::SlipTargets GetSlipTargets() const;

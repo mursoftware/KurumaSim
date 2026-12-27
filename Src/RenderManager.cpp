@@ -382,7 +382,7 @@ void RenderManager::Initialize()
 		swapChainDesc.OutputWindow = m_WindowHandle;
 		swapChainDesc.Windowed = m_WindowMode;
 		swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-		swapChainDesc.BufferCount = 2;
+		swapChainDesc.BufferCount = BackBufferCount;
 		swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 		swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
 		swapChainDesc.BufferDesc.RefreshRate.Numerator = 0;
@@ -649,7 +649,7 @@ void RenderManager::Initialize()
 
 	for (int i = 0; i < 2; i++)
 	{
-		m_ConstantBuffer[i] = CreateConstantResource(CONSTANT_BUFFER_STRIDE * CONSTANT_BUFFER_SIZE);
+		m_ConstantBuffer[i] = CreateUploadBuffer(CONSTANT_BUFFER_STRIDE * CONSTANT_BUFFER_SIZE);
 
 		hr = m_ConstantBuffer[i]->Map(0, nullptr, (void**)&m_ConstantBufferPointer[i]);
 		assert(SUCCEEDED(hr));
@@ -1086,7 +1086,7 @@ void RenderManager::Initialize()
 		blendDesc.LogicOpEnable = FALSE;
 		blendDesc.LogicOp = D3D12_LOGIC_OP_CLEAR;
 
-		m_PipelineState["Smoke"] = CreatePipeline("Shader\\SmokeVS.cso", "Shader\\SmokePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false);
+		m_PipelineState["Smoke"] = CreatePipeline("Shader\\SmokeVS.cso", "Shader\\SmokePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false, true, 0, false, 0.0f, true);
 	}
 
 
@@ -2400,7 +2400,7 @@ void RenderManager::SetResourceBarrier(ID3D12GraphicsCommandList* CommandList, I
 
 
 
-ComPtr<ID3D12Resource> RenderManager::CreateConstantResource(unsigned int Size)
+ComPtr<ID3D12Resource> RenderManager::CreateUploadBuffer(unsigned int Size)
 {
 
 	D3D12_HEAP_PROPERTIES properties{};
@@ -2566,7 +2566,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 {
 	std::unique_ptr<CONSTANT_BUFFER> constantBuffer = std::make_unique<CONSTANT_BUFFER>();
 
-	constantBuffer->Resource = RenderManager::GetInstance()->CreateConstantResource(Size);
+	constantBuffer->Resource = RenderManager::GetInstance()->CreateUploadBuffer(Size);
 	constantBuffer->ShaderResourceView.Index = RenderManager::GetInstance()->CreateConstantBufferView(constantBuffer->Resource.Get(), 0, Size);
 
 	return std::move(constantBuffer);
@@ -2579,7 +2579,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 
 
 ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias)
+	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced)
 {
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc{};
@@ -2638,9 +2638,11 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 		{ "POSITION", 0, DXGI_FORMAT_R16G16B16A16_SINT,		0,  0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
 		{ "NORMAL",   0, DXGI_FORMAT_R16G16_SINT,			0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
 		{ "TEXCOORD", 0, DXGI_FORMAT_R16G16_SINT,			0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "INSTANCE_DATA", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+		{ "INSTANCE_DATA", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
 	};
 	pipelineStateDesc.InputLayout.pInputElementDescs = InputElementDesc;
-	pipelineStateDesc.InputLayout.NumElements = _countof(InputElementDesc);
+	pipelineStateDesc.InputLayout.NumElements = Instanced ? _countof(InputElementDesc) : _countof(InputElementDesc) - 2;
 
 
 

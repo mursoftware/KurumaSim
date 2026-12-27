@@ -71,6 +71,8 @@ void TireRB::InitBursh()
 {
 	m_Grounded = false;
 	m_GripLoad = m_GripLateralForce = 0.0f;
+	m_FrictionEnergy = 0.0f;
+	m_FrictionPosition = Vector3{};
 	m_SurfaceLoads.fill(0.0f);
 
 	const float rowWidth = m_Width / BRUSH_ROW_COUNT;
@@ -145,7 +147,8 @@ void TireRB::Update(float dt, float differentialTorque)
 	Vector3 hitNormal;
 
 
-	m_Srip = 0.0f;
+	m_FrictionEnergy = 0.0f;
+	Vector3 frictionPositionSum{};
 
 
 
@@ -269,17 +272,17 @@ void TireRB::Update(float dt, float differentialTorque)
 					surfaceLoads[RoadSurfaceIndex(surface)] += fyl / 5.0f;
 					
 					const auto& friction = RoadSurfaceFrictionScales[RoadSurfaceIndex(surface)];
-					if (fhl > fyl * m_BrushStaticFrictionRatio * friction.StaticScale)
+					Vector3 slipCorrection{};
+					const bool sliding = fhl > fyl * m_BrushStaticFrictionRatio * friction.StaticScale;
+					if (sliding)
 					{
 						float fhld = fyl * m_BrushDynamicFrictionRatio * friction.SlidingScale;
 						fh.Normalize();
 						fh *= fhld;
 						Vector3 fxd = tireRight * Vector3::Dot(fh, tireRight);
 						Vector3 fzd = fh - fxd;
-						Vector3 srip = (fxd - fx) / m_BrushSpringRatio.X + (fzd - fz) / m_BrushSpringRatio.Z;
-						brush.HitPosition += srip;
-
-						m_Srip += srip.Length() / BRUSH_ROW_COUNT;
+						slipCorrection = (fxd - fx) / m_BrushSpringRatio.X + (fzd - fz) / m_BrushSpringRatio.Z;
+						brush.HitPosition += slipCorrection;
 					}
 
 					// Stretch the friction circle laterally after the brush slip update.
@@ -292,6 +295,17 @@ void TireRB::Update(float dt, float differentialTorque)
 						const float lateralForce = Vector3::Dot(fh, lateral);
 						gripLateral += fabsf(lateralForce) / (5.0f * sqrtf(lateralSq));
 						fh += lateral * ((lateralGrip - 1.0f) * lateralForce / lateralSq);
+					}
+
+					if (ddt > 0.0f && sliding)
+					{
+						// Friction work over the plastic brush displacement, in joules.
+						// Remove normal components so suspension motion contributes no skid energy.
+						const Vector3 slip = slipCorrection - hitNormal * Vector3::Dot(slipCorrection, hitNormal);
+						const Vector3 force = fh - hitNormal * Vector3::Dot(fh, hitNormal);
+						const float energy = fmaxf(0.0f, -Vector3::Dot(force, slip));
+						m_FrictionEnergy += energy;
+						frictionPositionSum += hitPosition * energy;
 					}
 
 					AddForceWorld(hitPosition, fy + fh, ddt);
@@ -311,6 +325,7 @@ void TireRB::Update(float dt, float differentialTorque)
 
 		UpdatePositionRotation(ddt);
 	}
+	m_FrictionPosition = m_FrictionEnergy > 0.0f ? frictionPositionSum / m_FrictionEnergy : GetPosition();
 	// Smooth the load estimate used by the assist thresholds across contact samples.
 	if (!m_Grounded)
 	{
@@ -341,7 +356,7 @@ void TireRB::DrawDebug(const char* DebugName)
 {
 	if (ImGui::Begin(DebugName))
 	{
-		//ImGui::Text("Accumulated slip: %.1f mm", m_Srip * 1000.0f);
+		ImGui::Text("Friction work this step: %.1f J", m_FrictionEnergy);
 		//ImGui::TextUnformatted("Tread: -X to +X, left to right");
 
 		float contactY = 0.0f;
