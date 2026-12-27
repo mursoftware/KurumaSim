@@ -54,6 +54,8 @@ public:
 
 	virtual void DrawEnvStatic(int Index) {}
 	virtual void DrawEnv(int Index) {}
+	virtual bool HasRearView() const { return false; }
+	virtual void DrawRearView() {}
 	virtual void DrawDepth(int Index) {}
 	virtual void DrawZPrePass() {}
 	virtual void Draw() {}

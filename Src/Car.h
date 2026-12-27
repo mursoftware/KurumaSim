@@ -192,7 +192,7 @@ class Car : public GameObject
 		void PreDraw() override;
 		int GetRenderLod(Vector3 eye);
 		void DrawDepth(class Camera* DrawCamera, int LodLevel=4, bool bodyOnly=false);
-		void Draw(class Camera* DrawCamera, int LodLevel=0);
+		void Draw(class Camera* DrawCamera, int LodLevel=0, const Matrix44* rearViewProjection=nullptr);
 		void DrawDebug() override;
 		//void DrawShadow(class Camera* DrawCamera);
 		void DrawUI() override;

@@ -439,7 +439,7 @@ void RenderManager::Initialize()
 
 	{
 		D3D12_DESCRIPTOR_HEAP_DESC descriptorHeapDesc{};
-		descriptorHeapDesc.NumDescriptors = 5;///////////////////////////////////
+		descriptorHeapDesc.NumDescriptors = 6;
 		descriptorHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
 		descriptorHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 		descriptorHeapDesc.NodeMask = 0;
@@ -497,6 +497,16 @@ void RenderManager::Initialize()
 		m_DepthBufferHandle[1] = m_DepthBufferDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 		m_DepthBufferHandle[1].ptr += m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 		m_Device->CreateDepthStencilView(m_DepthBuffer[1].Get(), &dsvDesc, m_DepthBufferHandle[1]);
+
+		// The rear view has its own depth buffer and never samples it.
+		resourceDesc.Width = RearViewWidth;
+		resourceDesc.Height = RearViewHeight;
+		hr = m_Device->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_NONE, &resourceDesc,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE, &clearValue, IID_PPV_ARGS(&m_RearViewDepth));
+		assert(SUCCEEDED(hr));
+		m_RearViewDepthHandle = m_DepthBufferDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		m_RearViewDepthHandle.ptr += 5 * m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+		m_Device->CreateDepthStencilView(m_RearViewDepth.Get(), &dsvDesc, m_RearViewDepthHandle);
 
 	}
 
@@ -697,6 +707,12 @@ void RenderManager::Initialize()
 
 	//for (int i = 0; i < 2; i++)
 	{
+		m_RearViewBuffer.Resource = CreateTextureResource(RearViewWidth, RearViewHeight,
+			m_HDRBufferFormat, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+		m_RearViewBuffer.Resource->SetName(L"RearViewBuffer");
+		m_RearViewBuffer.SRVIndex = CreateShaderResourceView(m_RearViewBuffer.Resource.Get());
+		m_RearViewBuffer.RTVHandle = CreateRenderTargetView(m_RearViewBuffer.Resource.Get());
+
 		m_IBLBuffer.Resource = CreateTextureResource(m_IBLBufferWidth, m_IBLBufferHeight,
 			m_HDRBufferFormat,
 			D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
@@ -1011,6 +1027,22 @@ void RenderManager::Initialize()
 		m_PipelineState["TsukubaCaptureWireframe"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 		m_PipelineState["Car"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["CarWireframe"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
+
+		// The mirror surfaces write color and invalidate temporal history locally.
+		blendDesc.BlendEnable = FALSE;
+		m_PipelineState["MirrorSurface"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\MirrorPS.cso",
+			RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
+
+		// The shared rear view writes a single HDR color target.
+		blendDesc.BlendEnable = TRUE;
+		m_PipelineState["RearViewSky"] = CreatePipeline("Shader\\SkyVS.cso", "Shader\\RearViewSkyPS.cso",
+			&m_HDRBufferFormat, 1, blendDesc, true, false);
+		m_PipelineState["RearViewField"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\RearViewFieldPS.cso",
+			&m_HDRBufferFormat, 1, blendDesc, true, false);
+		m_PipelineState["RearViewTsukuba"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\RearViewTsukubaPS.cso",
+			&m_HDRBufferFormat, 1, blendDesc, true, false);
+		m_PipelineState["RearViewCar"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\RearViewCarPS.cso",
+			&m_HDRBufferFormat, 1, blendDesc, true, false);
 	}
 
 
@@ -1192,6 +1224,7 @@ void RenderManager::PreDraw()
 {
 	// Keep depth and resolved color on the same frame, independently of the swap chain.
 	m_TemporalFrameIndex = (m_TemporalFrameIndex + 1) % 2;
+	m_RearViewUpdated = false;
 
 
 
@@ -1280,6 +1313,51 @@ void RenderManager::DrawDepthEnd(int Index)
 
 
 
+
+void RenderManager::DrawRearViewBegin()
+{
+	m_RearViewPass = true;
+
+	D3D12_VIEWPORT viewport{ 0.0f, 0.0f, float(RearViewWidth), float(RearViewHeight), 0.0f, 1.0f };
+	D3D12_RECT scissor{ 0, 0, LONG(RearViewWidth), LONG(RearViewHeight) };
+	m_GraphicsCommandList->RSSetViewports(1, &viewport);
+	m_GraphicsCommandList->RSSetScissorRects(1, &scissor);
+
+	SetResourceBarrier(m_GraphicsCommandList.Get(), m_RearViewBuffer.Resource.Get(),
+		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	m_GraphicsCommandList->ClearRenderTargetView(m_RearViewBuffer.RTVHandle, clearColor, 0, nullptr);
+	m_GraphicsCommandList->ClearDepthStencilView(m_RearViewDepthHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	m_GraphicsCommandList->OMSetRenderTargets(1, &m_RearViewBuffer.RTVHandle, false, &m_RearViewDepthHandle);
+
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_EnvBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 1, m_IBLBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 3, m_IBLStaticBuffer.SRVIndex);
+	for (int i = 0; i < 3; ++i)
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 5 + i, m_ShadowDepthBufferSRVIndex[i]);
+}
+
+void RenderManager::DrawRearViewEnd()
+{
+	SetResourceBarrier(m_GraphicsCommandList.Get(), m_RearViewBuffer.Resource.Get(),
+		D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	m_RearViewPass = false;
+	m_RearViewUpdated = true;
+}
+
+void RenderManager::BindMirrorSurfaces()
+{
+	SetPipelineState("MirrorSurface");
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_RearViewBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 1, m_EnvBuffer.SRVIndex);
+}
+
+void RenderManager::EndMirrorSurfaces()
+{
+	SetPipelineState("Car");
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_EnvBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 1, m_IBLBuffer.SRVIndex);
+}
 
 void RenderManager::DrawEnvBegin(int Index)
 {
@@ -2062,6 +2140,18 @@ void RenderManager::DrawUI(bool Debug, bool save)
 
 
 			ImGui::Begin("Image Buffer");
+
+			ImGui::Text("RearViewBuffer (%u x %u)", RearViewWidth, RearViewHeight);
+			if (m_RearViewUpdated)
+			{
+				const float width = min(max(ImGui::GetContentRegionAvail().x, 1.0f), 768.0f);
+				const float height = width * float(RearViewHeight) / float(RearViewWidth);
+				ImGui::Image((void*)GetGpuDescriptorHandle(m_RearViewBuffer.SRVIndex).ptr, ImVec2(width, height));
+			}
+			else
+			{
+				ImGui::TextDisabled("Available in cockpit view");
+			}
 
 			ImGui::Text("ShadowDepthBuffer[0]");
 			ImGui::Image((void*)GetGpuDescriptorHandle(m_ShadowDepthBufferSRVIndex[0]).ptr, ImVec2(256.0f, 256.0f));

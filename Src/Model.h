@@ -153,6 +153,7 @@ public:
 
 	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr, const Vector3* grassCameraPosition = nullptr, float grassModelScale = 1.0f, bool drawGrass = true);
 	void DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial = nullptr);
+	void DrawMirrorSurfaces();
 
 	void Load(const char *FileName, int Priority= THREAD_PRIORITY_NORMAL, bool Collision=false, bool AO = false);
 	void LoadThread();

@@ -188,7 +188,10 @@ void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
 	{
 		RenderManager* render = RenderManager::GetInstance();
 		Matrix44 fieldClip{};
-		render->SetPipelineState(m_Tsukuba ? (capture ? "TsukubaCapture" : "Tsukuba") : "Field");
+		if (render->IsRearViewPass())
+			render->SetPipelineState(m_Tsukuba ? "RearViewTsukuba" : "RearViewField");
+		else
+			render->SetPipelineState(m_Tsukuba ? (capture ? "TsukubaCapture" : "Tsukuba") : "Field");
 
 
 		{

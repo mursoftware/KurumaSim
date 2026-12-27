@@ -426,6 +426,12 @@ private:
 
 	ComPtr<ID3D12Resource>				m_DepthBuffer[2];
 	D3D12_CPU_DESCRIPTOR_HANDLE			m_DepthBufferHandle[2];
+	ComPtr<ID3D12Resource>				m_RearViewDepth;
+	D3D12_CPU_DESCRIPTOR_HANDLE			m_RearViewDepthHandle{};
+	static constexpr unsigned RearViewWidth = 1024;
+	static constexpr unsigned RearViewHeight = 256;
+	bool m_RearViewPass{};
+	bool m_RearViewUpdated{};
 	unsigned int						m_DepthBufferSRVIndex[2]{};
 
 	int									m_ShadowDepthBufferSize{};
@@ -476,6 +482,7 @@ private:
 	std::unique_ptr<TEXTURE>			m_WhiteTexture;
 
 	RESOURCE							m_EnvBuffer{};
+	RESOURCE							m_RearViewBuffer{};
 	RESOURCE							m_IBLBuffer{};
 
 	RESOURCE							m_EnvStaticBuffer{};
@@ -553,6 +560,8 @@ public:
 	int GetShadowDepthBufferSize() { return m_ShadowDepthBufferSize; }
 	//float GetSSRatio() { return m_SSRatio; }
 	int GetEnvBufferMipLevel() { return m_EnvBufferMipLevel; }
+	bool IsRearViewPass() const { return m_RearViewPass; }
+	float GetRearViewAspect() const { return float(RearViewWidth) / float(RearViewHeight); }
 	bool IsTemporalHistoryValid() const { return m_TemporalHistoryValid; }
 	void InvalidateTemporalHistory() { m_TemporalHistoryValid = false; }
 
@@ -590,6 +599,10 @@ public:
 	void DrawEnvStaticBegin(int Index);
 	void DrawEnvStaticEnd(int Index);
 	void DrawIBLStatic();
+	void DrawRearViewBegin();
+	void DrawRearViewEnd();
+	void BindMirrorSurfaces();
+	void EndMirrorSurfaces();
 
 	void DrawZPrePassBegin();
 	void DrawZPrePassEnd();

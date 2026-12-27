@@ -23,6 +23,10 @@ private:
 	Vector3 m_SavedPosition{};
 	float m_SavedFocalLength{};
 	float m_SavedFocalBlur{};
+	float m_DriverLookYaw{};
+	float m_DriverLookPitch{};
+	float m_DriverMouseYaw{};
+	float m_DriverMousePitch{};
 
 	Vector3		m_DronePosition;
 	Vector3		m_DroneRotationSpeed;
@@ -35,7 +39,8 @@ public:
 
 	CarCamera();
 
-	void Update();
+	void Update() override { Update(1.0f / 600.0f); }
+	void Update(float dt);
 	void PreDraw();
 	void Draw();
 	void DrawDebug();
