@@ -1203,7 +1203,8 @@ void Car::UpdateRivalSound(float dt, Scene* scene)
 	const float doppler = (343.0f - listenerAway) / fmaxf(200.0f, 343.0f - sourceToward);
 	const float fade = 1.0f - fminf(1.0f, fmaxf(0.0f, (distance - 65.0f) / 45.0f));
 	const float normalizedDistance = distance / 14.0f;
-	const float volume = fade * fade * (3.0f - 2.0f * fade)
+	const float viewVolume = camera->GetViewMode() == 1 ? 0.5f : 1.0f;
+	const float volume = viewVolume * fade * fade * (3.0f - 2.0f * fade)
 		/ (1.0f + normalizedDistance * normalizedDistance);
 	Vector3 right = Vector3::Cross(Vector3(0, 1, 0), camera->GetTarget() - listener);
 	right /= fmaxf(0.01f, right.Length());

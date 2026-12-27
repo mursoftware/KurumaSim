@@ -218,11 +218,11 @@ class Car : public GameObject
 		void SetAutoPlayThrottleCap(float cap) { m_AutoPlayThrottleCap = cap; }
 		void SetAutoPlay(bool AutoPlay) { m_AutoPlay = AutoPlay; m_DriverThrottle = 0; m_DownshiftTime = 0; m_AutoLineIndex = -1; m_AutoShiftCooldown = 0; m_AutoUpshiftPending = false; }
 		bool IsAutoPlay() const { return m_AutoPlay; }
-		void SetRival(Vector4 paint, size_t driverIndex)
+		void SetRival(const MATERIAL& paint, size_t driverIndex)
 		{
 			m_IsRival = true;
 			m_DriverIndex = driverIndex;
-			m_BodyRB.SetPaintColor(paint);
+			m_BodyRB.SetPaintMaterial(paint);
 			SetAutoPlay(true);
 		}
 		void SetGridLaneOffset(float offset) { m_LaneOffset = m_RequestedLaneOffset = offset; }

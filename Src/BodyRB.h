@@ -55,7 +55,7 @@ public:
 	void Draw(class Camera* DrawCamera, int LodLevel=2);
 	void DrawDebug();
 
-	void SetPaintColor(Vector4 color) { m_Material.BaseColor = color; }
+	void SetPaintMaterial(const MATERIAL& paint) { m_Material = paint; }
 	void SetBrakeLamp(bool BrakeLamp) { m_BrakeLamp = BrakeLamp; }
 	int GetContactCount() const { return m_ContactCount; }
 	Vector3 GetCollisionSize() const { return m_Size; }

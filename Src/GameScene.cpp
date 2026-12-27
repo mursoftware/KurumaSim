@@ -164,10 +164,25 @@ void GameScene::Load()
 	const auto& line = m_Field->GetModel()->GetRacingLine();
 	if (m_Field->IsTsukuba() && line.size() > 32 && m_RivalsEnabled)
 	{
+		MATERIAL whitePaint{};
+		whitePaint.ClearColor = Vector4(0.0f, 0.0f, 0.0f, 0.0f);
+		whitePaint.ClearCoat = 1.0f;
+		whitePaint.ClearSpecular = 0.07f;
+		whitePaint.ClearRoughness = 0.04f;
+		whitePaint.BaseColor = Vector4(0.78f, 0.81f, 0.84f, 1.0f);
+		whitePaint.BaseMetallic = 0.15f;
+		whitePaint.BaseSpecular = 0.02f;
+		whitePaint.BaseRoughness = 0.35f;
+
+		MATERIAL yellowPaint = whitePaint;
+		yellowPaint.BaseColor = Vector4(0.85f, 0.55f, 0.0025f, 1.0f);
+		yellowPaint.BaseMetallic = 0.0f;
+		yellowPaint.BaseRoughness = 0.32f;
+
 		m_Rivals[0] = AddGameObject<Car>(m_SoundEnabled, true);
-		m_Rivals[0]->SetRival(Vector4(0.02f, 0.11f, 0.30f, 1.0f), 1);
+		m_Rivals[0]->SetRival(whitePaint, 1);
 		m_Rivals[1] = AddGameObject<Car>(m_SoundEnabled, true);
-		m_Rivals[1]->SetRival(Vector4(0.40f, 0.25f, 0.02f, 1.0f), 2);
+		m_Rivals[1]->SetRival(yellowPaint, 2);
 		PlaceStartingGrid();
 		m_Car->SetAutoPlay(true);
 	}
