@@ -64,6 +64,9 @@
     <ClInclude Include="Src\TrafficAvoidance.h">
       <Filter>Car</Filter>
     </ClInclude>
+    <ClInclude Include="Src\Slipstream.h">
+      <Filter>Car</Filter>
+    </ClInclude>
     <ClInclude Include="Src\BodyRB.h">
       <Filter>Car</Filter>
     </ClInclude>

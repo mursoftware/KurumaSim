@@ -18,6 +18,7 @@ private:
 	float		m_CD{};
 	float		m_ShadowSize{};
 	float		m_AirDensity{};
+	float		m_Slipstream{};
 	float		m_AirFoeceLen{};
 	float		m_DownForceLenF{};
 	float		m_DownForceLenR{};
@@ -57,6 +58,8 @@ public:
 
 	void SetPaintMaterial(const MATERIAL& paint) { m_Material = paint; }
 	void SetBrakeLamp(bool BrakeLamp) { m_BrakeLamp = BrakeLamp; }
+	void SetSlipstream(float strength) { m_Slipstream = strength; }
+	float GetSlipstream() const { return m_Slipstream; }
 	int GetContactCount() const { return m_ContactCount; }
 	Vector3 GetCollisionSize() const { return m_Size; }
 	Vector3 GetCollisionOffset() const { return m_Offset; }

@@ -34,6 +34,7 @@ private:
 	void PlaceStartingGrid();
 	void PlaceRivals();
 	void UpdateTraffic(float dt);
+	void UpdateSlipstreams();
 	void UpdateRivals(float dt);
 	void ResolveVehicleCollisions();
 	class SmokeManager* m_SmokeManager{};

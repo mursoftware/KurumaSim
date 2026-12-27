@@ -9,6 +9,7 @@
 #include "Field.h"
 
 #include "BodyRB.h"
+#include "Slipstream.h"
 #include "Camera.h"
 #include "ShadowCamera.h"
 
@@ -129,13 +130,15 @@ void BodyRB::Update(float dt)
 
 
 	Vector3 v = GetVelocity();
-	float vl = v.Length();
-	v.Normalize();
+	const float vl = v.Length();
+	const float pressureRatio = Slipstream::DynamicPressureRatio(m_Slipstream);
+	if (vl > 0.0f)
+		v /= vl;
 
 
 	//air resistance
 	{
-		Vector3 airForce = v * vl * vl * 0.5f * m_AirDensity * m_CD * m_Size.X * m_Size.Y;
+		Vector3 airForce = v * vl * vl * 0.5f * m_AirDensity * m_CD * m_Size.X * m_Size.Y * pressureRatio;
 		AddForceWorld(-airForce, dt);
 		m_AirFoeceLen = airForce.Length();
 	}
@@ -148,7 +151,7 @@ void BodyRB::Update(float dt)
 		Vector3 pointF = Vector3::TransformCoord(bodyMatrix, Vector3(0.0f, 0.0f, 1.0f));
 		Vector3 pointR = Vector3::TransformCoord(bodyMatrix, Vector3(0.0f, 0.0f, -1.0f));
 
-		Vector3 downForce = GetMatrix().Up() * vl * vl * 0.5f * m_AirDensity;
+		Vector3 downForce = GetMatrix().Up() * vl * vl * 0.5f * m_AirDensity * pressureRatio;
 
 		Vector3 downForceF = downForce * -m_DownForceRatioF;
 		AddForceWorld(pointF, downForceF, dt);
@@ -334,6 +337,7 @@ void BodyRB::DrawDebug()
 
 		ImGui::SliderFloat("CD", &m_CD, 0.0f, 1.0f, "%.3f");
 		ImGui::SliderFloat("AirDensity", &m_AirDensity, 0.0f, 10.0f, "%.3f kg/m3");
+		ImGui::Text("Slipstream %.0f%%", m_Slipstream * 100.0f);
 
 		sprintf(buf, "AirResistance %.0f N", m_AirFoeceLen);
 		ImGui::ProgressBar(m_AirFoeceLen / 10000.0f, ImVec2(0, 16), buf);
