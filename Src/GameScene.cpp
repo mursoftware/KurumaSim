@@ -16,6 +16,32 @@
 
 namespace
 {
+	class RearViewCamera final : public Camera
+	{
+	public:
+		void SetView(Vector3 position, Vector3 direction, Vector3 up, float aspect)
+		{
+			m_Position = m_DrawPosition = m_OldDrawPosition = position;
+			m_Target = position + direction;
+			m_Up = up;
+			m_ViewMatrix = Matrix44::LookAt(position, m_Target, up);
+			// DB06 mirror rays span about -35 to +32 degrees with the default seat.
+			// Keep a margin around the side mirrors and the vertical reflections.
+			constexpr float horizontalFov = 84.0f * PI / 180.0f;
+			const float verticalFov = 2.0f * atanf(tanf(horizontalFov * 0.5f) / aspect);
+			m_ProjectionMatrix = Matrix44::PerspectiveFov(verticalFov, aspect, 0.2f, 800.0f);
+			m_OldViewMatrix = m_ViewMatrix;
+			m_OldProjectionMatrix = m_ProjectionMatrix;
+		}
+
+		void Draw() override
+		{
+			CAMERA_CONSTANT constant{};
+			constant.CameraPosition = { m_DrawPosition.X, m_DrawPosition.Y, m_DrawPosition.Z, 0.0f };
+			RenderManager::GetInstance()->SetConstant(1, &constant, sizeof(constant));
+		}
+	};
+
 	struct LineLocation
 	{
 		size_t Segment{};
@@ -413,7 +439,7 @@ void GameScene::Update()
 	m_ShadowCamera[2]->SetLightDirection(lightDirection);
 
 
-	m_CarCamera->Update();
+	m_CarCamera->Update(dt);
 
 
 
@@ -448,6 +474,33 @@ void GameScene::Update()
 
 }
 
+
+bool GameScene::HasRearView() const
+{
+	return m_Car && m_CarCamera && m_CarCamera->GetViewMode() == 1;
+}
+
+void GameScene::DrawRearView()
+{
+	RearViewCamera camera;
+	camera.SetView(m_CarCamera->GetDrawPosition(), -m_Car->GetDirection(), m_Car->GetUp(),
+		RenderManager::GetInstance()->GetRearViewAspect());
+	m_RearViewProjection = camera.GetViewMatrix() * camera.GetProjectionMatrix();
+	camera.Draw();
+
+	m_Field->Draw(&camera, true);
+	m_Sky->Draw(&camera);
+
+	// Exclude the player's car and the mirror surfaces from the capture.
+	if (m_RivalsEnabled)
+	{
+		for (Car* rival : m_Rivals)
+		{
+			if (rival)
+				rival->Draw(&camera, 2);
+		}
+	}
+}
 
 void GameScene::DrawEnvStatic(int Index)
 {
@@ -594,7 +647,7 @@ void GameScene::Draw()
 	//m_Car->DrawShadow(m_CarCamera);
 	const Vector3 eye = m_CarCamera->GetDrawPosition();
 	//m_Car->Draw(m_CarCamera, m_Car->GetRenderLod(eye));
-	m_Car->Draw(m_CarCamera, 0);
+	m_Car->Draw(m_CarCamera, 0, HasRearView() ? &m_RearViewProjection : nullptr);
 	if (m_RivalsEnabled)
 		for (Car* rival : m_Rivals)
 			//if (rival) rival->Draw(m_CarCamera, rival->GetRenderLod(eye));

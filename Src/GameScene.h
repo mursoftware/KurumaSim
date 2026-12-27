@@ -17,6 +17,7 @@ private:
 private:
 
 	class CarCamera* m_CarCamera{};
+	Matrix44 m_RearViewProjection{};
 	class EnvCamera* m_EnvCamera[6]{};
 	class ShadowCamera* m_ShadowCamera[3]{};
 
@@ -60,6 +61,8 @@ public:
 	void Update() override;
 	void DrawEnvStatic(int Index) override;
 	void DrawEnv(int Index) override;
+	bool HasRearView() const override;
+	void DrawRearView() override;
 	void DrawDepth(int Index) override;
 	void DrawZPrePass() override;
 	void Draw() override;

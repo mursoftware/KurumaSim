@@ -389,7 +389,7 @@ void BodyRB::PreDraw()
 
 
 
-void BodyRB::Draw(Camera* DrawCamera, int LodLevel)
+void BodyRB::Draw(Camera* DrawCamera, int LodLevel, const Matrix44* rearViewProjection, Vector3 driver)
 {
 	if (!m_Visible)
 		return;
@@ -488,6 +488,18 @@ void BodyRB::Draw(Camera* DrawCamera, int LodLevel)
 
 
 	m_Model[level]->Draw(false, &m_OverridMaterial);
+
+	if (rearViewProjection)
+	{
+		// Reuse the body's exact mirror faces and depth from the main draw.
+		const Vector3 localEye = driver - m_Offset;
+		constant.InvVP = Matrix44::Transpose(*rearViewProjection);
+		constant.Param = { size, localEye.X, localEye.Y, localEye.Z };
+		render->SetConstant(2, &constant, sizeof(constant));
+		render->BindMirrorSurfaces();
+		m_Model[level]->DrawMirrorSurfaces();
+		render->EndMirrorSurfaces();
+	}
 	//m_Model[level]->DrawNonIndex(false, &overridMaterial);
 
 	//m_Model[LodLevel].Draw(false, &overridMaterial);

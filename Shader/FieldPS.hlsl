@@ -173,7 +173,9 @@ PS_OUTPUT main(PS_INPUT input)
     
     
 
+#ifndef REAR_VIEW_CAPTURE
     output.Velocity = TemporalMotion(input);
+#endif
 
 	return output;
 }

@@ -116,7 +116,7 @@ void CarSelectScene::Update()
 	m_ShadowCamera[2]->SetLightDirection(lightDirection);
 
 
-	m_CarCamera->Update();
+	m_CarCamera->Update(dt);
 
 
 

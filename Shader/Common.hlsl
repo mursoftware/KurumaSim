@@ -245,6 +245,10 @@ struct PS_OUTPUT2
     float4 Color : SV_TARGET0;
 };
 
+#ifdef REAR_VIEW_CAPTURE
+#define PS_OUTPUT PS_OUTPUT2
+#endif
+
 
 
 static const float2 PoissonSamples[64] =

@@ -54,7 +54,7 @@ void Sky::Draw(Camera* DrawCamera)
 
 
 	RenderManager* render = RenderManager::GetInstance();
-	render->SetPipelineState("Sky");
+	render->SetPipelineState(render->IsRearViewPass() ? "RearViewSky" : "Sky");
 
 
 

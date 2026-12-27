@@ -754,6 +754,37 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 
 
 
+void Model::DrawMirrorSurfaces()
+{
+	// The DB06 shares this material with other parts. The mirror shader
+	// restricts the draw to the glass faces in model space.
+	if (!m_Loaded || m_FileName.find("DB06_body_") == std::string::npos)
+		return;
+
+	ID3D12GraphicsCommandList* commandList = RenderManager::GetInstance()->GetGraphicsCommandList();
+	D3D12_VERTEX_BUFFER_VIEW vertices{};
+	vertices.BufferLocation = m_VertexBuffer->GetGPUVirtualAddress();
+	vertices.StrideInBytes = sizeof(VERTEX_3D);
+	vertices.SizeInBytes = sizeof(VERTEX_3D) * m_VertexNum;
+	commandList->IASetVertexBuffers(0, 1, &vertices);
+
+	D3D12_INDEX_BUFFER_VIEW indices{};
+	indices.BufferLocation = m_IndexBuffer->GetGPUVirtualAddress();
+	indices.SizeInBytes = sizeof(unsigned int) * m_IndexNum;
+	indices.Format = DXGI_FORMAT_R32_UINT;
+	commandList->IASetIndexBuffer(&indices);
+	commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+	for (const SUBSET& subset : m_SubsetArray)
+	{
+		if (subset.Name[0] == '@' || strcmp(subset.Material.Name, "02___Default") != 0)
+			continue;
+
+		DrawCallTimer::DrawIndexedInstanced(commandList, subset.IndexNum, 1, subset.StartIndex, 0, 0);
+		RenderManager::GetInstance()->AddIndexCount(subset.IndexNum);
+	}
+}
+
 void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial)
 {
 	if (!m_Loaded)

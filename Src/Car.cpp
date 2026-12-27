@@ -1443,10 +1443,10 @@ void Car::DrawDepth(Camera* DrawCamera, int LodLevel, bool bodyOnly)
 
 
 
-void Car::Draw(Camera* DrawCamera, int LodLevel)
+void Car::Draw(Camera* DrawCamera, int LodLevel, const Matrix44* rearViewProjection)
 {
 	RenderManager* render = RenderManager::GetInstance();
-	render->SetPipelineState("Car");
+	render->SetPipelineState(render->IsRearViewPass() ? "RearViewCar" : "Car");
 
 
 	LodLevel += m_LodBias;
@@ -1454,7 +1454,7 @@ void Car::Draw(Camera* DrawCamera, int LodLevel)
 	LodLevel = min(LodLevel, 4);
 
 
-	m_BodyRB.Draw(DrawCamera, LodLevel);
+	m_BodyRB.Draw(DrawCamera, LodLevel, rearViewProjection, m_DriverPosition);
 	
 	m_TireFLRB.Draw(DrawCamera, LodLevel);
 	m_TireFRRB.Draw(DrawCamera, LodLevel);

@@ -52,15 +52,24 @@ CarCamera::CarCamera()
 
 
 
-void CarCamera::Update()
+void CarCamera::Update(float dt)
 {
 	GameManager* gameManager = GameManager::GetInstance();
 	InputManager* inputManager = InputManager::GetInstance();
 
 
 
+	// Allow the headless renderer to validate the cockpit mirrors.
+	const bool captureMirrors = capturePath && GetEnvironmentVariableW(L"KURUMA_CAPTURE_MIRRORS", nullptr, 0) > 0;
+	if (captureMirrors)
+	{
+		m_ViewMode = 1;
+		m_FocalLength = 16.0f;
+		m_FocalBlur = 0.0f;
+	}
+
 	// Optional headless replay shot for shadow validation.
-	if (capturePath)
+	if (capturePath && !captureMirrors)
 	{
 		wchar_t value[32]{};
 		const DWORD count = GetEnvironmentVariableW(L"KURUMA_SHADOW_REPLAY_DISTANCE", value, _countof(value));
@@ -86,7 +95,7 @@ void CarCamera::Update()
 	}
 
 	// Stationary course views are independent of the trackside replay cameras.
-	if (capturePath || (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6)))
+	if (!captureMirrors && (capturePath || (m_Tsukuba && (m_ViewMode == 0 || m_ViewMode == 6))))
 	{
 		struct Shot { Vector3 eye, target; float lens; };
 		static const Shot shots[] = {
@@ -164,6 +173,10 @@ void CarCamera::Update()
 
 		if (m_ViewMode == 1)
 		{
+			m_DriverLookYaw = 0.0f;
+			m_DriverLookPitch = 0.0f;
+			m_DriverMouseYaw = 0.0f;
+			m_DriverMousePitch = 0.0f;
 			m_FocalBlur = 0.0f;
 			m_FocalLength = 16.0f;
 			//m_Exposure = -0.8f;
@@ -190,6 +203,9 @@ void CarCamera::Update()
 
 	Vector3 playerDirection = car->GetDirection();
 	Vector3 playerRight = car->GetRight();
+	// XInput D-pad left and right.
+	const float lookHorizontal = (inputManager->GetButtonPress(11) ? 1.0f : 0.0f)
+		- (inputManager->GetButtonPress(10) ? 1.0f : 0.0f);
 	//float playerSpeed = player->GetSpeed();
 
 
@@ -256,8 +272,24 @@ void CarCamera::Update()
 
 		//m_Position += -acc * 20.0f;
 
-		m_Target = m_Position + playerDirection;
+		if (inputManager->GetKeyPress(VK_RBUTTON))
+		{
+			const POINT mouseMove = inputManager->GetMouseMove();
+			m_DriverMouseYaw = min(max(m_DriverMouseYaw + mouseMove.x * 0.0025f, -1.35f), 1.35f);
+			m_DriverMousePitch = min(max(m_DriverMousePitch - mouseMove.y * 0.0025f, -0.55f), 0.55f);
+		}
+		else
+		{
+			m_DriverMouseYaw = 0.0f;
+			m_DriverMousePitch = 0.0f;
+		}
 
+		const float targetYaw = lookHorizontal != 0.0f ? lookHorizontal * 1.15f : m_DriverMouseYaw;
+		const float blend = 1.0f - expf(-10.0f * max(dt, 0.0f));
+		m_DriverLookYaw += (targetYaw - m_DriverLookYaw) * blend;
+		m_DriverLookPitch += (m_DriverMousePitch - m_DriverLookPitch) * blend;
+		const Vector3 look = playerDirection * cosf(m_DriverLookYaw) + playerRight * sinf(m_DriverLookYaw);
+		m_Target = m_Position + look * cosf(m_DriverLookPitch) + m_Up * sinf(m_DriverLookPitch);
 	}
 	else if (m_ViewMode == 2)
 	{
@@ -272,10 +304,10 @@ void CarCamera::Update()
 
 		}
 
-		m_TargetRotation.Y -= inputManager->GetAxisRight().X * 0.01f;
-		m_TargetRotation.X += inputManager->GetAxisRight().Y * 0.01f;
+		m_TargetRotation.Y -= lookHorizontal * 1.8f * dt;
 
-		m_Rotation += (m_TargetRotation - m_Rotation) * 0.05f;
+		const float blend = 1.0f - expf(-30.0f * max(dt, 0.0f));
+		m_Rotation += (m_TargetRotation - m_Rotation) * blend;
 
 		//m_TargetRotation.Y += 0.0001f;
 
@@ -417,10 +449,16 @@ void CarCamera::Update()
 
 		m_Up = Vector3(0.0f, 1.0f, 0.0f);
 
-		m_DroneRotationSpeed.Y += inputManager->GetAxisRight().X * 0.00005f;
-		m_DroneRotationSpeed.X += inputManager->GetAxisRight().Y * 0.00005f;
-		m_DroneRotationSpeed *= 0.99f;
-		m_Rotation += m_DroneRotationSpeed;
+		m_DroneRotationSpeed.Y += lookHorizontal * (0.03f * dt);
+		if (inputManager->GetKeyPress(VK_RBUTTON))
+		{
+			const POINT mouseMove = inputManager->GetMouseMove();
+			m_Rotation.Y += mouseMove.x * 0.002f;
+			m_Rotation.X -= mouseMove.y * 0.002f;
+		}
+		const float ticks = max(dt, 0.0f) * 600.0f;
+		m_DroneRotationSpeed *= powf(0.99f, ticks);
+		m_Rotation += m_DroneRotationSpeed * ticks;
 
 
 		m_DronePosition.Y -= inputManager->GetTriggerLeft() * 0.005f;

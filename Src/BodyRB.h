@@ -53,7 +53,7 @@ public:
 
 	void Update(float dt);
 	void PreDraw();
-	void Draw(class Camera* DrawCamera, int LodLevel=2);
+	void Draw(class Camera* DrawCamera, int LodLevel=2, const Matrix44* rearViewProjection=nullptr, Vector3 driver=Vector3());
 	void DrawDebug();
 
 	void SetPaintMaterial(const MATERIAL& paint) { m_Material = paint; }

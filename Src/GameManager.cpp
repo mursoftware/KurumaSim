@@ -333,6 +333,15 @@ void GameManager::Draw()
 				
 				//m_RenderManger.DrawIBLStatic();
 
+				if (m_Scene->HasRearView())
+				{
+					m_RenderManger.StartCommandTime("RearView");
+					m_RenderManger.DrawRearViewBegin();
+					m_Scene->DrawRearView();
+					m_RenderManger.DrawRearViewEnd();
+					m_RenderManger.EndCommandTime("RearView");
+				}
+
 
 #if 0
 				m_RenderManger.StartCommandTime("ZPrePass");

@@ -316,6 +316,8 @@ PS_OUTPUT main(PS_INPUT input)
         output.Color.rgb = (direct + indirect) * (1-.43*braking);
     }
     output.Color.a = 1;
+#ifndef REAR_VIEW_CAPTURE
     output.Velocity = TemporalMotion(input);
+#endif
     return output;
 }
