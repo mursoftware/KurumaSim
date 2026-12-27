@@ -547,6 +547,8 @@ void EngineSound::Run()
 
 void EngineSound::DrawDebug()
 {
+    return;
+
     ImGui::Begin("Engine Sound Parameter");
 
     ImGui::SliderFloat("Gain", &m_Gain, 0.0f, 50.0f);

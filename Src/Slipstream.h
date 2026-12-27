@@ -38,7 +38,8 @@ namespace Slipstream
 
 	inline float DynamicPressureRatio(float strength)
 	{
-		const float airSpeedRatio = 1.0f - 1.0f * fminf(1.0f, fmaxf(0.0f, strength));
+		const float slipStreamStrength = 1.0f;
+		const float airSpeedRatio = 1.0f - slipStreamStrength * fminf(1.0f, fmaxf(0.0f, strength));
 		return airSpeedRatio * airSpeedRatio;
 	}
 }
