@@ -392,6 +392,9 @@
     <FxCompile Include="Shader\SmokeVS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <FxCompile Include="Shader\ResolveScenePS.hlsl">
+      <Filter>Shader</Filter>
+    </FxCompile>
     <FxCompile Include="Shader\AntiAliasingPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>

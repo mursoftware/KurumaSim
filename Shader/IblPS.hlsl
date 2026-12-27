@@ -50,7 +50,7 @@ float4 main(PS_INPUT input) : SV_TARGET0
 
             if (weight > 0.0f)
             {
-                color.rgb += textureEnv.SampleLevel(sampler2, srcVec, 4).rgb * weight;
+                color.rgb += textureEnv.SampleLevel(sampler1, srcVec, 4).rgb * weight;
             }
 
         }
