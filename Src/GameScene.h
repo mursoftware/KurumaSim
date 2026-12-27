@@ -3,6 +3,9 @@
 #include "Scene.h"
 #include "LapTimer.h"
 #include "TrafficAvoidance.h"
+#include "Map.h"
+#include "RaceProgress.h"
+#include <atomic>
 
 
 
@@ -11,6 +14,7 @@ class GameScene : public Scene
 {
 public:
 	static constexpr int RivalCount = 2;
+	static_assert(Map::VehicleCount == RivalCount + 1, "Map vehicle count must include the player and rivals");
 	enum class TrafficTest { Normal, BrakeCheck, LateBrakeCheck, Rejoin, PassCheck };
 
 private:
@@ -25,6 +29,9 @@ private:
 	class Field*	m_Field{};
 	class Car* m_Car{};
 	class Car* m_Rivals[RivalCount]{};
+	Map m_Map;
+	std::array<RaceProgress, Map::VehicleCount> m_RaceProgress{};
+	std::atomic<bool> m_MapVisible{ true };
 	bool m_RivalsEnabled = true;
 	TrafficAvoidance m_Traffic;
 	float m_TrafficCountdown{};
@@ -38,6 +45,7 @@ private:
 	void UpdateSlipstreams();
 	void UpdateRivals(float dt);
 	void ResolveVehicleCollisions();
+	void UpdateMap();
 	class SmokeManager* m_SmokeManager{};
 
 	LapTimer		m_Timer{};

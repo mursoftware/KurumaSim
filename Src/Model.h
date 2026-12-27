@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <array>
 #include <memory>
 
 #include "RenderManager.h"
@@ -145,6 +146,7 @@ private:
 
 	std::vector<Vector3>			m_PositionList;
 	std::vector<RACING_LINE_POINT>	 m_RacingLine;
+	std::vector<std::array<Vector3, 3>> m_RoadTriangles;
 
 	template <class Visitor>
 	bool VisitCollisionFaces(Vector3 lower, Vector3 upper, const Visitor& visit) const;
@@ -185,6 +187,7 @@ public:
 
 	std::vector<Vector3>* GetPositionList() { return &m_PositionList; }
 	const std::vector<RACING_LINE_POINT>& GetRacingLine() const { return m_RacingLine; }
+	const std::vector<std::array<Vector3, 3>>& GetRoadTriangles() const { return m_RoadTriangles; }
 
 
 	float GetSize() { return m_Size; }

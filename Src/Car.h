@@ -193,6 +193,7 @@ class Car : public GameObject
 		void Update( bool Control, bool Input, float dt );
 		void WriteTelemetry(std::ostream& out, class Field* field);
 		void PreDraw() override;
+		const TEXTURE* GetNumberTexture() const { return m_Meter.GetNumberTexture(); }
 		int GetRenderLod(Vector3 eye);
 		void DrawDepth(class Camera* DrawCamera, int LodLevel=4, bool bodyOnly=false);
 		void Draw(class Camera* DrawCamera, int LodLevel=0, const Matrix44* rearViewProjection=nullptr);

@@ -231,6 +231,8 @@ void Model::LoadThread()
 	//Data construction for collision detection
 	if (m_Collision)
 	{
+		m_RacingLine.clear();
+		m_RoadTriangles.clear();
 		m_BBMinX = 0.0f;
 		m_BBMaxX = 0.0f;
 		m_BBMinZ = 0.0f;
@@ -400,6 +402,30 @@ void Model::LoadThread()
 				m_RacingLine.push_back({ p, p, 0, 0, section.begin()->second, section.rbegin()->second });
 			}
 			AutoPlay::Plan(m_RacingLine);
+		}
+
+		// Keep the road surface for maps of courses without a racing line.
+		if (m_RacingLine.empty())
+		{
+			for (unsigned int subset = 0; subset < model.SubsetNum; ++subset)
+			{
+				const auto& road = model.SubsetArray[subset];
+				if (!RoadSurfaceNameEquals(road.Material.Name, "Road")
+					&& !RoadSurfaceNameStartsWith(road.Name, "#Road_")
+					&& !RoadSurfaceNameStartsWith(road.Name, "#Road."))
+					continue;
+
+				for (unsigned int i = road.StartIndex; i + 2 < road.StartIndex + road.IndexNum; i += 3)
+				{
+					std::array<Vector3, 3> triangle{};
+					for (int corner = 0; corner < 3; ++corner)
+					{
+						triangle[corner] = model.VertexArray[model.IndexArray[i + corner]].Position;
+						triangle[corner] *= m_Size;
+					}
+					m_RoadTriangles.push_back(triangle);
+				}
+			}
 		}
 	}
 

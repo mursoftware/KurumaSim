@@ -193,6 +193,8 @@
     <ClInclude Include="Src\GameScene.h" />
     <ClInclude Include="Src\InputManager.h" />
     <ClInclude Include="Src\Main.h" />
+    <ClInclude Include="Src\Map.h" />
+    <ClInclude Include="Src\RaceProgress.h" />
     <ClInclude Include="Src\MatrixVector.h" />
     <ClInclude Include="Src\Meter.h" />
     <ClInclude Include="Src\Model.h" />
@@ -254,6 +256,7 @@
     <ClCompile Include="Src\GameScene.cpp" />
     <ClCompile Include="Src\InputManager.cpp" />
     <ClCompile Include="Src\Main.cpp" />
+    <ClCompile Include="Src\Map.cpp" />
     <ClCompile Include="Src\MatrixVector.cpp" />
     <ClCompile Include="Src\Meter.cpp" />
     <ClCompile Include="Src\Model.cpp" />

@@ -2238,6 +2238,7 @@ void RenderManager::DrawUI(bool Debug, bool save)
 			//ID3D12DescriptorHeap* dh[] = { m_ImGUISRVDescriptorHeap.Get() };
 			//m_GraphicsCommandList->SetDescriptorHeaps(1, dh);
 		}
+		ImDrawList* background = ImGui::GetBackgroundDrawList();
 		ImDrawList* hud = ImGui::GetForegroundDrawList();
 		ImGui::Render();
 
@@ -2245,14 +2246,24 @@ void RenderManager::DrawUI(bool Debug, bool save)
 		{
 			ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), m_GraphicsCommandList.Get());
 		}
-		else if (hud->VtxBuffer.Size)
+		else if (background->VtxBuffer.Size || hud->VtxBuffer.Size)
 		{
-			// Keep the driving HUD visible when F1 hides debug windows.
+			// Keep the map and driving HUD visible when debug windows are hidden.
+			ImDrawList* lists[2];
+			int count = 0, vertices = 0, indices = 0;
+			for (ImDrawList* list : { background, hud })
+			{
+				if (!list->VtxBuffer.Size)
+					continue;
+				lists[count++] = list;
+				vertices += list->VtxBuffer.Size;
+				indices += list->IdxBuffer.Size;
+			}
 			ImDrawData data = *ImGui::GetDrawData();
-			data.CmdLists = &hud;
-			data.CmdListsCount = 1;
-			data.TotalVtxCount = hud->VtxBuffer.Size;
-			data.TotalIdxCount = hud->IdxBuffer.Size;
+			data.CmdLists = lists;
+			data.CmdListsCount = count;
+			data.TotalVtxCount = vertices;
+			data.TotalIdxCount = indices;
 			ImGui_ImplDX12_RenderDrawData(&data, m_GraphicsCommandList.Get());
 		}
 

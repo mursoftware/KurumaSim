@@ -94,6 +94,12 @@
     <ClInclude Include="Src\RoadSurface.h">
       <Filter>Resouce</Filter>
     </ClInclude>
+    <ClInclude Include="Src\Map.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\RaceProgress.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Differential.h">
       <Filter>Car</Filter>
     </ClInclude>
@@ -280,6 +286,9 @@
       <Filter>Scene</Filter>
     </ClCompile>
     <ClCompile Include="Src\GameScene.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Map.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
     <ClCompile Include="Src\SoundManager.cpp">

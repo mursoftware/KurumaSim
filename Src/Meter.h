@@ -2,6 +2,8 @@
 
 #include <atomic>
 
+struct TEXTURE;
+
 
 
 
@@ -45,6 +47,7 @@ public:
 
 	void Update(float dt, AssistStatus abs, AssistStatus tcs, AssistStatus esc);
 	void DrawUI();
+	const TEXTURE* GetNumberTexture() const { return m_NumberTexture.get(); }
 
 
 	void SetRPM(float RPM) { m_RPM = RPM; };

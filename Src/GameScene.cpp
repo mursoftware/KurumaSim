@@ -238,6 +238,39 @@ void GameScene::Load()
 
 
 	m_CarCamera->SetLoacation(m_Field);
+	m_Map.Load(*m_Field->GetModel());
+	UpdateMap();
+}
+
+void GameScene::UpdateMap()
+{
+	std::array<Map::Vehicle, Map::VehicleCount> vehicles{};
+	if (m_Car)
+		vehicles[0] = { m_Car->GetPosition(), m_Car->GetDirection(), true, 0 };
+	if (m_RivalsEnabled)
+	{
+		for (int i = 0; i < RivalCount; ++i)
+		{
+			if (m_Rivals[i])
+				vehicles[i + 1] = { m_Rivals[i]->GetPosition(), m_Rivals[i]->GetDirection(), true, 0 };
+		}
+	}
+
+	const auto& line = m_Field->GetModel()->GetRacingLine();
+	for (size_t i = 0; i < vehicles.size(); ++i)
+	{
+		if (vehicles[i].Visible)
+			m_RaceProgress[i].Update(line, vehicles[i].Position, m_RaceProgress[0].GetProgress());
+		else
+			m_RaceProgress[i].Reset();
+	}
+	vehicles[0].Rank = 1;
+	for (size_t i = 1; i < vehicles.size(); ++i)
+	{
+		if (vehicles[i].Visible && m_RaceProgress[i].GetProgress() > m_RaceProgress[0].GetProgress())
+			++vehicles[0].Rank;
+	}
+	m_Map.SetVehicles(vehicles);
 }
 
 
@@ -418,6 +451,8 @@ void GameScene::Update()
 	}
 	if (InputManager::GetInstance()->GetKeyTrigger(VK_F7))
 		m_RacingLineVisible = !m_RacingLineVisible;
+	if (InputManager::GetInstance()->GetKeyTrigger(VK_F9))
+		m_MapVisible.store(!m_MapVisible.load());
 
 
 
@@ -430,6 +465,7 @@ void GameScene::Update()
 	UpdateRivals(dt);
 	ResolveVehicleCollisions();
 	m_Timer.Update(m_Field->GetModel()->GetRacingLine(), before, m_Car->GetPosition(), dt);
+	UpdateMap();
 
 
 
@@ -668,6 +704,8 @@ void GameScene::DrawShrink()
 void GameScene::DrawUI()
 {
 	Scene::DrawUI();
+	if (m_MapVisible.load())
+		m_Map.Draw(m_Car ? m_Car->GetNumberTexture() : nullptr);
 
 	if (m_Field->IsTsukuba())
 	{
