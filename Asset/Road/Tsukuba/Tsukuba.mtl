@@ -278,6 +278,14 @@ Roughness 0.82
 d 1
 map_Kd Restaurant.dds
 
+newmtl RoadPaint
+Kd 1 1 1
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.74
+d 1
+map_Kd RoadPaint.dds
+
 newmtl Roof
 Kd 1 1 1
 Ks 0.037 0.037 0.037
