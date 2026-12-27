@@ -45,6 +45,7 @@ public:
 	void Draw();
 	void DrawDebug();
 
+	void ResetChase(Vector3 carPosition, Vector3 carDirection);
 	void SetLoacation(class Field* CameraField);
 
 };

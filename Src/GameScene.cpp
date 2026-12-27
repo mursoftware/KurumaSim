@@ -187,6 +187,7 @@ void GameScene::Load()
 
 	m_Car = AddGameObject<Car>(m_SoundEnabled);
 	m_Car->InitPositionRotation(Vector3(0.0f, 0.45f, 0.0f), -PI * 0.5f, m_Field);
+	m_Car->SetAutoPlay(false);
 
 	const auto& line = m_Field->GetModel()->GetRacingLine();
 	if (m_Field->IsTsukuba() && line.size() > 32 && m_RivalsEnabled)
@@ -211,7 +212,6 @@ void GameScene::Load()
 		m_Rivals[1] = AddGameObject<Car>(m_SoundEnabled, true);
 		m_Rivals[1]->SetRival(yellowPaint, 2);
 		PlaceStartingGrid();
-		m_Car->SetAutoPlay(true);
 	}
 
 
@@ -232,6 +232,7 @@ void GameScene::Load()
 	else
 	{
 		m_Car->SetReplay(false);
+		m_CarCamera->ResetChase(m_Car->GetPosition(), m_Car->GetDirection());
 	}
 
 
@@ -571,7 +572,7 @@ void GameScene::DrawDepth(int Index)
 			for (Car* rival : m_Rivals)
 			{
 				if (!rival) continue;
-				const int lod = ProjectedShadowLod(m_CarCamera, rival);
+				const int lod = ProjectedShadowLod(m_CarCamera, rival) + 1;
 				rival->DrawDepth(m_ShadowCamera[Index], lod, Index == 2 && lod == 4);
 			}
 		}

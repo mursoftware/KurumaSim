@@ -52,6 +52,14 @@ CarCamera::CarCamera()
 
 
 
+void CarCamera::ResetChase(Vector3 carPosition, Vector3 carDirection)
+{
+	m_ViewMode = 0;
+	m_Position = carPosition - carDirection * 6.5f + Vector3(0.0f, 1.6f, 0.0f);
+	m_Target = carPosition + Vector3(0.0f, 1.6f, 0.0f);
+	m_Up = Vector3(0.0f, 1.0f, 0.0f);
+}
+
 void CarCamera::Update(float dt)
 {
 	GameManager* gameManager = GameManager::GetInstance();
