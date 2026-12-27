@@ -28,7 +28,7 @@ PS_OUTPUT main(PS_INPUT input)
 
 	float3 normal = normalize(input.Normal.xyz);
 	float3 position = input.WorldPosition.xyz;
-	float ao = pow(input.Color.r, 4);
+    float ao = pow(saturate(input.Color.r), 4.0f);
 	
     
 	float4 clearColor = Material.ClearColor;

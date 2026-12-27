@@ -439,7 +439,7 @@ void RenderManager::Initialize()
 
 	{
 		D3D12_DESCRIPTOR_HEAP_DESC descriptorHeapDesc{};
-		descriptorHeapDesc.NumDescriptors = 6;
+		descriptorHeapDesc.NumDescriptors = 7;
 		descriptorHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
 		descriptorHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 		descriptorHeapDesc.NodeMask = 0;
@@ -836,6 +836,8 @@ void RenderManager::Initialize()
 		m_VelocityBuffer.RTVHandle = CreateRenderTargetView(m_VelocityBuffer.Resource.Get());
 	}
 
+	CreateSceneMSAAResources();
+
 
 
 
@@ -1032,6 +1034,21 @@ void RenderManager::Initialize()
 		blendDesc.BlendEnable = FALSE;
 		m_PipelineState["MirrorSurface"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\MirrorPS.cso",
 			RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
+
+		if (m_SceneMSAASupported)
+		{
+			blendDesc.BlendEnable = TRUE;
+			m_PipelineState["SkyMSAA"] = CreatePipeline("Shader\\SkyVS.cso", "Shader\\SkyPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
+			m_PipelineState["FieldMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\FieldPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
+			m_PipelineState["FieldWireframeMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\FieldPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true, 0.0f, false, SceneSampleCount);
+			m_PipelineState["TsukubaMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
+			m_PipelineState["TsukubaWireframeMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true, 0.0f, false, SceneSampleCount);
+			m_PipelineState["CarMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
+			m_PipelineState["CarWireframeMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true, 0.0f, false, SceneSampleCount);
+			blendDesc.BlendEnable = FALSE;
+			m_PipelineState["MirrorSurfaceMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\MirrorPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 0.0f, false, SceneSampleCount);
+			m_PipelineState["ResolveScene"] = CreatePipeline("Shader\\AntiAliasingVS.cso", "Shader\\ResolveScenePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
+		}
 
 		// The shared rear view writes a single HDR color target.
 		blendDesc.BlendEnable = TRUE;
@@ -1670,67 +1687,61 @@ void RenderManager::DrawZPrePassEnd()
 
 void RenderManager::DrawBegin()
 {
+	m_SceneMSAAPass = m_SceneMSAAEnabled;
+	m_GraphicsCommandList->RSSetViewports(1, &m_SSViewport);
+	m_GraphicsCommandList->RSSetScissorRects(1, &m_SSScissorRect);
 
+	RESOURCE& color = m_SceneMSAAPass ? m_SceneMSAAColor : m_HDRBuffer;
+	RESOURCE& velocity = m_SceneMSAAPass ? m_SceneMSAAVelocity : m_VelocityBuffer;
+	ID3D12Resource* depth = m_SceneMSAAPass ? m_SceneMSAADepth.Get() : nullptr;
+	D3D12_CPU_DESCRIPTOR_HANDLE depthHandle = m_SceneMSAAPass ? m_SceneMSAADepthHandle : m_DepthBufferHandle[m_TemporalFrameIndex];
 
-	{
-		m_GraphicsCommandList->RSSetViewports(1, &m_SSViewport);
-		m_GraphicsCommandList->RSSetScissorRects(1, &m_SSScissorRect);
+	SetResourceBarrier(m_GraphicsCommandList.Get(), color.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	SetResourceBarrier(m_GraphicsCommandList.Get(), velocity.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	if (depth)
+		SetResourceBarrier(m_GraphicsCommandList.Get(), depth, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
 
+	D3D12_CPU_DESCRIPTOR_HANDLE rt[] = { color.RTVHandle, velocity.RTVHandle };
+	m_GraphicsCommandList->OMSetRenderTargets(_countof(rt), rt, false, &depthHandle);
+	const float clearColor[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	const float clearVelocity[] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	m_GraphicsCommandList->ClearDepthStencilView(depthHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	m_GraphicsCommandList->ClearRenderTargetView(color.RTVHandle, clearColor, 0, nullptr);
+	m_GraphicsCommandList->ClearRenderTargetView(velocity.RTVHandle, clearVelocity, 0, nullptr);
 
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_HDRBuffer.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_VelocityBuffer.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-
-
-		D3D12_CPU_DESCRIPTOR_HANDLE rt[2] =
-		{
-			m_HDRBuffer.RTVHandle,
-			m_VelocityBuffer.RTVHandle,
-		};
-		m_GraphicsCommandList->OMSetRenderTargets(2, rt, false, &m_DepthBufferHandle[m_TemporalFrameIndex]);
-
-
-		FLOAT clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_TemporalFrameIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
-		m_GraphicsCommandList->ClearRenderTargetView(m_HDRBuffer.RTVHandle, clearColor, 0, nullptr);
-		const FLOAT clearVelocity[4] = { 0, 0, 0, 0 };
-		m_GraphicsCommandList->ClearRenderTargetView(m_VelocityBuffer.RTVHandle, clearVelocity, 0, nullptr);
-
-
-
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 0, m_EnvBuffer.SRVIndex);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 1, m_IBLBuffer.SRVIndex);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, m_IBLStaticBuffer.SRVIndex);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 5, m_ShadowDepthBufferSRVIndex[0]);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 6, m_ShadowDepthBufferSRVIndex[1]);
-		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 7, m_ShadowDepthBufferSRVIndex[2]);
-
-	}
-
-
-
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_EnvBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 1, m_IBLBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 3, m_IBLStaticBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 5, m_ShadowDepthBufferSRVIndex[0]);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 6, m_ShadowDepthBufferSRVIndex[1]);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 7, m_ShadowDepthBufferSRVIndex[2]);
 }
-
-
-
 
 void RenderManager::DrawEnd()
 {
-
-
+	if (m_SceneMSAAPass)
 	{
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_SceneMSAAColor.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_SceneMSAAVelocity.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_SceneMSAADepth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_HDRBuffer.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_VelocityBuffer.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
-		//SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthDummyBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_HDRBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_VelocityBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-		SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthBuffer[m_TemporalFrameIndex].Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
-
+		D3D12_CPU_DESCRIPTOR_HANDLE rt[] = { m_HDRBuffer.RTVHandle, m_VelocityBuffer.RTVHandle };
+		m_GraphicsCommandList->OMSetRenderTargets(_countof(rt), rt, false, &m_DepthBufferHandle[m_TemporalFrameIndex]);
+		m_GraphicsCommandList->ClearDepthStencilView(m_DepthBufferHandle[m_TemporalFrameIndex], D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+		m_GraphicsCommandList->SetPipelineState(m_PipelineState["ResolveScene"].Get());
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_SceneMSAAColor.SRVIndex);
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 1, m_SceneMSAAVelocity.SRVIndex);
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 2, m_SceneMSAADepthSRV);
+		DrawScreen((unsigned int)m_SSViewport.Width, (unsigned int)m_SSViewport.Height);
+		m_SceneMSAAPass = false;
 	}
 
+	SetResourceBarrier(m_GraphicsCommandList.Get(), m_HDRBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
+	SetResourceBarrier(m_GraphicsCommandList.Get(), m_VelocityBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	SetResourceBarrier(m_GraphicsCommandList.Get(), m_DepthBuffer[m_TemporalFrameIndex].Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 0);
 }
-
-
-
-
 
 void RenderManager::DrawAntiAliasing()
 {
@@ -2439,6 +2450,77 @@ ComPtr<ID3D12Resource> RenderManager::CreateUploadBuffer(unsigned int Size)
 
 
 
+void RenderManager::CreateSceneMSAAResources()
+{
+	const DXGI_FORMAT formats[] = { m_HDRBufferFormat, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_D32_FLOAT };
+	for (DXGI_FORMAT format : formats)
+	{
+		D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS levels{};
+		levels.Format = format;
+		levels.SampleCount = SceneSampleCount;
+		if (FAILED(m_Device->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &levels, sizeof(levels)))
+			|| levels.NumQualityLevels == 0)
+			return;
+	}
+
+	const DXGI_FORMAT viewFormats[] = { m_HDRBufferFormat, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32_FLOAT };
+	for (DXGI_FORMAT format : viewFormats)
+	{
+		D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
+		support.Format = format;
+		if (FAILED(m_Device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support)))
+			|| !(support.Support1 & D3D12_FORMAT_SUPPORT1_MULTISAMPLE_LOAD))
+			return;
+	}
+
+	D3D12_HEAP_PROPERTIES heap{};
+	heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+	D3D12_RESOURCE_DESC desc{};
+	desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	desc.Width = m_SSBufferWidth;
+	desc.Height = m_SSBufferHeight;
+	desc.DepthOrArraySize = 1;
+	desc.MipLevels = 1;
+	desc.SampleDesc.Count = SceneSampleCount;
+	desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+
+	auto create = [&](DXGI_FORMAT format, D3D12_RESOURCE_FLAGS flags, const D3D12_CLEAR_VALUE* clearValue,
+		ComPtr<ID3D12Resource>& resource)
+	{
+		desc.Format = format;
+		desc.Flags = flags;
+		return m_Device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, clearValue, IID_PPV_ARGS(resource.GetAddressOf()));
+	};
+
+	D3D12_CLEAR_VALUE depthClear{};
+	depthClear.Format = DXGI_FORMAT_D32_FLOAT;
+	depthClear.DepthStencil.Depth = 1.0f;
+	if (FAILED(create(m_HDRBufferFormat, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, nullptr, m_SceneMSAAColor.Resource))
+		|| FAILED(create(DXGI_FORMAT_R16G16B16A16_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, nullptr, m_SceneMSAAVelocity.Resource))
+		|| FAILED(create(DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, &depthClear, m_SceneMSAADepth)))
+	{
+		m_SceneMSAAColor.Resource.Reset();
+		m_SceneMSAAVelocity.Resource.Reset();
+		m_SceneMSAADepth.Reset();
+		return;
+	}
+
+	m_SceneMSAAColor.SRVIndex = CreateShaderResourceView(m_SceneMSAAColor.Resource.Get());
+	m_SceneMSAAColor.RTVHandle = CreateRenderTargetView(m_SceneMSAAColor.Resource.Get());
+	m_SceneMSAAVelocity.SRVIndex = CreateShaderResourceView(m_SceneMSAAVelocity.Resource.Get());
+	m_SceneMSAAVelocity.RTVHandle = CreateRenderTargetView(m_SceneMSAAVelocity.Resource.Get());
+	m_SceneMSAADepthSRV = CreateShaderResourceView(m_SceneMSAADepth.Get());
+
+	D3D12_DEPTH_STENCIL_VIEW_DESC dsv{};
+	dsv.Format = DXGI_FORMAT_D32_FLOAT;
+	dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMS;
+	m_SceneMSAADepthHandle = m_DepthBufferDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+	m_SceneMSAADepthHandle.ptr += 6 * m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+	m_Device->CreateDepthStencilView(m_SceneMSAADepth.Get(), &dsv, m_SceneMSAADepthHandle);
+	m_SceneMSAASupported = true;
+}
+
 ComPtr<ID3D12Resource> RenderManager::CreateTextureResource(unsigned int Width, unsigned int Height, DXGI_FORMAT Format, D3D12_RESOURCE_FLAGS Flags, unsigned int MipLeve, unsigned int ArraySize, const float* ClearColor)
 {
 
@@ -2579,7 +2661,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 
 
 ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced)
+	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced, unsigned int SampleCount)
 {
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc{};
@@ -2646,7 +2728,7 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 
 
 
-	pipelineStateDesc.SampleDesc.Count = 1;
+	pipelineStateDesc.SampleDesc.Count = SampleCount;
 	pipelineStateDesc.SampleDesc.Quality = 0;
 	pipelineStateDesc.SampleMask = UINT_MAX;
 
@@ -2686,7 +2768,7 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 	pipelineStateDesc.RasterizerState.DepthClipEnable = FALSE;
 	pipelineStateDesc.RasterizerState.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
 	pipelineStateDesc.RasterizerState.AntialiasedLineEnable = FALSE;
-	pipelineStateDesc.RasterizerState.MultisampleEnable = FALSE;
+	pipelineStateDesc.RasterizerState.MultisampleEnable = SampleCount > 1;
 
 
 
@@ -2788,8 +2870,13 @@ unsigned int RenderManager::CreateShaderResourceView(ID3D12Resource* Resource)
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
 	srvDesc.Format = resDesc.Format;
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-	srvDesc.Texture2D.MipLevels = resDesc.MipLevels;
+	if (resDesc.SampleDesc.Count > 1)
+		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMS;
+	else
+	{
+		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		srvDesc.Texture2D.MipLevels = resDesc.MipLevels;
+	}
 
 
 	if (srvDesc.Format == DXGI_FORMAT_R32_TYPELESS)
@@ -3015,6 +3102,9 @@ void RenderManager::SetPipelineState(const char* PiplineName)
 		if (wireframePipeline != m_PipelineState.end())
 			pipelineName += "Wireframe";
 	}
+
+	if (m_SceneMSAAPass && m_PipelineState.find(pipelineName + "MSAA") != m_PipelineState.end())
+		pipelineName += "MSAA";
 
 	const auto pipeline = m_PipelineState.find(pipelineName);
 	assert(pipeline != m_PipelineState.end());

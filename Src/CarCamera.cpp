@@ -534,6 +534,7 @@ float Halton(int index, int radix)
 
 void CarCamera::PreDraw()
 {
+	RenderManager::GetInstance()->SetSceneMSAAEnabled(m_AntiAliasng == 2);
 	float ox = (float)rand() / RAND_MAX * 0.001f;
 	float oy = (float)rand() / RAND_MAX * 0.001f;
 	float oz = (float)rand() / RAND_MAX * 0.001f;
@@ -591,6 +592,13 @@ void CarCamera::PreDraw()
 
 			dx = (Halton(haltonIndex, 2) - 0.5f) * 2.0f / sswidth;
 			dy = (Halton(haltonIndex, 3) - 0.5f) * 2.0f / ssheight;
+
+			// Reduce the jitter radius when the scene already has four coverage samples.
+			if (RenderManager::GetInstance()->IsSceneMSAAEnabled())
+			{
+				dx *= 0.5f;
+				dy *= 0.5f;
+			}
 
 			break;
 		}
@@ -747,6 +755,8 @@ void CarCamera::DrawDebug()
 	{
 		const char* items[] = { "None", "FXAA", "TAA", "TSR" };
 		ImGui::Combo("AntiAliasing", &m_AntiAliasng, items, IM_ARRAYSIZE(items));
+		if (m_AntiAliasng == 2 && !RenderManager::GetInstance()->IsSceneMSAASupported())
+			ImGui::TextUnformatted("TAA: using single-sample fallback");
 	}
 	ImGui::SliderFloat("TemporalRatio", &m_TemporalRatio, 0.0f, 1.0f, "%.2f");
 
