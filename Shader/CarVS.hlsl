@@ -24,7 +24,9 @@ PS_INPUT main(VS_INPUT input)
 	//output.TexCoord = DecodeTexCoord(input.TexCoord);
 	output.TexCoord = position;
     
-	output.Color = DecodeAO(input.Position.w);
+	int packedAo = input.Position.w;
+	output.Color = DecodeAO(packedAo & 0x7fff);
+	output.Color.a = packedAo < 0 ? 1.0f : 0.0f;
     //output.Occlusion = input.Occlusion;
 
     output.ShadowPosition[0] = mul(position, ShadowWVP[0]);

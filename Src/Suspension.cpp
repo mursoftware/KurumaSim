@@ -12,7 +12,7 @@
 
 
 
-void Suspension::Load(const char * FileName, const char * PartName, float ScaleX)
+void Suspension::LoadGeometry(const char* FileName, const char* PartName, float ScaleX)
 {
 
 	m_ScaleX = ScaleX;
@@ -29,17 +29,24 @@ void Suspension::Load(const char * FileName, const char * PartName, float ScaleX
 	m_LowerArmLength = GetPrivateProfileFloat(PartName, "LOWER_ARM_LENGTH", FileName);
 	m_StrutLength = GetPrivateProfileFloat(PartName, "STRUT_LENGTH", FileName);
 	m_SpringNaturalLength = GetPrivateProfileFloat(PartName, "SPRING_NATURAL_LENGTH", FileName);
+	m_CamberAngle = GetPrivateProfileFloat(PartName, "CAMBER", FileName);
+	m_ToeAngle = GetPrivateProfileFloat(PartName, "TOE", FileName);
 
 	char stroke[32]{};
 	GetPrivateProfileString(PartName, "STROKE", "0.25", stroke, sizeof(stroke), FileName);
 	const float configuredStroke = strtof(stroke, nullptr);
 	m_Stroke = configuredStroke > 0.0f && std::isfinite(configuredStroke) ? configuredStroke : 0.25f;
+	m_SpringLength = 0.0f;
+	m_SteeringAngle = 0.0f;
+}
+
+void Suspension::Load(const char* FileName, const char* PartName, float ScaleX)
+{
+	LoadGeometry(FileName, PartName, ScaleX);
+
 	m_SpringRatio = GetPrivateProfileFloat(PartName, "SPRING_RATIO", FileName);
 	m_DampingRatioExt = GetPrivateProfileFloat(PartName, "DAMPING_EXT", FileName);
 	m_DampingRatioRet = GetPrivateProfileFloat(PartName, "DAMPING_RET", FileName);
-
-	m_CamberAngle = GetPrivateProfileFloat(PartName, "CAMBER", FileName);
-	m_ToeAngle = GetPrivateProfileFloat(PartName, "TOE", FileName);
 
 
 	m_Stabilizer = GetPrivateProfileFloat(PartName, "STABILIZER", FileName);
@@ -47,12 +54,18 @@ void Suspension::Load(const char * FileName, const char * PartName, float ScaleX
 
 
 	m_PointModel = Model::LoadShared("Asset\\sphere.obj", THREAD_PRIORITY_ABOVE_NORMAL, true);
+}
 
-
-
-	m_SpringLength = 0.0f;
-	m_SteeringAngle = 0.0f;
-
+Matrix44 Suspension::GetRestPose(const char* fileName, const char* partName, float scaleX)
+{
+	RigidBody body;
+	RigidBody tire;
+	Suspension suspension;
+	body.Init(Vector3{}, Quaternion::Identity());
+	suspension.LoadGeometry(fileName, partName, scaleX);
+	suspension.SetRigidBody(&body, &tire, nullptr);
+	suspension.InitTirePose();
+	return tire.GetMatrix();
 }
 
 float Suspension::ClampSpringLength(float length) const

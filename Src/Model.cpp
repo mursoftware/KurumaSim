@@ -15,10 +15,107 @@
 #include "DrawCallTimer.h"
 #include "MatrixVector.h"
 #include "Model.h"
+#include "VertexAmbientOcclusion.h"
 
 namespace
 {
 	constexpr float COLLISION_CELL_SIZE = 5.0f;
+	constexpr DWORD CourseAoMagic = 0x31414F43; // COA1
+	constexpr DWORD CourseAoVersion = 2;
+
+	struct CourseAoStamp
+	{
+		DWORD m_Magic{};
+		DWORD m_Version{};
+		DWORD m_SourceKind{};
+	};
+
+	bool IsExpandedObj(const std::string& path)
+	{
+		std::ifstream file(path, std::ios::binary);
+		if (!file)
+			return false;
+
+		constexpr char pointer[] = "version https://git-lfs.github.com/spec/v1";
+		char header[sizeof(pointer) - 1]{};
+		return !file.read(header, sizeof(header)) || memcmp(header, pointer, sizeof(header)) != 0;
+	}
+
+	bool IsNewerFile(const std::string& path, const FILETIME& time)
+	{
+		WIN32_FILE_ATTRIBUTE_DATA info{};
+		return !path.empty() && GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &info)
+			&& CompareFileTime(&info.ftLastWriteTime, &time) > 0;
+	}
+
+	bool IsCourseAoCacheCurrent(const std::string& cache, const std::string& source,
+		const std::string& originalBinary, const std::string& material, bool expanded)
+	{
+		WIN32_FILE_ATTRIBUTE_DATA info{};
+		if (!GetFileAttributesExA(cache.c_str(), GetFileExInfoStandard, &info))
+			return false;
+
+		std::ifstream file(cache, std::ios::binary);
+		CourseAoStamp stamp{};
+		file.seekg(-static_cast<std::streamoff>(sizeof(stamp)), std::ios::end);
+		if (!file.read(reinterpret_cast<char*>(&stamp), sizeof(stamp))
+			|| stamp.m_Magic != CourseAoMagic || stamp.m_Version != CourseAoVersion
+			|| stamp.m_SourceKind != (expanded ? 1u : 0u))
+			return false;
+
+		return !IsNewerFile(expanded ? source : originalBinary, info.ftLastWriteTime)
+			&& !IsNewerFile(material, info.ftLastWriteTime);
+	}
+
+	bool WriteCourseAoBytes(HANDLE file, const void* data, size_t size)
+	{
+		const auto* bytes = static_cast<const unsigned char*>(data);
+		while (size)
+		{
+			const DWORD count = static_cast<DWORD>(min(size, size_t(1) << 30));
+			DWORD written{};
+			if (!WriteFile(file, bytes, count, &written, nullptr) || written != count)
+				return false;
+
+			bytes += count;
+			size -= count;
+		}
+
+		return true;
+	}
+
+	bool SaveCourseAoCache(const std::string& path, float scale, const MODEL& model, bool expanded)
+	{
+		HANDLE file = INVALID_HANDLE_VALUE;
+		std::string temporary;
+		for (unsigned attempt = 0; attempt < 32 && file == INVALID_HANDLE_VALUE; ++attempt)
+		{
+			temporary = path + ".tmp." + std::to_string(GetCurrentProcessId()) + "." + std::to_string(attempt);
+			file = CreateFileA(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+				FILE_ATTRIBUTE_NORMAL, nullptr);
+		}
+		if (file == INVALID_HANDLE_VALUE)
+			return false;
+
+		const CourseAoStamp stamp{ CourseAoMagic, CourseAoVersion, expanded ? 1u : 0u };
+		bool ok = WriteCourseAoBytes(file, &scale, sizeof(scale))
+			&& WriteCourseAoBytes(file, &model.VertexNum, sizeof(model.VertexNum))
+			&& WriteCourseAoBytes(file, model.VertexArray, sizeof(VERTEX_3D) * size_t(model.VertexNum))
+			&& WriteCourseAoBytes(file, &model.IndexNum, sizeof(model.IndexNum))
+			&& WriteCourseAoBytes(file, model.IndexArray, sizeof(unsigned) * size_t(model.IndexNum))
+			&& WriteCourseAoBytes(file, &model.SubsetNum, sizeof(model.SubsetNum))
+			&& WriteCourseAoBytes(file, model.SubsetArray, sizeof(MODEL_SUBSET) * size_t(model.SubsetNum))
+			&& WriteCourseAoBytes(file, &stamp, sizeof(stamp));
+		if (ok)
+			ok = FlushFileBuffers(file) != 0;
+		CloseHandle(file);
+
+		if (ok)
+			ok = MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+		if (!ok)
+			DeleteFileA(temporary.c_str());
+		return ok;
+	}
 
 	int ToCollisionCell(float value, float minimum, float maximum, int count)
 	{
@@ -275,9 +372,21 @@ std::shared_ptr<Model> Model::LoadShared(const char* fileName, int priority, boo
 
 void Model::Load(const char* FileName, int Priority, bool Collision, bool AO)
 {
+	StartLoad(FileName, Priority, Collision, AO, false);
+}
+
+void Model::LoadCourse(const char* fileName, int priority)
+{
+	StartLoad(fileName, priority, true, false, true);
+}
+
+void Model::StartLoad(const char* FileName, int Priority, bool Collision, bool AO, bool courseAO)
+{
 	m_FileName = FileName;
 	m_Collision = Collision;
 	m_AO = AO;
+	m_CourseAORequested = courseAO;
+	m_CourseAOEncoded = false;
 
 
 	if (Priority == THREAD_PRIORITY_ABOVE_NORMAL)
@@ -339,6 +448,68 @@ bool Model::IsObjBinCurrent(const std::string& source, const std::string& binary
 		|| CompareFileTime(&binaryInfo.ftLastWriteTime, &materialInfo.ftLastWriteTime) >= 0;
 }
 
+bool Model::LoadCourseData(MODEL& model, const std::string& originalBinary)
+{
+	const bool expanded = IsExpandedObj(m_FileName);
+	const std::string cache = originalBinary.substr(0, originalBinary.size() - 7) + "_ao.objbin";
+	const std::string material = expanded ? GetMaterialPath(m_FileName) : std::string{};
+	if (IsCourseAoCacheCurrent(cache, m_FileName, originalBinary, material, expanded))
+	{
+		LoadObjBin(cache.c_str(), &model);
+		m_CourseAOEncoded = true;
+		return true;
+	}
+
+	if (expanded)
+	{
+		m_Size = 0.0f;
+		LoadObj(m_FileName.c_str(), &model);
+	}
+	else if (GetFileAttributesA(originalBinary.c_str()) != INVALID_FILE_ATTRIBUTES)
+	{
+		LoadObjBin(originalBinary.c_str(), &model);
+	}
+	else
+	{
+		OutputDebugStringA(("Course source missing: " + m_FileName + "\n").c_str());
+		return false;
+	}
+
+	if (!model.VertexArray || !model.IndexArray || !model.SubsetArray || !model.IndexNum)
+	{
+		delete[] model.VertexArray;
+		delete[] model.IndexArray;
+		delete[] model.SubsetArray;
+		model = {};
+		OutputDebugStringA(("Invalid course: " + m_FileName + "\n").c_str());
+		return false;
+	}
+
+	try
+	{
+		const ULONGLONG start = GetTickCount64();
+		OutputDebugStringA(("[Course AO] Baking " + m_FileName + "\n").c_str());
+		m_CourseAOEncoded = BakeVertexAmbientOcclusion(model, m_Size, AmbientOcclusionTarget::Course);
+		if (m_CourseAOEncoded)
+		{
+			OutputDebugStringA(("[Course AO] Baked in " + std::to_string(GetTickCount64() - start) + " ms\n").c_str());
+			if (!SaveCourseAoCache(cache, m_Size, model, expanded))
+				OutputDebugStringA(("[Course AO] Could not save " + cache + "\n").c_str());
+		}
+		else
+		{
+			OutputDebugStringA(("[Course AO] Bake failed: " + m_FileName + "\n").c_str());
+		}
+	}
+	catch (const std::exception& error)
+	{
+		OutputDebugStringA(("[Course AO] Bake failed: " + std::string(error.what()) + "\n").c_str());
+	}
+
+	// The original geometry remains usable if baking or caching fails.
+	return true;
+}
+
 void Model::LoadThread()
 {
 
@@ -368,7 +539,12 @@ void Model::LoadThread()
 			? GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES
 			: IsObjBinCurrent(m_FileName, path);
 
-		if (findBin)
+		if (m_CourseAORequested)
+		{
+			if (!LoadCourseData(model, path))
+				return;
+		}
+		else if (findBin)
 		//if (false)
 		{
 			LoadObjBin(path.c_str(), &model);
@@ -1261,19 +1437,33 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 	//Model->VertexArray = new VERTEX_3D[ positionNum ]{};
 	//Model->VertexNum = positionNum;
 
-	// Match VERTEX_3D equality, which ignores Position.W (packed color).
+	// Course vertices with different material weights must remain distinct.
 	struct VertexHash
 	{
+		bool m_IncludeColor{};
+
 		size_t operator()(const VERTEX_3D& v) const noexcept
 		{
 			size_t h = 0;
 			for (short n : {v.Position.X, v.Position.Y, v.Position.Z, v.Normal.X,
 				v.Normal.Y, v.TexCoord.X, v.TexCoord.Y})
 				h = (h ^ static_cast<unsigned short>(n)) * 16777619u;
+			if (m_IncludeColor)
+				h = (h ^ static_cast<unsigned short>(v.Position.W)) * 16777619u;
 			return h;
 		}
 	};
-	std::unordered_map<VERTEX_3D, unsigned int, VertexHash> vertexIndices;
+	struct VertexEqual
+	{
+		bool m_IncludeColor{};
+
+		bool operator()(const VERTEX_3D& a, const VERTEX_3D& b) const noexcept
+		{
+			return a == b && (!m_IncludeColor || a.Position.W == b.Position.W);
+		}
+	};
+	std::unordered_map<VERTEX_3D, unsigned int, VertexHash, VertexEqual> vertexIndices(
+		0, VertexHash{ m_CourseAORequested }, VertexEqual{ m_CourseAORequested });
 	std::vector<VERTEX_3D> vertexArray;
 
 	Model->IndexArray = new unsigned int[ indexNum ]{};

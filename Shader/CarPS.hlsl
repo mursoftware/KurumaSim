@@ -31,7 +31,7 @@ PS_OUTPUT main(PS_INPUT input)
 
 	float3 normal = normalize(input.Normal.xyz);
 	float3 position = input.WorldPosition.xyz;
-    float ao = pow(saturate(input.Color.r), 4.0f);
+    float ao = saturate(input.Color.r);
 #ifdef GARAGE_FLOOR_LIGHT
 	float floorLight = 0.0f;
 	if (normal.y > 0.9f && abs(position.y) < 0.02f)
@@ -182,14 +182,14 @@ PS_OUTPUT main(PS_INPUT input)
 
     //Environment Light
     {
-		float lightRatio = ao;
+        float lightRatio = pow(ao, 10.0);
         
         
         //Clear Layer Specular
         {
 			float fresnel = Fresnel(clearSpecular, nde, clearRoughness);
             
-			output.Color.rgb += textureEnv.SampleLevel(sampler1, eyeRefVector, clearRoughness * 10.0 - 0.0).rgb * lightRatio * fresnel * clearCoat;
+            output.Color.rgb += textureEnv.SampleLevel(sampler1, eyeRefVector, clearRoughness * 10.0 - 0.0).rgb * lightRatio * fresnel * clearCoat;
             
 			lightRatio -= lightRatio * fresnel * clearCoat;
 		}
@@ -204,7 +204,7 @@ PS_OUTPUT main(PS_INPUT input)
 			float roughness = lerp(baseRoughness, 0.0, baseMetallic);
 			float3 fresnel = Fresnel(f0, fres, roughness);
             
-			output.Color.rgb += textureEnv.SampleLevel(sampler1, eyeRefVector, baseRoughness * 10.0 - 0.0).rgb * lightRatio * fresnel;// * length(cross(anisoVector, eyeRefVector));
+            output.Color.rgb += textureEnv.SampleLevel(sampler1, eyeRefVector, baseRoughness * 10.0 - 0.0).rgb * lightRatio * fresnel; // * length(cross(anisoVector, eyeRefVector));
             
 			lightRatio -= lightRatio * fresnel;
 		}
@@ -216,7 +216,7 @@ PS_OUTPUT main(PS_INPUT input)
 			iblTexCoord.x = atan2(normal.x, normal.z) / (PI * 2);
 			iblTexCoord.y = acos(normal.y) / PI;
 
-			output.Color.rgb += textureIBL.Sample(sampler2, iblTexCoord).rgb * lightRatio * (1.0 - baseMetallic) * baseColor.rgb; //Normalized during IBL texture generation
+			output.Color.rgb += textureIBL.Sample(sampler2, iblTexCoord).rgb * ao * (1.0 - baseMetallic) * baseColor.rgb; //Normalized during IBL texture generation
 		}
        
 	}
@@ -243,7 +243,7 @@ PS_OUTPUT main(PS_INPUT input)
 	
 	//output.Color.rgb = anisoVector;
 	
-	
+    //output.Color.rgb = pow(ao, 10.0);
     
 #ifndef REAR_VIEW_CAPTURE
     output.Velocity = TemporalMotion(input);

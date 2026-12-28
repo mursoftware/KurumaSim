@@ -43,6 +43,7 @@ private:
 	std::shared_ptr<Model> m_PointModel;
 
 	float ClampSpringLength(float length) const;
+	void LoadGeometry(const char* fileName, const char* partName, float scaleX);
 
 public:
 
@@ -53,6 +54,7 @@ public:
 		m_SuspensionOther = SuspensionOther;
 	}
 	void Load(const char* FileName, const char* PartName, float ScaleX);
+	static Matrix44 GetRestPose(const char* fileName, const char* partName, float scaleX);
 	void InitTirePose();
 	void Update(float dt);
 	void UpdateGeometry(float dt);

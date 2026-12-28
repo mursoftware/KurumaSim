@@ -35,8 +35,8 @@ void Field::Load(int Index, bool tsukuba)
 	}
 	else if (Index == 1)
 	{
-		m_Model.Load(m_Tsukuba ? "Asset\\Road\\Tsukuba\\Tsukuba.obj" : "Asset\\Road\\Forest\\Forest.obj",
-			THREAD_PRIORITY_ABOVE_NORMAL, true);
+		m_Model.LoadCourse(m_Tsukuba ? "Asset\\Road\\Tsukuba\\Tsukuba.obj" : "Asset\\Road\\Forest\\Forest.obj",
+			THREAD_PRIORITY_ABOVE_NORMAL);
 	}
 
 	m_LightRotation = { 0.6006f * PI * 2.0f, 0.2598f * PI };
@@ -229,7 +229,8 @@ void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
 			constant.ShadowWVP[1] = Matrix44::Transpose(scale * world * shadowView1 * shadowProjection1);
 			constant.ShadowWVP[2] = Matrix44::Transpose(scale * world * shadowView2 * shadowProjection2);
 			ShadowCamera::SetShaderConstants(constant, shadowCamera);
-			constant.Param = { DrawCamera->GetViewMode() == 6 ? 1.0f : 0.0f, 0.0f, 0.3f, 1.0f };
+			constant.Param = { DrawCamera->GetViewMode() == 6 ? 1.0f : 0.0f, 0.0f,
+				m_Model.HasCourseAmbientOcclusion() ? 1.0f : 0.3f, 1.0f };
 			if (m_Tsukuba && !capture && guide && guide->Start >= 0)
 			{
 				constant.Param.Y = guide->Start + 1.0f;

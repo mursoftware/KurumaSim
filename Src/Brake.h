@@ -23,6 +23,7 @@ private:
 	float		m_LockRotation{};
 
 public:
+	static Matrix44 GetMountTransform(Matrix44 tireMatrix);
 
 	void SetRigidBody(BodyRB* Body, TireRB* Tire)
 	{

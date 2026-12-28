@@ -23,6 +23,13 @@ PS_INPUT main(VS_INPUT input)
 	output.TexCoord.xy = DecodeTexCoord(input.TexCoord);
     
 	output.Color = DecodeColor(input.Position.w);
+    if (Param.z > 0.5f)
+    {
+        // Baked course AO uses the red and alpha nibbles. Green and blue remain material weights.
+        uint packed = (uint)input.Position.w;
+        output.Color.r = float((packed & 15u) | ((packed >> 8) & 240u)) / 255.0f;
+        output.Color.a = 1.0f;
+    }
     //output.Occlusion = input.Occlusion;
 
     output.ShadowPosition[0] = mul(position, ShadowWVP[0]);

@@ -119,6 +119,8 @@ private:
 	std::atomic<bool>	m_Loaded{false};
 	bool			m_Collision{};
 	bool			m_AO{};
+	bool			m_CourseAORequested{};
+	bool			m_CourseAOEncoded{};
 
 
 
@@ -161,6 +163,8 @@ private:
 
 	void LoadObjBin(const char* FileName, MODEL* Model);
 	void SaveObjBin(const char* FileName, MODEL* Model);
+	bool LoadCourseData(MODEL& model, const std::string& originalBinary);
+	void StartLoad(const char* fileName, int priority, bool collision, bool ao, bool courseAO);
 
 public:
 
@@ -177,6 +181,8 @@ public:
 
 	void Load(const char *FileName, int Priority= THREAD_PRIORITY_NORMAL, bool Collision=false, bool AO = false);
 	void LoadThread();
+	void LoadCourse(const char* fileName, int priority);
+	bool HasCourseAmbientOcclusion() const { return m_CourseAOEncoded; }
 
 
 	bool IsLoaded() { return m_Loaded; }

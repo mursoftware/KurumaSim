@@ -60,6 +60,7 @@ private:
 
 
 public:
+	static Matrix44 GetModelTransform(Matrix44 tireMatrix, float scaleX);
 
 	void SetBodyRB(RigidBody* BodyRB) { m_BodyRB = BodyRB; }
 	void Load(const char * FileName, const char * PartName, float ScaleX);

@@ -147,7 +147,7 @@ PS_OUTPUT main(PS_INPUT input)
     float contact = saturate(carContact.Sample(clampLinear,contactUV).r);
     [unroll] for (int i = 0; i < 2; ++i)
         contact = min(contact, rivalContact(carContact, clampLinear, p, rivalContacts[i]));
-    float ao = pow(input.Color.r,4)*pow(contact,1.6);
+    float ao = (Param.z > 0.5f ? saturate(input.Color.r) : pow(input.Color.r, 4.0f)) * pow(contact, 1.6f);
     if (Material.NormalWeight < -.5)
     {
         float3 grain = aggregate.Sample(trackSampler,p.xz/2.048).rgb * 2 - 1;

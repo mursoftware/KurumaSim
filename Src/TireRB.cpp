@@ -517,14 +517,17 @@ bool TireRB::RayHitCheck(Vector3 facePosition, Vector3 faceNormal, Vector3 posit
 
 
 
+Matrix44 TireRB::GetModelTransform(Matrix44 tireMatrix, float scaleX)
+{
+	return Matrix44::Scale(-scaleX, 1.0f, -scaleX) * tireMatrix;
+}
+
 void TireRB::PreDraw()
 {
 	m_OldWorldMatrix = m_WorldMatrix;
 
 
-	m_WorldMatrix = Matrix44::Identity();
-	m_WorldMatrix *= Matrix44::Scale(-m_ScaleX, 1.0f, -m_ScaleX);
-	m_WorldMatrix *= GetMatrix();
+	m_WorldMatrix = GetModelTransform(GetMatrix(), m_ScaleX);
 
 
 

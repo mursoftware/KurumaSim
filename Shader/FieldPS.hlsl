@@ -39,7 +39,7 @@ PS_OUTPUT main(PS_INPUT input)
 
 	float3 normal = normalize(input.Normal.xyz);
 	float3 position = input.WorldPosition.xyz;
-	float ao = pow(input.Color.r, 4);
+	float ao = Param.z > 0.5f ? saturate(input.Color.r) : pow(input.Color.r, 4.0f);
 	
 
 	float baseSpecular = Material.BaseSpecular;

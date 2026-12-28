@@ -90,12 +90,10 @@ void Brake::DrawDebug(const char* DebugName)
 
 
 
-void Brake::PreDraw()
+Matrix44 Brake::GetMountTransform(Matrix44 tireMatrix)
 {
-	m_OldWorldMatrix = m_WorldMatrix;
 
 
-	Matrix44 tireMatrix = m_Tire->GetMatrix();
 	Vector3 right, top, front, position;
 
 	right = tireMatrix.Right();
@@ -106,26 +104,32 @@ void Brake::PreDraw()
 	position = tireMatrix.Position();
 
 
-	m_WorldMatrix = Matrix44::Identity();
+	Matrix44 matrix = Matrix44::Identity();
 
-	m_WorldMatrix.M[0][0] = right.X;
-	m_WorldMatrix.M[0][1] = right.Y;
-	m_WorldMatrix.M[0][2] = right.Z;
+	matrix.M[0][0] = right.X;
+	matrix.M[0][1] = right.Y;
+	matrix.M[0][2] = right.Z;
 
-	m_WorldMatrix.M[1][0] = top.X;
-	m_WorldMatrix.M[1][1] = top.Y;
-	m_WorldMatrix.M[1][2] = top.Z;
+	matrix.M[1][0] = top.X;
+	matrix.M[1][1] = top.Y;
+	matrix.M[1][2] = top.Z;
 
-	m_WorldMatrix.M[2][0] = front.X;
-	m_WorldMatrix.M[2][1] = front.Y;
-	m_WorldMatrix.M[2][2] = front.Z;
+	matrix.M[2][0] = front.X;
+	matrix.M[2][1] = front.Y;
+	matrix.M[2][2] = front.Z;
 
 
-	m_WorldMatrix *= Matrix44::TranslateXYZ(position.X, position.Y, position.Z);
+	return matrix * Matrix44::TranslateXYZ(position.X, position.Y, position.Z);
 
 }
 
 
+
+void Brake::PreDraw()
+{
+	m_OldWorldMatrix = m_WorldMatrix;
+	m_WorldMatrix = GetMountTransform(m_Tire->GetMatrix());
+}
 
 void Brake::Draw(Camera* DrawCamera, int LodLevel)
 {
