@@ -374,6 +374,9 @@
     <FxCompile Include="Shader\MirrorPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <FxCompile Include="Shader\PlanarCarPS.hlsl">
+      <Filter>Shader</Filter>
+    </FxCompile>
     <FxCompile Include="Shader\RearViewCarPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>

@@ -335,6 +335,15 @@ void GameManager::Draw()
 				
 				//m_RenderManger.DrawIBLStatic();
 
+				if (m_Scene->HasPlanarReflection())
+				{
+					m_RenderManger.StartCommandTime("PlanarReflection");
+					m_RenderManger.DrawPlanarReflectionBegin();
+					m_Scene->DrawPlanarReflection();
+					m_RenderManger.DrawPlanarReflectionEnd();
+					m_RenderManger.EndCommandTime("PlanarReflection");
+				}
+
 				if (m_Scene->HasRearView())
 				{
 					m_RenderManger.StartCommandTime("RearView");

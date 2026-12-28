@@ -294,6 +294,11 @@
       <ShaderType>Pixel</ShaderType>
       <ShaderModel>5.0</ShaderModel>
     </FxCompile>
+    <FxCompile Include="Shader\PlanarCarPS.hlsl">
+      <ObjectFileOutput>Shader\%(Filename).cso</ObjectFileOutput>
+      <ShaderType>Pixel</ShaderType>
+      <ShaderModel>5.0</ShaderModel>
+    </FxCompile>
     <FxCompile Include="Shader\RearViewCarPS.hlsl">
       <ObjectFileOutput>Shader\%(Filename).cso</ObjectFileOutput>
       <ShaderType>Pixel</ShaderType>

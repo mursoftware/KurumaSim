@@ -66,6 +66,10 @@ public:
 	Matrix44 GetViewMatrix() { return m_ViewMatrix; }
 	Matrix44 GetOldViewMatrix() { return m_OldViewMatrix; }
 	Matrix44 GetProjectionMatrix() { return m_ProjectionMatrix; }
+	Matrix44 GetUnjitteredProjectionMatrix() const
+	{
+		return m_ProjectionMatrix * Matrix44::TranslateXYZ(-2.0f * m_TemporalJitterUV.X, 2.0f * m_TemporalJitterUV.Y, 0.0f);
+	}
 	Matrix44 GetOldProjectionMatrix() { return m_OldProjectionMatrix; }
 	Vector3 GetDrawPosition() { return m_DrawPosition; }
 	Vector3 GetOldDrawPosition() { return m_OldDrawPosition; }

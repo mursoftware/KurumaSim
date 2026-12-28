@@ -1679,7 +1679,8 @@ void Car::DrawDepth(Camera* DrawCamera)
 void Car::Draw(Camera* DrawCamera, const Matrix44* rearViewProjection)
 {
 	RenderManager* render = RenderManager::GetInstance();
-	render->SetPipelineState(render->IsRearViewPass() ? "RearViewCar" : "Car");
+	render->SetPipelineState(render->IsPlanarReflectionPass() ? "PlanarCar" :
+		(render->IsRearViewPass() ? "RearViewCar" : "Car"));
 
 
 	const int LodLevel = m_DrawingLod;

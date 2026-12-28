@@ -60,6 +60,8 @@ public:
 	virtual void DrawEnv(int Index) {}
 	virtual bool HasRearView() const { return false; }
 	virtual void DrawRearView() {}
+	virtual bool HasPlanarReflection() const { return false; }
+	virtual void DrawPlanarReflection() {}
 	virtual void DrawDepth(int Index) {}
 	virtual void DrawZPrePass() {}
 	virtual void Draw() {}
