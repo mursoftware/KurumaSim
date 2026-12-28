@@ -129,6 +129,8 @@ void Brake::PreDraw()
 {
 	m_OldWorldMatrix = m_WorldMatrix;
 	m_WorldMatrix = GetMountTransform(m_Tire->GetMatrix());
+	if (m_MirrorX)
+		m_WorldMatrix = Matrix44::Scale(-1.0f, 1.0f, 1.0f) * m_WorldMatrix;
 }
 
 void Brake::Draw(Camera* DrawCamera, int LodLevel)
@@ -186,7 +188,7 @@ void Brake::Draw(Camera* DrawCamera, int LodLevel)
 
 
 
-	m_Model[level]->Draw();
+	m_Model[level]->Draw(false, nullptr, nullptr, nullptr, 1.0f, true, m_MirrorX);
 
 
 	//m_Model[LodLevel].Draw();
