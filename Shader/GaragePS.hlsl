@@ -1,0 +1,4 @@
+#define GARAGE_CONTACT_SHADOW 1
+#define GARAGE_FLOOR_LIGHT 1
+#define GARAGE_FLOOR_LIGHT_STRENGTH 1.25f
+#include "CarPS.hlsl"

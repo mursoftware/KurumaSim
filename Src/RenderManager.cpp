@@ -1,4 +1,6 @@
 #include "Pch.h"
+#include "UI.h"
+#include "InputManager.h"
 #include "Main.h"
 #include "RenderManager.h"
 #include "DrawCallTimer.h"
@@ -636,6 +638,7 @@ void RenderManager::Initialize()
 
 
 	m_WhiteTexture = LoadTexture("asset/white.dds");
+	m_UIFontTexture = LoadTexture("Asset/UIEnglish.dds");
 
 
 	//m_EnvTexture = LoadTexture("asset/snow_field_2k_EXR_BC6H_1.DDS");
@@ -1049,6 +1052,7 @@ void RenderManager::Initialize()
 		m_PipelineState["TsukubaCapture"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["TsukubaCaptureWireframe"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 		m_PipelineState["Car"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["Garage"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\GaragePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["CarWireframe"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 
 		// The mirror surfaces write color and invalidate temporal history locally.
@@ -1179,6 +1183,7 @@ void RenderManager::Initialize()
 		blendDesc.BlendEnable = TRUE;
 
 		m_PipelineState["Ui"] = CreatePipeline("Shader\\UiVS.cso", "Shader\\UiPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false);
+		m_PipelineState["GameUI"] = CreatePipeline("Shader\\GameUIVS.cso", "Shader\\GameUIPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false, false, 0, false, 0.0f, false, 1, true);
 	}
 
 
@@ -1259,7 +1264,7 @@ void RenderManager::WaitGPU()
 
 
 
-void RenderManager::PreDraw()
+void RenderManager::PreDraw(bool debugVisible)
 {
 	// Keep depth and resolved color on the same frame, independently of the swap chain.
 	m_TemporalFrameIndex = (m_TemporalFrameIndex + 1) % 2;
@@ -1273,8 +1278,20 @@ void RenderManager::PreDraw()
 		GetClientRect(GetWindow(), &rect);
 
 		ImGui_ImplDX12_NewFrame();
+		InputManager* input = InputManager::GetInstance();
+		POINT click{};
+		const bool hasClick = input && input->BeginUIFrame(click);
 		ImGui_ImplWin32_NewFrame((float)(rect.right - rect.left) / m_BackBufferWidth, (float)(rect.bottom - rect.top) / m_BackBufferHeight, (float)m_BackBufferWidth, (float)m_BackBufferHeight);
+		// Evaluate a press at its original position, even if the cursor has since moved.
+		if (debugVisible && hasClick && rect.right > rect.left && rect.bottom > rect.top)
+			ImGui::GetIO().MousePos = ImVec2(click.x * (float)m_BackBufferWidth / (rect.right - rect.left),
+				click.y * (float)m_BackBufferHeight / (rect.bottom - rect.top));
 		ImGui::NewFrame();
+		if (input)
+		{
+			const ImGuiIO& io = ImGui::GetIO();
+			input->EndUIFrame(debugVisible && io.WantCaptureMouse, debugVisible && io.WantCaptureKeyboard);
+		}
 
 		//ImGui::ShowDemoWindow();
 	}
@@ -2308,33 +2325,11 @@ void RenderManager::DrawUI(bool Debug, bool save)
 			//ID3D12DescriptorHeap* dh[] = { m_ImGUISRVDescriptorHeap.Get() };
 			//m_GraphicsCommandList->SetDescriptorHeaps(1, dh);
 		}
-		ImDrawList* background = ImGui::GetBackgroundDrawList();
-		ImDrawList* hud = ImGui::GetForegroundDrawList();
 		ImGui::Render();
 
 		if (Debug)
 		{
 			ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), m_GraphicsCommandList.Get());
-		}
-		else if (background->VtxBuffer.Size || hud->VtxBuffer.Size)
-		{
-			// Keep the map and driving HUD visible when debug windows are hidden.
-			ImDrawList* lists[2];
-			int count = 0, vertices = 0, indices = 0;
-			for (ImDrawList* list : { background, hud })
-			{
-				if (!list->VtxBuffer.Size)
-					continue;
-				lists[count++] = list;
-				vertices += list->VtxBuffer.Size;
-				indices += list->IdxBuffer.Size;
-			}
-			ImDrawData data = *ImGui::GetDrawData();
-			data.CmdLists = lists;
-			data.CmdListsCount = count;
-			data.TotalVtxCount = vertices;
-			data.TotalIdxCount = indices;
-			ImGui_ImplDX12_RenderDrawData(&data, m_GraphicsCommandList.Get());
 		}
 
 		m_DrawCallSamples[m_NextDrawCallSample] = DrawCallTimer::FinishFrame();
@@ -2742,7 +2737,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 
 
 ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced, unsigned int SampleCount)
+	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced, unsigned int SampleCount, bool GameUIVertices)
 {
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc{};
@@ -2806,6 +2801,17 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 	};
 	pipelineStateDesc.InputLayout.pInputElementDescs = InputElementDesc;
 	pipelineStateDesc.InputLayout.NumElements = Instanced ? _countof(InputElementDesc) : _countof(InputElementDesc) - 2;
+	D3D12_INPUT_ELEMENT_DESC uiInput[] =
+	{
+		{ "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+	};
+	if (GameUIVertices)
+	{
+		pipelineStateDesc.InputLayout.pInputElementDescs = uiInput;
+		pipelineStateDesc.InputLayout.NumElements = _countof(uiInput);
+	}
 
 
 
@@ -3221,6 +3227,38 @@ ID3D12PipelineState* RenderManager::GetPipelineState()
 
 
 
+
+void RenderManager::DrawUIVertices(const UIVertex* vertices, size_t count)
+{
+	if (!vertices || !count || !m_UIFontTexture || !m_UIFontTexture->ShaderResourceView.Index
+		|| count > UINT_MAX / sizeof(UIVertex)) return;
+
+	const UINT index = m_RTIndex;
+	if (m_UIVertexCapacity[index] < count)
+	{
+		size_t capacity = 256;
+		while (capacity < count) capacity *= 2;
+		m_UIVertexBuffer[index] = CreateUploadBuffer(static_cast<unsigned int>(capacity * sizeof(UIVertex)));
+		m_UIVertexCapacity[index] = capacity;
+	}
+	if (!m_UIVertexBuffer[index]) return;
+
+	void* destination{};
+	const D3D12_RANGE readRange{ 0, 0 };
+	if (FAILED(m_UIVertexBuffer[index]->Map(0, &readRange, &destination))) return;
+	memcpy(destination, vertices, count * sizeof(UIVertex));
+	m_UIVertexBuffer[index]->Unmap(0, nullptr);
+
+	D3D12_VERTEX_BUFFER_VIEW view{};
+	view.BufferLocation = m_UIVertexBuffer[index]->GetGPUVirtualAddress();
+	view.StrideInBytes = sizeof(UIVertex);
+	view.SizeInBytes = static_cast<UINT>(count * sizeof(UIVertex));
+	SetPipelineState("GameUI");
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX, m_UIFontTexture->ShaderResourceView.Index);
+	m_GraphicsCommandList->IASetVertexBuffers(0, 1, &view);
+	m_GraphicsCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	DrawCallTimer::DrawInstanced(m_GraphicsCommandList.Get(), static_cast<UINT>(count), 1, 0, 0);
+}
 
 void RenderManager::DrawSprite(Vector3 Position, Vector3 Size, Vector3 Rotation, Vector4 Color, Vector2 TexPosition, Vector2 TexSize)
 {

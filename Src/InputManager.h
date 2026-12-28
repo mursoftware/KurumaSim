@@ -1,5 +1,9 @@
 #pragma once
 
+#include <atomic>
+#include <deque>
+#include <mutex>
+
 
 
 
@@ -12,6 +16,14 @@ private:
 	static InputManager* m_Instance;
 
 	std::mutex m_KeyboardMutex;
+	std::mutex m_UIInputMutex;
+	std::deque<POINT> m_PendingLeftClicks;
+	std::deque<POINT> m_GameLeftClicks;
+	POINT m_UIFrameClick{};
+	POINT m_GameLeftClick{};
+	bool m_HasUIFrameClick{};
+	bool m_HasGameLeftClick{};
+	std::atomic<bool> m_UIKeyboardCaptured{false};
 	BYTE m_MessageKeyState[256]{};
 	BYTE m_OldKeyState[256]{};
 	BYTE m_KeyState[256]{};
@@ -42,6 +54,11 @@ public:
 	~InputManager();
 
 	void CaptureKeyboardState();
+	void QueueLeftClick(POINT position);
+	bool BeginUIFrame(POINT& click);
+	void EndUIFrame(bool mouseCaptured, bool keyboardCaptured);
+	bool IsUIKeyboardCaptured() const { return m_UIKeyboardCaptured.load(); }
+	bool GetGameLeftClick(POINT& position) const;
 	void Update();
 	void DrawDebug();
 

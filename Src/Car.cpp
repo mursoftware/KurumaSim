@@ -18,7 +18,26 @@
 #include "Setting.h"
 
 
+namespace
+{
+	float PedalInput(float value, float deadZone)
+	{
+		return fmaxf(0.0f, fminf(1.0f, (value - deadZone) / (1.0f - deadZone)));
+	}
+
+	float ReadAccelerator(InputManager& input)
+	{
+		const float stickDeadZone = static_cast<float>(XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE) / SHRT_MAX;
+		const float triggerDeadZone = static_cast<float>(XINPUT_GAMEPAD_TRIGGER_THRESHOLD) / 255.0f;
+		const float stick = PedalInput(input.GetAxisRight().Y, stickDeadZone);
+		const float trigger = PedalInput(input.GetTriggerRight(), triggerDeadZone);
+		const float keyboard = input.GetKeyPress(VK_UP) ? 1.0f : 0.0f;
+		return fminf(1.0f, stick + trigger + keyboard);
+	}
+}
+
 std::vector<INPUT_STATE>		Car::m_InputHistory;
+std::vector<float> Car::m_GridThrottleHistory;
 
 
 
@@ -268,11 +287,35 @@ void Car::SetReplay(bool Replay)
 { 
 	m_Replay = Replay;
 	m_ReplayFrame = 0;
+	m_GridReplayFrame = 0;
 
 	if (!m_Replay)
+	{
 		m_InputHistory.clear();
+		m_GridThrottleHistory.clear();
+	}
 }
 
+
+void Car::SetAudioPaused(bool paused)
+{
+	if (!m_SoundInitialized) return;
+	if (paused)
+	{
+		m_AudioWasPlaying = m_EngineSound.IsPlaying();
+		m_EngineSound.SetPlaying(false);
+		if (!m_EngineOnly)
+		{
+			SoundManager* sounds = SoundManager::GetInstance();
+			sounds->SetVolume("sound\\noise.wav", m_SoundIndexEngineNoise, 0.0f);
+			sounds->SetVolume("sound\\rednoise.wav", m_SoundIndexEngineRedNoise, 0.0f);
+			sounds->SetVolume("sound\\gear.wav", m_SoundIndexGear, 0.0f);
+			sounds->SetVolume("sound\\brake.wav", m_SoundIndexBrake, 0.0f);
+		}
+	}
+	else
+		m_EngineSound.SetPlaying(m_AudioWasPlaying);
+}
 
 void Car::SetTransmissionMode(bool automatic)
 {
@@ -388,12 +431,60 @@ void Car::UpdateAutomaticTransmission(const INPUT_STATE& input, bool acceptInput
 	m_TorqueConverter.UpdateLockup(dt);
 }
 
+void Car::PrepareGridStart()
+{
+	if (m_AutomaticModeActive != m_UseAutomaticTransmission)
+		SetTransmissionMode(m_UseAutomaticTransmission);
+
+	m_Transmission.SetGear(1);
+	m_Clutch.Reset();
+	m_TorqueConverter.Reset();
+	m_ClutchRatio = m_AutomaticModeActive ? 1.0f : 0.0f;
+	m_MtShiftClutchActive = !m_AutomaticModeActive;
+	m_ShitUp = m_ShitDown = false;
+	m_GridReplayFrame = 0;
+	m_GridShiftUpHeld = m_GridShiftDownHeld = false;
+}
+
+void Car::UpdateGridRev(float dt)
+{
+	InputManager* input = InputManager::GetInstance();
+	float accelerator = 0.0f;
+	if (!m_IsRival)
+	{
+		if (m_Replay)
+		{
+			if (m_GridReplayFrame < m_GridThrottleHistory.size())
+				accelerator = m_GridThrottleHistory[m_GridReplayFrame++];
+		}
+		else
+		{
+			accelerator = m_AutoPlay ? 0.3f : ReadAccelerator(*input);
+			m_GridThrottleHistory.push_back(accelerator);
+			m_GridShiftUpHeld = input->GetButtonPress(5) || input->GetButtonPress(0);
+			m_GridShiftDownHeld = input->GetButtonPress(4) || input->GetButtonPress(2);
+		}
+	}
+
+	const float rpm = m_Engine.GetOutputAngularSpeed1() * 30.0f / PI;
+	const float idleThrottle = fmaxf(0.0f, fminf(1.0f, 0.15f + (850.0f - rpm) * 0.003f));
+	const float throttle = fmaxf(accelerator, idleThrottle);
+	m_Throttle += (throttle - m_Throttle) * 0.03f;
+	m_LastThrottleRequest = accelerator;
+	m_Brake = 0.0f;
+	m_Engine.SetThrottle(m_Throttle);
+	m_Engine.Update(dt);
+
+	m_Meter.SetGear(m_Transmission.GetGear(), m_AutomaticModeActive, m_MtShiftClutchActive);
+	m_Meter.Update(dt, { m_AbsEnabled, false }, { m_TcsEnabled, false }, { m_EscEnabled, false });
+	UpdateAudio(dt, GameManager::GetInstance()->GetScene());
+}
+
 void Car::Update( bool Control, bool Input, float dt )
 {
 
 	InputManager* inputManager = InputManager::GetInstance();
 
-	SoundManager* soundManager = SoundManager::GetInstance();
 	GameManager* gameManager = GameManager::GetInstance();
 	Scene* scene = gameManager->GetScene();
 
@@ -406,11 +497,10 @@ void Car::Update( bool Control, bool Input, float dt )
 
 	INPUT_STATE inputState{};
 
-	if(m_Replay && m_ReplayFrame < m_InputHistory.size())
+	if (m_Replay)
 	{
-
-		inputState = m_InputHistory[m_ReplayFrame];
-		m_ReplayFrame++;
+		if (static_cast<size_t>(m_ReplayFrame) < m_InputHistory.size())
+			inputState = m_InputHistory[m_ReplayFrame++];
 	}
 	else if (!m_IsRival)
 	{
@@ -420,17 +510,12 @@ void Car::Update( bool Control, bool Input, float dt )
 		inputState.Steering = inputManager->GetAxisLeft().X;
 
 		// Remove the XInput dead zones before combining stick and trigger pedals.
-		auto pedalInput = [](float value, float deadZone)
-		{
-			return max(0.0f, min(1.0f, (value - deadZone) / (1.0f - deadZone)));
-		};
 		const float stickDeadZone = static_cast<float>(XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE) / SHRT_MAX;
-		const float triggerDeadZone = static_cast<float>(XINPUT_GAMEPAD_TRIGGER_THRESHOLD) / 255.0f;
 		const float pedalAxis = inputManager->GetAxisRight().Y;
-		inputState.Accel = pedalInput(pedalAxis, stickDeadZone)
-			+ pedalInput(inputManager->GetTriggerRight(), triggerDeadZone);
-		inputState.Brake = pedalInput(-pedalAxis, stickDeadZone)
-			+ pedalInput(inputManager->GetTriggerLeft(), triggerDeadZone);
+		inputState.Accel = ReadAccelerator(*inputManager);
+		inputState.Brake = PedalInput(-pedalAxis, stickDeadZone)
+			+ PedalInput(inputManager->GetTriggerLeft(),
+				static_cast<float>(XINPUT_GAMEPAD_TRIGGER_THRESHOLD) / 255.0f);
 
 		inputState.Accel = min(inputState.Accel, 1.0f);
 		inputState.Brake = min(inputState.Brake, 1.0f);
@@ -479,8 +564,6 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
-		if (inputManager->GetKeyPress(VK_UP))
-			inputState.Accel += 1.0f;
 		if (inputManager->GetKeyPress(VK_DOWN))
 			inputState.Brake += 1.0f;
 
@@ -488,6 +571,19 @@ void Car::Update( bool Control, bool Input, float dt )
 			inputState.ShiftDownRelease |= true;
 		if (inputManager->GetKeyTrigger('X'))
 			inputState.ShiftUpRelease |= true;
+		// A shift held on the grid must be released before it can shift.
+		if (m_GridShiftUpHeld)
+		{
+			const bool held = inputState.ShiftUp;
+			inputState.ShiftUp = inputState.ShiftUpRelease = false;
+			if (!held) m_GridShiftUpHeld = false;
+		}
+		if (m_GridShiftDownHeld)
+		{
+			const bool held = inputState.ShiftDown;
+			inputState.ShiftDown = inputState.ShiftDownRelease = false;
+			if (!held) m_GridShiftDownHeld = false;
+		}
 
 
 	}
@@ -1139,6 +1235,16 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 
+	UpdateAudio(dt, scene);
+}
+
+
+
+
+void Car::UpdateAudio(float dt, Scene* scene)
+{
+	SoundManager* soundManager = SoundManager::GetInstance();
+
 	if (m_IsRival && m_SoundEnable && m_SoundInitialized)
 		UpdateRivalSound(dt, scene);
 
@@ -1208,9 +1314,6 @@ void Car::Update( bool Control, bool Input, float dt )
 
 
 }
-
-
-
 
 void Car::UpdateRivalSound(float dt, Scene* scene)
 {

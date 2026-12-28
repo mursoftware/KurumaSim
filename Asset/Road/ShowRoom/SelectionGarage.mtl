@@ -1,0 +1,32 @@
+newmtl GarageFloor
+Kd 0.1 0.1 0.1
+Ks 0.025 0.025 0.025
+Metallic 0.0
+Roughness 0.92
+Ke 0.0 0.0 0.0
+map_Kd SelectionGarageFloor.dds
+d 1.0
+
+newmtl GarageWall
+Kd 0.0 0.0 0.0
+Ks 0.0 0.0 0.0
+Metallic 0.0
+Roughness 1.0
+Ke 0.0 0.0 0.0
+d 1.0
+
+newmtl GarageCeiling
+Kd 0.0 0.0 0.0
+Ks 0.0 0.0 0.0
+Metallic 0.0
+Roughness 1.0
+Ke 0.0 0.0 0.0
+d 1.0
+
+newmtl CeilingEmitter
+Kd 0.0 0.0 0.0
+Ks 0.0 0.0 0.0
+Metallic 0.0
+Roughness 0.32
+Ke 40.0 40.0 40.0
+d 1.0

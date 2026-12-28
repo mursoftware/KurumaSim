@@ -5,8 +5,6 @@
 #include <mutex>
 #include <vector>
 
-struct TEXTURE;
-
 class Map
 {
 public:
@@ -51,5 +49,5 @@ private:
 public:
 	void Load(const class Model& model);
 	void SetVehicles(const std::array<Vehicle, VehicleCount>& vehicles);
-	void Draw(const TEXTURE* numberTexture) const;
+	void Draw() const;
 };

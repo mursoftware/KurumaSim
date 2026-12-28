@@ -82,6 +82,7 @@ public:
 	float GetBloomStrength() const { return m_BloomStrength; }
 	float GetFocalLength() { return m_FocalLength; }
 	void SetFocalLength(float FocalLength) { m_FocalLength = FocalLength; }
+	void SetWhiteBalance(float kelvin) { m_WhiteBalance = kelvin; }
 
 };
 

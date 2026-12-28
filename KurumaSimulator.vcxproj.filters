@@ -97,6 +97,12 @@
     <ClInclude Include="Src\Map.h">
       <Filter>Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Src\UI.h">
+      <Filter>System</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\UIFontData.h">
+      <Filter>System</Filter>
+    </ClInclude>
     <ClInclude Include="Src\DriveSelection.h">
       <Filter>Scene</Filter>
     </ClInclude>
@@ -297,6 +303,9 @@
     <ClCompile Include="Src\Map.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Src\UI.cpp">
+      <Filter>System</Filter>
+    </ClCompile>
     <ClCompile Include="Src\SoundManager.cpp">
       <Filter>System</Filter>
     </ClCompile>
@@ -371,6 +380,15 @@
     <FxCompile Include="Shader\RearViewTsukubaPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <FxCompile Include="Shader\GaragePS.hlsl">
+      <Filter>Shader</Filter>
+    </FxCompile>
+    <FxCompile Include="Shader\GameUIVS.hlsl">
+      <Filter>Shader</Filter>
+    </FxCompile>
+    <FxCompile Include="Shader\GameUIPS.hlsl">
+      <Filter>Shader</Filter>
+    </FxCompile>
     <FxCompile Include="Shader\CarPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
@@ -398,6 +416,9 @@
     </FxCompile>
     <None Include="Shader\ShadowSampling.hlsli">
       <Filter>Shader</Filter>
+    </None>
+    <None Include="Src\GenerateUIFont.ps1">
+      <Filter>System</Filter>
     </None>
     <FxCompile Include="Shader\Common.hlsl">
       <Filter>Shader</Filter>

@@ -87,9 +87,34 @@ SoundManager::SoundManager()
 
 
 
+void SoundManager::PlayUISound(UISound sound)
+{
+	const char* fileName{};
+	switch (sound)
+	{
+	case UISound::Move: fileName = "Sound\\select.wav"; break;
+	case UISound::Confirm: fileName = "Sound\\button.wav"; break;
+	default: return;
+	}
+
+	SOUND* data = LoadData(fileName);
+	IXAudio2SourceVoice* voice = data->SourceVoice[0];
+	if (!voice)
+		return;
+
+	voice->Stop();
+	voice->FlushSourceBuffers();
+
+	XAUDIO2_BUFFER buffer{};
+	buffer.Flags = XAUDIO2_END_OF_STREAM;
+	buffer.AudioBytes = static_cast<UINT32>(data->Length);
+	buffer.pAudioData = data->SoundData;
+	if (SUCCEEDED(voice->SubmitSourceBuffer(&buffer)))
+		voice->Start();
+}
+
 SoundManager::~SoundManager()
 {
-
 
 	for( std::pair<std::string, SOUND*> pair : m_BufferList )
 	{
@@ -101,7 +126,7 @@ SoundManager::~SoundManager()
 		assert(pair.second->SoundData);
 		assert(pair.second);
 
-		delete pair.second->SoundData;
+		delete[] pair.second->SoundData;
 		delete pair.second;
 	}
 
@@ -250,8 +275,8 @@ int SoundManager::Play( const char *FileName, bool Loop, float Volume )
 			sound->SourceVoice[j]->SubmitSourceBuffer( &bufinfo, NULL );
 
 
-			sound->SourceVoice[j]->Start();
 			sound->SourceVoice[j]->SetVolume( Volume );
+			sound->SourceVoice[j]->Start();
 
 			return j;
 		}
@@ -274,6 +299,22 @@ void SoundManager::Stop( const char *FileName, int Index)
 }
 
 
+
+void SoundManager::SetPaused(const char* fileName, int index, bool paused)
+{
+	if (index < 0 || index >= SOUND_SOURCE_MAX)
+		return;
+
+	const auto it = m_BufferList.find(fileName);
+	if (it == m_BufferList.end() || !it->second->SourceVoice[index])
+		return;
+
+	IXAudio2SourceVoice* voice = it->second->SourceVoice[index];
+	if (paused)
+		voice->Stop();
+	else
+		voice->Start();
+}
 
 void SoundManager::SetPitch( const char *FileName, int Index, float Pitch )
 {

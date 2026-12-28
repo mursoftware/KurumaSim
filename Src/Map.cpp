@@ -1,7 +1,7 @@
 #include "Pch.h"
 #include "Map.h"
 #include "Model.h"
-#include "RenderManager.h"
+#include "UI.h"
 #include <cmath>
 #include <initializer_list>
 #include <map>
@@ -61,84 +61,27 @@ namespace
 			indices.push_back(last);
 	}
 
-	ImVec2 Offset(ImVec2 point, ImVec2 direction, float distance)
+	Vector2 Offset(Vector2 point, Vector2 direction, float distance)
 	{
-		return { point.x + direction.x * distance, point.y + direction.y * distance };
+		return { point.X + direction.X * distance, point.Y + direction.Y * distance };
 	}
 
-	void DrawPlayer(ImDrawList& draw, ImVec2 position, Vector3 direction, float scale)
+	void DrawPlayer(UI& ui, Vector2 position, Vector3 direction, float scale)
 	{
 		const float length = sqrtf(direction.X * direction.X + direction.Z * direction.Z);
-		const ImVec2 forward = length > 0.001f
-			? ImVec2(direction.X / length, -direction.Z / length) : ImVec2(0.0f, -1.0f);
-		const ImVec2 side{ -forward.y, forward.x };
-		const ImVec2 tip = Offset(position, forward, 9.0f * scale);
-		const ImVec2 back = Offset(position, forward, -5.0f * scale);
-		const ImVec2 left = Offset(back, side, 5.0f * scale);
-		const ImVec2 right = Offset(back, side, -5.0f * scale);
-		draw.AddTriangleFilled(tip, left, right, IM_COL32(255, 0, 0, 191));
-	}
-
-	void DrawFeather(ImDrawList& draw, ImVec2 first, ImVec2 second, ImVec2 firstOuter, ImVec2 secondOuter)
-	{
-		const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
-		const ImU32 white = IM_COL32(255, 255, 255, 191);
-		const ImU32 transparent = IM_COL32(255, 255, 255, 0);
-		draw.PrimReserve(6, 4);
-		const ImDrawIdx index = static_cast<ImDrawIdx>(draw._VtxCurrentIdx);
-		draw.PrimWriteIdx(index);
-		draw.PrimWriteIdx(index + 1);
-		draw.PrimWriteIdx(index + 2);
-		draw.PrimWriteIdx(index);
-		draw.PrimWriteIdx(index + 2);
-		draw.PrimWriteIdx(index + 3);
-		draw.PrimWriteVtx(first, uv, white);
-		draw.PrimWriteVtx(second, uv, white);
-		draw.PrimWriteVtx(secondOuter, uv, transparent);
-		draw.PrimWriteVtx(firstOuter, uv, transparent);
-	}
-
-	void DrawRank(ImDrawList& draw, const TEXTURE* numberTexture, ImVec2 position, int rank, int count, float scale)
-	{
-		char label[16]{};
-		sprintf_s(label, "%d/%d", rank, count);
-		const ImU32 white = IM_COL32(255, 255, 255, 191);
-		const float height = 40.0f * scale;
-		if (!numberTexture || !numberTexture->Resource.Get() || !numberTexture->ShaderResourceView.Index)
+		const Vector2 forward = length > 0.001f
+			? Vector2{ direction.X / length, -direction.Z / length } : Vector2{ 0.0f, -1.0f };
+		const Vector2 side{ -forward.Y, forward.X };
+		auto arrow = [&](float tipLength, float backLength, float halfWidth, Vector4 color)
 		{
-			draw.AddText(ImGui::GetFont(), height, position, white, label);
-			return;
-		}
-
-		const auto handle = RenderManager::GetInstance()->GetGpuDescriptorHandle(numberTexture->ShaderResourceView.Index);
-		const ImTextureID texture = reinterpret_cast<ImTextureID>(handle.ptr);
-		const auto description = numberTexture->Resource->GetDesc();
-		const float insetX = 0.5f / static_cast<float>(description.Width);
-		const float insetY = 0.5f / static_cast<float>(description.Height);
-		const float digitWidth = height * 0.5f;
-		const float slashWidth = 12.0f * scale;
-		float x = position.x;
-		for (const char* character = label; *character; ++character)
-		{
-			if (*character == '/')
-			{
-				draw.AddLine({ x + 2.0f * scale, position.y + height * 0.85f },
-					{ x + slashWidth - 2.0f * scale, position.y + height * 0.15f }, white, 2.5f * scale);
-				x += slashWidth;
-				continue;
-			}
-
-			// The meter atlas contains the digits 0 through 9 in one row.
-			const int digit = *character - '0';
-			const float left = digit * 0.1f + insetX;
-			const float right = (digit + 1) * 0.1f - insetX;
-			draw.AddImage(texture, { x, position.y }, { x + digitWidth, position.y + height },
-				{ left, insetY }, { right, 1.0f - insetY }, white);
-			x += digitWidth;
-		}
+			const Vector2 tip = Offset(position, forward, tipLength * scale);
+			const Vector2 back = Offset(position, forward, -backLength * scale);
+			ui.Triangle(tip, Offset(back, side, halfWidth * scale), Offset(back, side, -halfWidth * scale), color);
+		};
+		arrow(9.0f, 5.5f, 5.0f, UI::Color(11, 19, 29, UITheme::TextAlpha));
+		arrow(7.0f, 4.0f, 3.5f, UITheme::AccentText());
 	}
 }
-
 void Map::Include(Vector2 point)
 {
 	if (!m_HasBounds)
@@ -318,34 +261,33 @@ void Map::SetVehicles(const std::array<Vehicle, VehicleCount>& vehicles)
 
 
 
-void Map::Draw(const TEXTURE* numberTexture) const
+void Map::Draw() const
 {
-	const ImVec2 display = ImGui::GetIO().DisplaySize;
-	const float scale = fminf(1.5f, fminf(display.x / 1280.0f, display.y / 720.0f));
+	UI& ui = UI::Get();
+	const float scale = fminf(1.5f, fminf(ui.GetWidth() / 1280.0f, ui.GetHeight() / 720.0f));
 	const float worldWidth = m_Max.X - m_Min.X, worldHeight = m_Max.Y - m_Min.Y;
 	if (scale <= 0.0f || !m_HasBounds || worldWidth <= 0.001f || worldHeight <= 0.001f)
 		return;
 
 	const float margin = 18.0f * scale;
-	const ImVec2 mapMin{ margin, display.y - margin - 210.0f * scale };
-	const ImVec2 mapMax{ margin + 300.0f * scale, display.y - margin };
-	const ImVec2 trackMin{ mapMin.x + 12.0f * scale, mapMin.y + 12.0f * scale };
-	const ImVec2 trackMax{ mapMax.x - 12.0f * scale, mapMax.y - 50.0f * scale };
-	const float mapScale = fminf((trackMax.x - trackMin.x) / worldWidth,
-		(trackMax.y - trackMin.y) / worldHeight);
-	const ImVec2 center{ (trackMin.x + trackMax.x) * 0.5f, (trackMin.y + trackMax.y) * 0.5f };
+	const Vector2 mapMin{ margin, ui.GetHeight() - margin - 190.0f * scale };
+	const Vector2 mapMax{ margin + 270.0f * scale, ui.GetHeight() - margin };
+	const Vector2 trackMin{ mapMin.X + 18.0f * scale, mapMin.Y + 40.0f * scale };
+	const Vector2 trackMax{ mapMax.X - 18.0f * scale, mapMax.Y - 18.0f * scale };
+	const float mapScale = fminf((trackMax.X - trackMin.X) / worldWidth,
+		(trackMax.Y - trackMin.Y) / worldHeight);
+	const Vector2 center{ (trackMin.X + trackMax.X) * 0.5f, (trackMin.Y + trackMax.Y) * 0.5f };
 	const Vector2 worldCenter{ (m_Min.X + m_Max.X) * 0.5f, (m_Min.Y + m_Max.Y) * 0.5f };
-	auto project = [&](Vector2 point) -> ImVec2
+	auto project = [&](Vector2 point) -> Vector2
 	{
-		return { center.x + (point.X - worldCenter.X) * mapScale,
-			center.y - (point.Y - worldCenter.Y) * mapScale };
+		return { center.X + (point.X - worldCenter.X) * mapScale,
+			center.Y - (point.Y - worldCenter.Y) * mapScale };
 	};
-	auto projectVehicle = [&](Vector3 point) -> ImVec2
+	auto projectVehicle = [&](Vector3 point) -> Vector2
 	{
-		const ImVec2 position = project(MapPoint(point));
-		const float inset = 9.0f * scale;
-		return { fminf(mapMax.x - inset, fmaxf(mapMin.x + inset, position.x)),
-			fminf(trackMax.y, fmaxf(trackMin.y, position.y)) };
+		const Vector2 position = project(MapPoint(point));
+		return { fminf(trackMax.X, fmaxf(trackMin.X, position.X)),
+			fminf(trackMax.Y, fmaxf(trackMin.Y, position.Y)) };
 	};
 
 	std::array<Vehicle, VehicleCount> vehicles;
@@ -354,52 +296,52 @@ void Map::Draw(const TEXTURE* numberTexture) const
 		vehicles = m_Vehicles;
 	}
 
-	ImDrawList& draw = *ImGui::GetBackgroundDrawList();
-	const ImU32 white = IM_COL32(255, 255, 255, 191);
-	draw.PushClipRect(mapMin, mapMax, true);
+	int vehicleCount = 0;
+	for (const Vehicle& vehicle : vehicles)
+		if (vehicle.Visible) ++vehicleCount;
 
-	// Draw the road as a single color without outlining individual faces.
-	const ImDrawListFlags flags = draw.Flags;
-	draw.Flags &= ~ImDrawListFlags_AntiAliasedFill;
+	auto point = [&](float x, float y) -> Vector2 { return { mapMin.X + x * scale, mapMin.Y + y * scale }; };
+	ui.Rect(mapMin, mapMax, UITheme::Panel(), 8.0f * scale);
+	ui.TextInRect(point(12, 4), point(120, 27), 13.0f * scale, UITheme::AccentText(), "MAP", UI::TextAlignment::Left);
+	if (vehicles[0].Visible && vehicles[0].Rank > 0)
+	{
+		char label[32]{};
+		sprintf_s(label, "POS %d/%d", vehicles[0].Rank, vehicleCount);
+		ui.TextInRect(point(130, 4), point(258, 27), 13.0f * scale, UITheme::MutedText(), label, UI::TextAlignment::Right);
+	}
+	ui.Rect(point(9, 30), point(261, 181), UITheme::Row(), 5.0f * scale);
+
+	const Vector4 road = UITheme::MutedText();
+	const Vector4 transparent = UI::Color(157, 178, 192, 0);
+	ui.PushClip(point(9, 30), point(261, 181));
 	for (size_t i = 0; i < m_Sections.size(); ++i)
 	{
 		const auto& a = m_Sections[i];
 		const auto& b = m_Sections[(i + 1) % m_Sections.size()];
-		draw.AddQuadFilled(project(a.First), project(a.Second), project(b.Second), project(b.First), white);
+		ui.Quad(project(a.First), road, project(a.Second), road, project(b.Second), road, project(b.First), road);
 	}
 	for (const auto& triangle : m_Triangles)
-		draw.AddTriangleFilled(project(triangle[0]), project(triangle[1]), project(triangle[2]), white);
-	draw.Flags = flags;
+		ui.Triangle(project(triangle[0]), project(triangle[1]), project(triangle[2]), road);
 
 	// Fade the exterior by one screen pixel without drawing internal face edges.
 	const float feather = fmaxf(1.0f, 0.85f * scale);
 	for (const auto& boundary : m_Boundaries)
 	{
-		const ImVec2 first = project(boundary.First), second = project(boundary.Second);
-		const ImVec2 firstOuter{ first.x + boundary.FirstNormal.X * feather,
-			first.y - boundary.FirstNormal.Y * feather };
-		const ImVec2 secondOuter{ second.x + boundary.SecondNormal.X * feather,
-			second.y - boundary.SecondNormal.Y * feather };
-		DrawFeather(draw, first, second, firstOuter, secondOuter);
+		const Vector2 first = project(boundary.First), second = project(boundary.Second);
+		const Vector2 firstOuter{ first.X + boundary.FirstNormal.X * feather, first.Y - boundary.FirstNormal.Y * feather };
+		const Vector2 secondOuter{ second.X + boundary.SecondNormal.X * feather, second.Y - boundary.SecondNormal.Y * feather };
+		ui.Quad(first, road, second, road, secondOuter, transparent, firstOuter, transparent);
 	}
 
-	int vehicleCount = 0;
 	for (size_t i = 0; i < vehicles.size(); ++i)
 	{
-		if (!vehicles[i].Visible)
-			continue;
-		++vehicleCount;
-		if (i == 0 || !IsFinite(MapPoint(vehicles[i].Position)))
-			continue;
-		draw.AddCircleFilled(projectVehicle(vehicles[i].Position), 4.0f * scale, IM_COL32(40, 135, 255, 191), 16);
+		if (!vehicles[i].Visible) continue;
+		if (i == 0 || !IsFinite(MapPoint(vehicles[i].Position))) continue;
+		const Vector2 position = projectVehicle(vehicles[i].Position);
+		ui.Circle(position, 4.5f * scale, UI::Color(11, 19, 29, UITheme::TextAlpha));
+		ui.Circle(position, 3.0f * scale, UITheme::Text());
 	}
 	if (vehicles[0].Visible && IsFinite(MapPoint(vehicles[0].Position)))
-		DrawPlayer(draw, projectVehicle(vehicles[0].Position), vehicles[0].Direction, scale);
-
-	if (vehicles[0].Visible && vehicles[0].Rank > 0)
-	{
-		const ImVec2 rankPosition{ mapMin.x, mapMax.y - 40.0f * scale };
-		DrawRank(draw, numberTexture, rankPosition, vehicles[0].Rank, vehicleCount, scale);
-	}
-	draw.PopClipRect();
+		DrawPlayer(ui, projectVehicle(vehicles[0].Position), vehicles[0].Direction, scale);
+	ui.PopClip();
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "InputManager.h"
 #include "GameObject.h"
 #include <utility>
@@ -14,7 +16,7 @@ protected:
 	class Camera* m_CurrentCamera{};
 	class ShadowCamera** m_CurrentShadowCamera{};
 
-	static bool		m_DebugVisible;
+	static std::atomic<bool> m_DebugVisible;
 
 public:
 
@@ -22,11 +24,13 @@ public:
 	virtual ~Scene() {};
 
 	virtual void Load() {};
+	virtual void OnEnter() {}
 
 	class Camera* GetCurrentCamera() { return m_CurrentCamera; }
 	class ShadowCamera** GetCurrentShadowCamera() { return m_CurrentShadowCamera; }
 
-	bool GetDebugVisible() { return m_DebugVisible; }
+	virtual bool IsPaused() const { return false; }
+	bool GetDebugVisible() const { return m_DebugVisible.load() && !IsPaused(); }
 
 
 	virtual void Update()

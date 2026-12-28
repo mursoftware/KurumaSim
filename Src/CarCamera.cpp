@@ -302,16 +302,47 @@ void CarCamera::Update(float dt)
 	{
 		//around view
 
-		if (InputManager::GetInstance()->GetKeyPress(VK_RBUTTON))
+		const bool mouseOrbit = inputManager->GetKeyPress(VK_RBUTTON);
+		Vector2 orbitStick{};
+		bool stickOrbit = false;
+		if (m_GamepadOrbitEnabled && !mouseOrbit)
 		{
-			POINT mouseMove = InputManager::GetInstance()->GetMouseMove();
+			const Vector2 stick = inputManager->GetAxisRight();
+			const float magnitude = sqrtf(stick.X * stick.X + stick.Y * stick.Y);
+			const float deadZone = static_cast<float>(XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE) / SHRT_MAX;
+			if (magnitude > deadZone)
+			{
+				const float scale = min(1.0f, (magnitude - deadZone) / (1.0f - deadZone)) / magnitude;
+				orbitStick = Vector2(stick.X * scale, stick.Y * scale);
+				stickOrbit = true;
+			}
+		}
+
+		if (mouseOrbit)
+		{
+			const POINT mouseMove = inputManager->GetMouseMove();
 
 			m_TargetRotation.Y += mouseMove.x * 0.002f;
 			m_TargetRotation.X += mouseMove.y * 0.002f;
-
 		}
+		else if (stickOrbit)
+		{
+			const float elapsed = max(dt, 0.0f);
+			m_TargetRotation.Y += orbitStick.X * 1.4f * elapsed;
+			m_TargetRotation.X = min(0.35f, max(-0.08f, m_TargetRotation.X + orbitStick.Y * 0.8f * elapsed));
+		}
+		else if (lookHorizontal == 0.0f)
+			m_TargetRotation.Y += m_AutoOrbitSpeed * max(dt, 0.0f);
+		if (m_LockViewMode)
+			m_TargetRotation.X = min(0.26f, max(-0.08f, m_TargetRotation.X));
 
 		m_TargetRotation.Y -= lookHorizontal * 1.8f * dt;
+		if (m_AutoOrbitSpeed != 0.0f && fabsf(m_TargetRotation.Y) > PI)
+		{
+			const float wrappedYaw = remainderf(m_TargetRotation.Y, 2.0f * PI);
+			m_Rotation.Y += wrappedYaw - m_TargetRotation.Y;
+			m_TargetRotation.Y = wrappedYaw;
+		}
 
 		const float blend = 1.0f - expf(-30.0f * max(dt, 0.0f));
 		m_Rotation += (m_TargetRotation - m_Rotation) * blend;

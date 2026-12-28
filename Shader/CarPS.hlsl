@@ -10,6 +10,9 @@ Texture2D<float4> textureDif : register(t2);
 //Texture2D<float4> textureARM : register(t3);
 //Texture2D<float4> textureNor : register(t4);
 Texture2D<float> textureShadow[3] : register(t5);
+#ifdef GARAGE_CONTACT_SHADOW
+Texture2D<float4> textureBlobShadowBody : register(t8);
+#endif
 
 SamplerState sampler0 : register(s0);
 SamplerState sampler1 : register(s1);
@@ -29,6 +32,25 @@ PS_OUTPUT main(PS_INPUT input)
 	float3 normal = normalize(input.Normal.xyz);
 	float3 position = input.WorldPosition.xyz;
     float ao = pow(saturate(input.Color.r), 4.0f);
+#ifdef GARAGE_FLOOR_LIGHT
+	float floorLight = 0.0f;
+	if (normal.y > 0.9f && abs(position.y) < 0.02f)
+	{
+		float2 floorTexCoord = (position.xz + 8.0f) / 16.0f;
+		floorLight = textureDif.SampleLevel(sampler1, floorTexCoord, 0.0f).r;
+		ao *= floorLight;
+	}
+#endif
+#ifdef GARAGE_CONTACT_SHADOW
+	if (Param.w > 0.5f && normal.y > 0.9f && abs(position.y) < 0.02f)
+	{
+		float2 blobTexCoord = mul(float4(position, 1.0f), BodyW).xz;
+		blobTexCoord.y /= 1.5f;
+		blobTexCoord += float2(-0.01f, 0.04f);
+		blobTexCoord = blobTexCoord * 0.171f + 0.5f;
+		ao *= pow(saturate(textureBlobShadowBody.Sample(sampler1, blobTexCoord).r), 1.6f);
+	}
+#endif
 	
     
 	float4 clearColor = Material.ClearColor;
@@ -76,6 +98,10 @@ PS_OUTPUT main(PS_INPUT input)
 
    
 	output.Color.rgb = 0.0;
+#ifdef GARAGE_FLOOR_LIGHT
+	if (floorLight > 0.0f)
+		output.Color.rgb += baseColor.rgb * ao * GARAGE_FLOOR_LIGHT_STRENGTH;
+#endif
     
      
     
