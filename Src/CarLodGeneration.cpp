@@ -2,7 +2,6 @@
 
 #include <cstdio>
 #include <cstring>
-#include <sstream>
 
 #include "Model.h"
 #include "QuadricLod.h"
@@ -61,36 +60,7 @@ namespace
 		return Stem(source) + "_" + std::to_string(level) + ".objbin";
 	}
 
-	// Some Blender exports keep the material library beside the level-zero file.
-	std::string MaterialPath(const std::string& source, bool& missing)
-	{
-		missing = false;
-		std::ifstream file(source);
-		std::string line;
-		while (std::getline(file, line))
-		{
-			std::istringstream tokens(line);
-			std::string command, name;
-			if (!(tokens >> command) || command != "mtllib" || !(tokens >> name))
-				continue;
-
-			const size_t separator = source.find_last_of("\\/");
-			const std::string directory = separator == std::string::npos ? "." : source.substr(0, separator);
-			std::string path = directory + "\\" + name;
-			WIN32_FILE_ATTRIBUTE_DATA info{};
-			if (GetFileInfo(path, info))
-				return path;
-
-			path = Stem(source) + "_0.mtl";
-			if (GetFileInfo(path, info))
-				return path;
-			missing = true;
-			return {};
-		}
-		return {};
-	}
-
-	bool ReadStamp(const std::string& path, int level, const LodStamp* expected)
+	bool ReadStamp(const std::string& path, int level)
 	{
 		HANDLE file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
 			nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -104,8 +74,7 @@ namespace
 		const bool valid = SetFilePointerEx(file, offset, nullptr, FILE_END)
 			&& ReadFile(file, &stamp, sizeof(stamp), &read, nullptr) && read == sizeof(stamp)
 			&& stamp.m_Magic == LodMagic && stamp.m_Version == LodVersion
-			&& stamp.m_Level == static_cast<DWORD>(level)
-			&& (!expected || memcmp(&stamp, expected, sizeof(stamp)) == 0);
+			&& stamp.m_Level == static_cast<DWORD>(level);
 		CloseHandle(file);
 		return valid;
 	}
@@ -178,9 +147,8 @@ bool Model::EnsureCarLods(const std::string& sourceFileName)
 	stamp.m_Version = LodVersion;
 	if (sourceExists)
 	{
-		bool missingMaterial = false;
-		const std::string material = MaterialPath(sourceFileName, missingMaterial);
-		if (missingMaterial || (!material.empty() && !GetFileInfo(material, materialInfo)))
+		const std::string material = GetMaterialPath(sourceFileName);
+		if (!material.empty() && !GetFileInfo(material, materialInfo))
 		{
 			LogLod("Material library missing for " + sourceFileName);
 			return false;
@@ -197,10 +165,13 @@ bool Model::EnsureCarLods(const std::string& sourceFileName)
 	int lastLevel = -1;
 	for (int level = 0; level < 5; ++level)
 	{
-		// Legacy binaries have no stamp and are never accepted as generated LODs.
-		LodStamp levelStamp = stamp;
-		levelStamp.m_Level = static_cast<DWORD>(level);
-		needed[level] = !ReadStamp(LodPath(sourceFileName, level), level, sourceExists ? &levelStamp : nullptr);
+		// The stamp identifies the LOD format and level. Source freshness uses file times.
+		const std::string path = LodPath(sourceFileName, level);
+		WIN32_FILE_ATTRIBUTE_DATA binaryInfo{};
+		needed[level] = !ReadStamp(path, level)
+			|| (sourceExists && (!GetFileInfo(path, binaryInfo)
+				|| CompareFileTime(&binaryInfo.ftLastWriteTime, &sourceInfo.ftLastWriteTime) < 0
+				|| CompareFileTime(&binaryInfo.ftLastWriteTime, &materialInfo.ftLastWriteTime) < 0));
 		if (needed[level])
 			lastLevel = level;
 	}

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <map>
 #include <set>
+#include <sstream>
 #include <cmath>
 #include <cfloat>
 #include <shlwapi.h>
@@ -293,6 +294,51 @@ void Model::Load(const char* FileName, int Priority, bool Collision, bool AO)
 
 
 
+std::string Model::GetMaterialPath(const std::string& source)
+{
+	std::ifstream file(source);
+	std::string line;
+	while (std::getline(file, line))
+	{
+		std::istringstream tokens(line);
+		std::string command, name;
+		if (!(tokens >> command) || command != "mtllib" || !(tokens >> name))
+			continue;
+
+		const size_t separator = source.find_last_of("\\/");
+		const std::string directory = separator == std::string::npos ? "." : source.substr(0, separator);
+		const std::string path = directory + "\\" + name;
+		if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+			return path;
+
+		const size_t dot = source.find_last_of('.');
+		return source.substr(0, dot) + "_0.mtl";
+	}
+	return {};
+}
+
+bool Model::IsObjBinCurrent(const std::string& source, const std::string& binary)
+{
+	WIN32_FILE_ATTRIBUTE_DATA binaryInfo{}, sourceInfo{}, materialInfo{};
+	auto getFileInfo = [](const std::string& path, WIN32_FILE_ATTRIBUTE_DATA& info)
+	{
+		return GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &info)
+			&& !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+	};
+	if (!getFileInfo(binary, binaryInfo))
+		return false;
+
+	// Binary-only distributions may omit the source OBJ.
+	if (!getFileInfo(source, sourceInfo))
+		return true;
+	if (CompareFileTime(&binaryInfo.ftLastWriteTime, &sourceInfo.ftLastWriteTime) < 0)
+		return false;
+
+	const std::string material = GetMaterialPath(source);
+	return material.empty() || !getFileInfo(material, materialInfo)
+		|| CompareFileTime(&binaryInfo.ftLastWriteTime, &materialInfo.ftLastWriteTime) >= 0;
+}
+
 void Model::LoadThread()
 {
 
@@ -316,41 +362,11 @@ void Model::LoadThread()
 		std::unique_lock<std::mutex> lock(*GameManager::GetInstance()->GetFileMutex());
 
 
-		bool findBin = false;
-
 		const bool binaryFile = m_FileName.size() >= 7
 			&& m_FileName.compare(m_FileName.size() - 7, 7, ".objbin") == 0;
-		HANDLE handleBin = CreateFile(path.c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-		if (handleBin != INVALID_HANDLE_VALUE && binaryFile)
-		{
-			findBin = true;
-			CloseHandle(handleBin);
-		}
-		else if (handleBin != INVALID_HANDLE_VALUE)
-		{
-			HANDLE handleObj = CreateFile(m_FileName.c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-			if (handleObj != INVALID_HANDLE_VALUE)
-			{
-				FILETIME timeBin, timeObj;
-				GetFileTime(handleBin, NULL, NULL, &timeBin);
-				GetFileTime(handleObj, NULL, NULL, &timeObj);
-
-				if (CompareFileTime(&timeBin, &timeObj) > 0)
-					findBin = true;
-
-				CloseHandle(handleObj);
-			}
-			else
-			{
-				findBin = true;
-			}
-
-			CloseHandle(handleBin);
-		}
-
-
-
-
+		const bool findBin = binaryFile
+			? GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES
+			: IsObjBinCurrent(m_FileName, path);
 
 		if (findBin)
 		//if (false)

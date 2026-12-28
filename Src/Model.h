@@ -153,6 +153,9 @@ private:
 
 
 
+	static std::string GetMaterialPath(const std::string& source);
+	static bool IsObjBinCurrent(const std::string& source, const std::string& binary);
+
 	void LoadObj( const char *FileName, MODEL *Model );
 	void LoadMaterial( const char *FileName, MODEL_SUBSET_MATERIAL **MaterialArray, unsigned int *MaterialNum );
 
