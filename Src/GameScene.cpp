@@ -534,7 +534,7 @@ void GameScene::DrawRearView()
 		for (Car* rival : m_Rivals)
 		{
 			if (rival)
-				rival->Draw(&camera, 2);
+				rival->Draw(&camera);
 		}
 	}
 }
@@ -578,17 +578,27 @@ void GameScene::DrawEnv(int Index)
 }
 
 
-namespace
+void GameScene::PreDraw()
 {
-	int ProjectedShadowLod(Camera* viewer, Car* car)
-	{
-		const float distance = max((car->GetPosition() - viewer->GetDrawPosition()).Length(), 0.5f);
-		const float projectedHeight = 1.5f * fabsf(viewer->GetProjectionMatrix().M[1][1]) / (2.0f * distance);
-		if (projectedHeight > 0.08f) return 1;
-		if (projectedHeight > 0.025f) return 2;
-		return 4;
-	}
+	Scene::PreDraw();
+	if (m_Car)
+		m_Car->UpdateRenderLod(m_CarCamera);
+	if (!m_RivalsEnabled)
+		return;
+
+	// Use the most detailed view for every pass, including the rear-view texture.
+	RearViewCamera rearCamera;
+	RenderManager* render = RenderManager::GetInstance();
+	const bool rearView = HasRearView();
+	if (rearView)
+		rearCamera.SetView(m_CarCamera->GetDrawPosition(), -m_Car->GetDirection(), m_Car->GetUp(),
+			render->GetRearViewAspect());
+	for (Car* rival : m_Rivals)
+		if (rival)
+			rival->UpdateRenderLod(m_CarCamera, rearView ? &rearCamera : nullptr,
+				render->GetRearViewWidth(), render->GetRearViewHeight());
 }
+
 void GameScene::DrawDepth(int Index)
 {
 	RenderManager::GetInstance()->SetPipelineState("ShadowDepth");
@@ -597,7 +607,7 @@ void GameScene::DrawDepth(int Index)
 
 	if (Index == 0)
 	{
-		m_Car->DrawDepth(m_ShadowCamera[Index], ProjectedShadowLod(m_CarCamera, m_Car), false);
+		m_Car->DrawDepth(m_ShadowCamera[Index]);
 	}
 	else
 	{
@@ -608,8 +618,7 @@ void GameScene::DrawDepth(int Index)
 			for (Car* rival : m_Rivals)
 			{
 				if (!rival) continue;
-				const int lod = ProjectedShadowLod(m_CarCamera, rival) + 1;
-				rival->DrawDepth(m_ShadowCamera[Index], lod, Index == 2 && lod == 4);
+				rival->DrawDepth(m_ShadowCamera[Index]);
 			}
 		}
 
@@ -682,13 +691,10 @@ void GameScene::Draw()
 	m_Sky->Draw(m_CarCamera);
 
 	//m_Car->DrawShadow(m_CarCamera);
-	const Vector3 eye = m_CarCamera->GetDrawPosition();
-	//m_Car->Draw(m_CarCamera, m_Car->GetRenderLod(eye));
-	m_Car->Draw(m_CarCamera, 0, HasRearView() ? &m_RearViewProjection : nullptr);
+	m_Car->Draw(m_CarCamera, HasRearView() ? &m_RearViewProjection : nullptr);
 	if (m_RivalsEnabled)
 		for (Car* rival : m_Rivals)
-			//if (rival) rival->Draw(m_CarCamera, rival->GetRenderLod(eye));
-			if (rival) rival->Draw(m_CarCamera, 0);
+			if (rival) rival->Draw(m_CarCamera);
 
 }
 

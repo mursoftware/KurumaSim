@@ -6,6 +6,7 @@
 #include <atomic>
 #include <shellapi.h>
 #include "GameScene.h"
+#include "Model.h"
 #pragma comment(lib, "shell32.lib")
 
 struct TelemetryOptions
@@ -168,6 +169,20 @@ int APIENTRY wWinMain(  _In_ HINSTANCE hInstance,
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return 2;
+    if (argc == 3 && wcscmp(argv[1], L"--generate-car-lods") == 0)
+    {
+        BOOL usedDefault = FALSE;
+        const int length = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, argv[2], -1,
+            nullptr, 0, nullptr, &usedDefault);
+        std::string source(length > 0 ? length : 0, '\0');
+        const bool converted = length > 0 && !usedDefault
+            && WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, argv[2], -1,
+                &source[0], length, nullptr, &usedDefault) > 0 && !usedDefault;
+        LocalFree(argv);
+        if (!converted) return 2;
+        source.pop_back();
+        return Model::EnsureCarLods(source) ? 0 : 1;
+    }
     const bool valid = telemetry.Parse(argc, argv);
     LocalFree(argv);
     if (!valid) return 2;

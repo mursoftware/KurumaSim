@@ -67,6 +67,7 @@ public:
 	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false, int assists = 7, int profile = 0, int throttlePercent = 100, int physicsHz = 600, TrafficTest trafficTest = TrafficTest::Normal);
 
 	void Update() override;
+	void PreDraw() override;
 	void DrawEnvStatic(int Index) override;
 	void DrawEnv(int Index) override;
 	bool HasRearView() const override;

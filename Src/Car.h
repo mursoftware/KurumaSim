@@ -175,6 +175,8 @@ class Car : public GameObject
 
 		int				m_LodBias{};
 		int m_RenderLod{};
+		int m_DrawingLod{};
+		int m_ShadowLod{};
 
 		float			m_KeybordSteering{};
 
@@ -194,9 +196,10 @@ class Car : public GameObject
 		void WriteTelemetry(std::ostream& out, class Field* field);
 		void PreDraw() override;
 		const TEXTURE* GetNumberTexture() const { return m_Meter.GetNumberTexture(); }
-		int GetRenderLod(Vector3 eye);
-		void DrawDepth(class Camera* DrawCamera, int LodLevel=4, bool bodyOnly=false);
-		void Draw(class Camera* DrawCamera, int LodLevel=0, const Matrix44* rearViewProjection=nullptr);
+		void UpdateRenderLod(class Camera* viewer, Camera* secondary = nullptr, int secondaryWidth = 0, int secondaryHeight = 0);
+		int GetRenderLod() const { return m_DrawingLod; }
+		void DrawDepth(class Camera* DrawCamera);
+		void Draw(class Camera* DrawCamera, const Matrix44* rearViewProjection=nullptr);
 		void DrawDebug() override;
 		//void DrawShadow(class Camera* DrawCamera);
 		void DrawUI() override;

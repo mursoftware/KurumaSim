@@ -11,6 +11,7 @@
 #include "AutoPlay.h"
 #include "Field.h"
 #include "CarCamera.h"
+#include "RenderManager.h"
 #include "SmokeManager.h"
 //#include "Enemy.h"
 
@@ -122,7 +123,7 @@ Car::Car(bool soundEnable, bool engineOnly)
 
 	{
 		m_ClutchRatio = 1.0f;
-		m_LodBias = 0;
+		m_LodBias = 1;
 	}
 
 
@@ -1237,6 +1238,7 @@ void Car::DrawDebug()
 
 
 		ImGui::SliderInt("LodBias", &m_LodBias, -5, 5);
+		ImGui::Text("Render LOD %d", GetRenderLod());
 
 
 		ImGui::SliderFloat("SteeringRatio", &m_SteeringGearRatio, 1.0f, 200.0f, "%.1f");
@@ -1411,19 +1413,98 @@ void Car::PreDraw()
 
 
 
-int Car::GetRenderLod(Vector3 eye)
+namespace
 {
-	const float distance = (GetPosition() - eye).Length();
-	// Separate enter and exit distances to avoid switching at a boundary.
-	constexpr float thresholds[] = { 12.0f, 28.0f, 60.0f, 110.0f };
-	while (m_RenderLod < 4 && distance > thresholds[m_RenderLod] * 1.10f)
-		++m_RenderLod;
-	while (m_RenderLod > 0 && distance < thresholds[m_RenderLod - 1] * 0.90f)
-		--m_RenderLod;
-	return m_RenderLod;
+	float ProjectedCarDiameter(Camera* viewer, const Vector3& center, const Vector3& size, int width, int height, bool visibleOnly)
+	{
+		const Matrix44 projection = viewer->GetProjectionMatrix();
+		const Matrix44 view = viewer->GetViewMatrix();
+		const float scaleX = fabsf(projection.M[0][0]);
+		const float scaleY = fabsf(projection.M[1][1]);
+		if (!(scaleX > 0.0f) || !(scaleY > 0.0f) || width <= 0 || height <= 0)
+			return FLT_MAX;
+
+		// A bounding sphere keeps the estimate stable as the car turns.
+		const float radius = max(size.Length() * 0.5f, 0.1f);
+		const float radiusSq = radius * radius;
+		const Vector3 offset = center - viewer->GetDrawPosition();
+		const float distanceSq = offset.LengthSq();
+		if (distanceSq <= radiusSq)
+			return FLT_MAX;
+
+		const Vector3 right(view.M[0][0], view.M[1][0], view.M[2][0]);
+		const Vector3 up(view.M[0][1], view.M[1][1], view.M[2][1]);
+		const Vector3 forward(view.M[0][2], view.M[1][2], view.M[2][2]);
+		const float x = Vector3::Dot(offset, right);
+		const float y = Vector3::Dot(offset, up);
+		const float depth = Vector3::Dot(offset, forward);
+		const float pixelsX = scaleX * width;
+		const float pixelsY = scaleY * height;
+
+		// For visible cars, project the sphere's tangent bounds into pixels.
+		const bool inView = depth + radius > 0.0f
+			&& fabsf(x) * scaleX <= depth + radius * sqrtf(1.0f + scaleX * scaleX)
+			&& fabsf(y) * scaleY <= depth + radius * sqrtf(1.0f + scaleY * scaleY);
+		if (inView && depth > radius)
+		{
+			const float denominator = depth * depth - radiusSq;
+			const float diameterX = pixelsX * radius * sqrtf(max(0.0f, denominator + x * x)) / denominator;
+			const float diameterY = pixelsY * radius * sqrtf(max(0.0f, denominator + y * y)) / denominator;
+			return max(diameterX, diameterY);
+		}
+
+		if (visibleOnly)
+			return inView ? FLT_MAX : 0.0f;
+
+		// Off-screen cars can still cast shadows. Use distance for their estimate.
+		return radius * max(pixelsX, pixelsY) / sqrtf(distanceSq - radiusSq);
+	}
 }
 
-void Car::DrawDepth(Camera* DrawCamera, int LodLevel, bool bodyOnly)
+void Car::UpdateRenderLod(Camera* viewer, Camera* secondary, int secondaryWidth, int secondaryHeight)
+{
+	if (!viewer)
+		return;
+
+	RenderManager* render = RenderManager::GetInstance();
+	const Vector3 center = GetPosition();
+	const Vector3 size = m_BodyRB.GetCollisionSize();
+	float diameter = ProjectedCarDiameter(viewer, center, size,
+		render->GetSSBufferWidth(), render->GetSSBufferHeight(), false);
+	if (secondary)
+	{
+		const float secondaryDiameter = ProjectedCarDiameter(secondary, center, size, secondaryWidth, secondaryHeight, true);
+		diameter = max(diameter, secondaryDiameter);
+	}
+
+	// Pixel diameters at the transition points. Hysteresis avoids flicker.
+	constexpr float thresholds[] = { 720.0f, 320.0f, 150.0f, 80.0f };
+	while (m_RenderLod < 4 && diameter < thresholds[m_RenderLod] * 0.90f)
+		++m_RenderLod;
+	while (m_RenderLod > 0 && diameter > thresholds[m_RenderLod - 1] * 1.10f)
+		--m_RenderLod;
+
+	int level = min(max(m_RenderLod + m_LodBias, 0), 4);
+	auto loaded = [&](int lod)
+	{
+		return m_BodyRB.IsLodLoaded(lod)
+			&& m_TireFLRB.IsLodLoaded(lod) && m_TireFRRB.IsLodLoaded(lod)
+			&& m_TireRLRB.IsLodLoaded(lod) && m_TireRRRB.IsLodLoaded(lod)
+			&& (lod >= 2 || (m_BrakeFL.IsLodLoaded(lod) && m_BrakeFR.IsLodLoaded(lod)
+				&& m_BrakeRL.IsLodLoaded(lod) && m_BrakeRR.IsLodLoaded(lod)));
+	};
+	// Resolve streaming fallbacks once for both the shadow and color passes.
+	while (level < 4 && !loaded(level))
+		++level;
+	m_DrawingLod = level;
+
+	int shadowLevel = min(m_DrawingLod + 1, 4);
+	while (shadowLevel < 4 && !loaded(shadowLevel))
+		++shadowLevel;
+	m_ShadowLod = shadowLevel;
+}
+
+void Car::DrawDepth(Camera* DrawCamera)
 {
 	// Test a conservative sphere against the shadow camera's clip planes.
 	const Matrix44 clipMatrix = DrawCamera->GetViewMatrix() * DrawCamera->GetProjectionMatrix();
@@ -1440,31 +1521,38 @@ void Car::DrawDepth(Camera* DrawCamera, int LodLevel, bool bodyOnly)
 		if (w * c[3] + sign * c[axis] < -3.5f * sqrtf(x*x + y*y + z*z))
 			return;
 	}
-	LodLevel += m_LodBias;
-	LodLevel = max(LodLevel, 0);
-	LodLevel = min(LodLevel, 4);
+	const int LodLevel = m_ShadowLod;
 
 	m_BodyRB.Draw(DrawCamera, LodLevel);
-	if (bodyOnly) return;
-
 	m_TireFLRB.Draw(DrawCamera, LodLevel);
 	m_TireFRRB.Draw(DrawCamera, LodLevel);
 	m_TireRLRB.Draw(DrawCamera, LodLevel);
 	m_TireRRRB.Draw(DrawCamera, LodLevel);
+	if (LodLevel < 2)
+	{
+		m_BrakeFL.Draw(DrawCamera, LodLevel);
+		m_BrakeFR.Draw(DrawCamera, LodLevel);
+		m_BrakeRL.Draw(DrawCamera, LodLevel);
+		m_BrakeRR.Draw(DrawCamera, LodLevel);
+	}
+	if (LodLevel == 0)
+	{
+		m_SuspensionFL.Draw(DrawCamera);
+		m_SuspensionFR.Draw(DrawCamera);
+		m_SuspensionRL.Draw(DrawCamera);
+		m_SuspensionRR.Draw(DrawCamera);
+	}
 }
 
 
 
-void Car::Draw(Camera* DrawCamera, int LodLevel, const Matrix44* rearViewProjection)
+void Car::Draw(Camera* DrawCamera, const Matrix44* rearViewProjection)
 {
 	RenderManager* render = RenderManager::GetInstance();
 	render->SetPipelineState(render->IsRearViewPass() ? "RearViewCar" : "Car");
 
 
-	LodLevel += m_LodBias;
-	LodLevel = max(LodLevel, 0);
-	LodLevel = min(LodLevel, 4);
-
+	const int LodLevel = m_DrawingLod;
 
 	m_BodyRB.Draw(DrawCamera, LodLevel, rearViewProjection, m_DriverPosition);
 	

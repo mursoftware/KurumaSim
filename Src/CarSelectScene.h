@@ -25,6 +25,7 @@ public:
 	void Load();
 
 	void Update() override;
+	void PreDraw() override;
 	void DrawEnvStatic(int Index) override;
 	void DrawEnv(int Index) override;
 	void DrawZPrePass() override;

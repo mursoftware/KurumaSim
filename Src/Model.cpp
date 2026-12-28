@@ -185,8 +185,15 @@ void Model::LoadThread()
 
 		bool findBin = false;
 
+		const bool binaryFile = m_FileName.size() >= 7
+			&& m_FileName.compare(m_FileName.size() - 7, 7, ".objbin") == 0;
 		HANDLE handleBin = CreateFile(path.c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-		if (handleBin != INVALID_HANDLE_VALUE)
+		if (handleBin != INVALID_HANDLE_VALUE && binaryFile)
+		{
+			findBin = true;
+			CloseHandle(handleBin);
+		}
+		else if (handleBin != INVALID_HANDLE_VALUE)
 		{
 			HANDLE handleObj = CreateFile(m_FileName.c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 			if (handleObj != INVALID_HANDLE_VALUE)
@@ -219,7 +226,20 @@ void Model::LoadThread()
 		}
 		else
 		{
+			if (GetFileAttributesA(m_FileName.c_str()) == INVALID_FILE_ATTRIBUTES || binaryFile)
+			{
+				OutputDebugStringA(("Model file missing: " + m_FileName + "\n").c_str());
+				return;
+			}
 			LoadObj(m_FileName.c_str(), &model);
+			if (!model.VertexArray || !model.IndexArray || !model.SubsetArray || !model.IndexNum)
+			{
+				delete[] model.VertexArray;
+				delete[] model.IndexArray;
+				delete[] model.SubsetArray;
+				OutputDebugStringA(("Invalid model: " + m_FileName + "\n").c_str());
+				return;
+			}
 			SaveObjBin(path.c_str(), &model);
 		}
 
@@ -984,7 +1004,8 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 {
 
 	std::string dir(FileName);
-	dir = dir.substr(0, dir.find_last_of("\\"));
+	const size_t separator = dir.find_last_of("\\/");
+	dir = separator == std::string::npos ? "." : dir.substr(0, separator);
 
 
 	Vector3		*positionArray{};
@@ -1011,7 +1032,8 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 
 
 	FILE *file = fopen( FileName, "rt" );
-	assert(file);
+	if (!file)
+		return;
 
 
 
@@ -1073,6 +1095,12 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 
 
 
+	if (!positionNum || !indexNum || !subsetNum || !(m_Size > 0.0f))
+	{
+		fclose(file);
+		return;
+	}
+
 	positionArray = new Vector3[ positionNum ];
 	normalArray = new Vector3[ normalNum ];
 	texcoordArray = new Vector2[ texcoordNum ];
@@ -1133,12 +1161,14 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 
 			(void)fscanf( file, "%s", str );
 
-			char path[256]{};
-			strcpy( path, dir.c_str() );
-			strcat( path, "\\" );
-			strcat( path, str );
-
-			LoadMaterial( path, &materialArray, &materialNum );
+			std::string path = dir + "\\" + str;
+			if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+			{
+				const std::string source(FileName);
+				const size_t dot = source.find_last_of('.');
+				path = source.substr(0, dot) + "_0.mtl";
+			}
+			LoadMaterial(path.c_str(), &materialArray, &materialNum);
 		}
 		else if( strcmp( str, "o" ) == 0 )
 		{
@@ -1285,8 +1315,6 @@ void Model::LoadObj( const char *FileName, MODEL *Model )
 
 
 
-	assert(materialArray);
-
 	delete[] materialArray;
 }
 
@@ -1300,7 +1328,12 @@ void Model::LoadMaterial( const char *FileName, MODEL_SUBSET_MATERIAL **Material
 	char str[256]{};
 
 	FILE *file  = fopen( FileName, "rt" );
-	assert(file);
+	if (!file)
+	{
+		*MaterialArray = nullptr;
+		*MaterialNum = 0;
+		return;
+	}
 
 	MODEL_SUBSET_MATERIAL* materialArray{};
 	unsigned int materialNum = 0;

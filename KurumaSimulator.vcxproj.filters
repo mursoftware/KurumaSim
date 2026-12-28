@@ -184,6 +184,9 @@
     <ClInclude Include="Src\Model.h">
       <Filter>Resouce</Filter>
     </ClInclude>
+    <ClInclude Include="Src\QuadricLod.h">
+      <Filter>Resouce</Filter>
+    </ClInclude>
     <ClInclude Include="Src\EngineSound.h">
       <Filter>Car</Filter>
     </ClInclude>
@@ -316,6 +319,12 @@
       <Filter>System</Filter>
     </ClCompile>
     <ClCompile Include="Src\Model.cpp">
+      <Filter>Resouce</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\CarLodGeneration.cpp">
+      <Filter>Car</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\QuadricLod.cpp">
       <Filter>Resouce</Filter>
     </ClCompile>
     <ClCompile Include="Src\EngineSound.cpp">

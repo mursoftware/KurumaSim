@@ -173,6 +173,13 @@ void CarSelectScene::DrawEnv(int Index)
 }
 
 
+void CarSelectScene::PreDraw()
+{
+	Scene::PreDraw();
+	if (m_Car)
+		m_Car->UpdateRenderLod(m_CarCamera);
+}
+
 void CarSelectScene::DrawDepth(int Index)
 {
 
@@ -214,7 +221,7 @@ void CarSelectScene::Draw()
 	m_Sky->Draw(m_CarCamera);
 
 	//m_Car->DrawShadow(m_CarCamera);
-	m_Car->Draw(m_CarCamera, 0);
+	m_Car->Draw(m_CarCamera);
 
 }
 

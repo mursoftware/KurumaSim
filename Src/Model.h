@@ -163,6 +163,9 @@ public:
 
 	~Model();
 	static std::shared_ptr<Model> LoadShared(const char* fileName, int priority, bool ao);
+	static bool EnsureCarLods(const std::string& sourceFileName);
+	static void LoadCarLods(const std::string& baseName, std::shared_ptr<Model> (&models)[5],
+		int firstPriority, int otherPriority);
 
 
 	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr, const Vector3* grassCameraPosition = nullptr, float grassModelScale = 1.0f, bool drawGrass = true);

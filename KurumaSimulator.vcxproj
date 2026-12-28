@@ -198,6 +198,7 @@
     <ClInclude Include="Src\MatrixVector.h" />
     <ClInclude Include="Src\Meter.h" />
     <ClInclude Include="Src\Model.h" />
+    <ClInclude Include="Src\QuadricLod.h" />
     <ClInclude Include="Src\Pch.h" />
     <ClInclude Include="Src\DrawCallTimer.h" />
     <ClInclude Include="Src\RenderManager.h" />
@@ -260,6 +261,8 @@
     <ClCompile Include="Src\MatrixVector.cpp" />
     <ClCompile Include="Src\Meter.cpp" />
     <ClCompile Include="Src\Model.cpp" />
+    <ClCompile Include="Src\CarLodGeneration.cpp" />
+    <ClCompile Include="Src\QuadricLod.cpp" />
     <ClCompile Include="Src\Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>

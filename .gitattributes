@@ -1,1 +1,2 @@
 /Asset/Road/Tsukuba/Tsukuba.obj filter=lfs diff=lfs merge=lfs -text
+/Asset/Car/**/*.obj filter=lfs diff=lfs merge=lfs -text

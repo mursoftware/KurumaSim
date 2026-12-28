@@ -25,11 +25,7 @@ void Brake::Load(const char * FileName, const char * PartName)
 	std::string fileName;
 	fileName = path;
 	fileName += GetPrivateProfileStdString(PartName, "MODEL", FileName);
-	m_Model[4] = Model::LoadShared((fileName + "_4.obj").c_str(), THREAD_PRIORITY_NORMAL, true);
-	m_Model[3] = Model::LoadShared((fileName + "_3.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
-	m_Model[2] = Model::LoadShared((fileName + "_2.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
-	m_Model[1] = Model::LoadShared((fileName + "_1.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
-	m_Model[0] = Model::LoadShared((fileName + "_0.obj").c_str(), THREAD_PRIORITY_LOWEST, true);
+	Model::LoadCarLods(fileName, m_Model, THREAD_PRIORITY_NORMAL, THREAD_PRIORITY_LOWEST);
 
 }
 

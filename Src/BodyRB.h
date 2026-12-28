@@ -55,6 +55,7 @@ public:
 	void PreDraw();
 	void Draw(class Camera* DrawCamera, int LodLevel=2, const Matrix44* rearViewProjection=nullptr, Vector3 driver=Vector3());
 	void DrawDebug();
+	bool IsLodLoaded(int level) const { return level >= 0 && level < 5 && m_Model[level] && m_Model[level]->IsLoaded(); }
 
 	void SetPaintMaterial(const MATERIAL& paint) { m_Material = paint; }
 	void SetBrakeLamp(bool BrakeLamp) { m_BrakeLamp = BrakeLamp; }

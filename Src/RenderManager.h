@@ -573,6 +573,8 @@ public:
 	//float GetSSRatio() { return m_SSRatio; }
 	int GetEnvBufferMipLevel() { return m_EnvBufferMipLevel; }
 	bool IsRearViewPass() const { return m_RearViewPass; }
+	int GetRearViewWidth() const { return RearViewWidth; }
+	int GetRearViewHeight() const { return RearViewHeight; }
 	float GetRearViewAspect() const { return float(RearViewWidth) / float(RearViewHeight); }
 	bool IsTemporalHistoryValid() const { return m_TemporalHistoryValid; }
 	void SetSceneMSAAEnabled(bool enabled) { m_SceneMSAAEnabled = enabled && m_SceneMSAASupported; }

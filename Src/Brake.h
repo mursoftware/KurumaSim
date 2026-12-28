@@ -34,6 +34,7 @@ public:
 	void Update(float dt);
 	void PreDraw();
 	void Draw(class Camera* DrawCamera, int LodLevel = 2);
+	bool IsLodLoaded(int level) const { return level >= 0 && level < 5 && m_Model[level] && m_Model[level]->IsLoaded(); }
 	void DrawDebug(const char* DebugName);
 
 	void SetRatio(float Ratio) {m_Ratio = Ratio;}
