@@ -368,6 +368,10 @@ void GameManager::Draw()
 				m_RenderManger.DrawShrinkBlur();
 				m_RenderManger.EndCommandTime("ShrinkBlur");
 
+				m_RenderManger.StartCommandTime("Bloom");
+				m_RenderManger.DrawBloom();
+				m_RenderManger.EndCommandTime("Bloom");
+
 
 				m_RenderManger.StartCommandTime("Shrink");
 				m_RenderManger.DrawShrinkBegin();

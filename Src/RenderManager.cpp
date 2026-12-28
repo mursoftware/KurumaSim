@@ -794,12 +794,33 @@ void RenderManager::Initialize()
 
 		for (int j = 0; j < 10; j++)
 		{
-			m_TemporalBuffer[i].SRVIndexArray[0][j] = CreateShaderResourceViewArray(m_TemporalBuffer[i].Resource.Get(), j);
+			m_TemporalBuffer[i].SRVIndexArray[0][j] = CreateShaderResourceView(m_TemporalBuffer[i].Resource.Get(), j, 1);
 			m_TemporalBuffer[i].RTVHandleArray[0][j] = CreateRenderTargetViewArray(m_TemporalBuffer[i].Resource.Get(), j);
 		}
 	}
 
 
+
+	{
+		const unsigned int width = m_BackBufferWidth > 1 ? m_BackBufferWidth / 2 : 1;
+		const unsigned int height = m_BackBufferHeight > 1 ? m_BackBufferHeight / 2 : 1;
+		unsigned int size = width > height ? width : height;
+		m_BloomMipCount = 1;
+		while (size > 1 && m_BloomMipCount < 6)
+		{
+			size /= 2;
+			++m_BloomMipCount;
+		}
+
+		m_BloomBuffer.Resource = CreateTextureResource(width, height, m_HDRBufferFormat,
+			D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, m_BloomMipCount);
+		m_BloomBuffer.Resource->SetName(L"BloomBuffer");
+		for (unsigned int mip = 0; mip < m_BloomMipCount; ++mip)
+		{
+			m_BloomBuffer.SRVIndexArray[0][mip] = CreateShaderResourceView(m_BloomBuffer.Resource.Get(), mip, 1);
+			m_BloomBuffer.RTVHandleArray[0][mip] = CreateRenderTargetView(m_BloomBuffer.Resource.Get(), mip);
+		}
+	}
 
 	//for (int i = 0; i < 2; i++)
 	{
@@ -1130,6 +1151,7 @@ void RenderManager::Initialize()
 		//m_PipelineState["TSS"] = CreatePipeline("Shader\\TssVS.cso", "Shader\\TssPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false);
 		m_PipelineState["Shrink"] = CreatePipeline("Shader\\ShrinkVS.cso", "Shader\\ShrinkPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false);
 		m_PipelineState["ShrinkBlur"] = CreatePipeline("Shader\\ShrinkBlurVS.cso", "Shader\\ShrinkBlurPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false);
+		m_PipelineState["Bloom"] = CreatePipeline("Shader\\PostVS.cso", "Shader\\BloomPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, false, false);
 	}
 
 
@@ -1899,6 +1921,53 @@ void RenderManager::DrawShrinkBlur()
 
 
 
+void RenderManager::DrawBloom()
+{
+	if (GameManager::GetInstance()->GetScene()->GetCurrentCamera()->GetBloomStrength() <= 0.0f)
+		return;
+
+	m_GraphicsCommandList->SetPipelineState(m_PipelineState["Bloom"].Get());
+
+	const unsigned int baseWidth = m_BackBufferWidth > 1 ? m_BackBufferWidth / 2 : 1;
+	const unsigned int baseHeight = m_BackBufferHeight > 1 ? m_BackBufferHeight / 2 : 1;
+	for (unsigned int mip = 0; mip < m_BloomMipCount; ++mip)
+	{
+		const unsigned int width = (baseWidth >> mip) ? (baseWidth >> mip) : 1;
+		const unsigned int height = (baseHeight >> mip) ? (baseHeight >> mip) : 1;
+		D3D12_VIEWPORT viewport = m_Viewport;
+		viewport.Width = (float)width;
+		viewport.Height = (float)height;
+		D3D12_RECT scissor = { 0, 0, (LONG)width, (LONG)height };
+		m_GraphicsCommandList->RSSetViewports(1, &viewport);
+		m_GraphicsCommandList->RSSetScissorRects(1, &scissor);
+
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_BloomBuffer.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET, mip);
+		m_GraphicsCommandList->OMSetRenderTargets(1, &m_BloomBuffer.RTVHandleArray[0][mip], false, nullptr);
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, mip == 0 ? m_TemporalBuffer[m_TemporalFrameIndex].SRVIndex : m_BloomBuffer.SRVIndexArray[0][mip - 1]);
+		DrawScreen(width, height);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_BloomBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, mip);
+	}
+
+	// Blend each filtered coarse level into the next finer level.
+	for (int mip = (int)m_BloomMipCount - 2; mip >= 0; --mip)
+	{
+		const unsigned int width = (baseWidth >> mip) ? (baseWidth >> mip) : 1;
+		const unsigned int height = (baseHeight >> mip) ? (baseHeight >> mip) : 1;
+		D3D12_VIEWPORT viewport = m_Viewport;
+		viewport.Width = (float)width;
+		viewport.Height = (float)height;
+		D3D12_RECT scissor = { 0, 0, (LONG)width, (LONG)height };
+		m_GraphicsCommandList->RSSetViewports(1, &viewport);
+		m_GraphicsCommandList->RSSetScissorRects(1, &scissor);
+
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_BloomBuffer.Resource.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET, mip);
+		m_GraphicsCommandList->OMSetRenderTargets(1, &m_BloomBuffer.RTVHandleArray[0][mip], false, nullptr);
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_BloomBuffer.SRVIndexArray[0][mip + 1]);
+		DrawScreen(width, height, 1.0f, 1.0f);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_BloomBuffer.Resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, mip);
+	}
+}
+
 void RenderManager::DrawShrinkBegin()
 {
 
@@ -2001,6 +2070,7 @@ void RenderManager::DrawPost()
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 2, m_DepthBufferSRVIndex[m_TemporalFrameIndex]);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, m_ShrinkBuffer.SRVIndex);
 		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 4, m_ExposureBuffer.SRVIndex);
+		SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 5, m_BloomBuffer.SRVIndexArray[0][0]);
 
 
 		DrawScreen((unsigned int)viewport.Width, (unsigned int)viewport.Height);
@@ -2864,7 +2934,7 @@ unsigned int RenderManager::CreateConstantBufferView(ID3D12Resource* Resource, u
 
 
 
-unsigned int RenderManager::CreateShaderResourceView(ID3D12Resource* Resource)
+unsigned int RenderManager::CreateShaderResourceView(ID3D12Resource* Resource, unsigned int MipLevel, unsigned int MipLevels)
 {
 
 	unsigned int index = m_SRVDescriptorPool.front();
@@ -2886,7 +2956,8 @@ unsigned int RenderManager::CreateShaderResourceView(ID3D12Resource* Resource)
 	else
 	{
 		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-		srvDesc.Texture2D.MipLevels = resDesc.MipLevels;
+		srvDesc.Texture2D.MostDetailedMip = MipLevel;
+		srvDesc.Texture2D.MipLevels = MipLevels ? MipLevels : resDesc.MipLevels - MipLevel;
 	}
 
 
@@ -2989,7 +3060,16 @@ D3D12_CPU_DESCRIPTOR_HANDLE RenderManager::CreateRenderTargetView(ID3D12Resource
 	handle.ptr += size * index;
 
 
-	m_Device->CreateRenderTargetView(Resource, nullptr, handle);
+	if (MipLevel == 0)
+		m_Device->CreateRenderTargetView(Resource, nullptr, handle);
+	else
+	{
+		D3D12_RENDER_TARGET_VIEW_DESC desc{};
+		desc.Format = Resource->GetDesc().Format;
+		desc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+		desc.Texture2D.MipSlice = MipLevel;
+		m_Device->CreateRenderTargetView(Resource, &desc, handle);
+	}
 
 
 	return handle;
@@ -3067,7 +3147,7 @@ void RenderManager::SetConstant(unsigned int RootParameterIndex, void* Constant,
 }
 
 
-void RenderManager::DrawScreen(unsigned int Width, unsigned int Height, float Alpha)
+void RenderManager::DrawScreen(unsigned int Width, unsigned int Height, float Alpha, float Mode)
 {
 
 	Matrix44 world = Matrix44::Identity();
@@ -3085,7 +3165,7 @@ void RenderManager::DrawScreen(unsigned int Width, unsigned int Height, float Al
 	constant.WVP = Matrix44::Transpose(world);
 	constant.World = Matrix44::Transpose(world);
 	constant.InvVP = Matrix44::Transpose(invvp);
-	constant.Param = { (float)Width, (float)Height, 0.0f, Alpha };
+	constant.Param = { (float)Width, (float)Height, Mode, Alpha };
 	SetConstant(2, &constant, sizeof(constant));
 
 

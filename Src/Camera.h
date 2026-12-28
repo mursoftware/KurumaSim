@@ -21,7 +21,7 @@ protected:
 	//bool		m_TSS = false;
 	int			m_AntiAliasng = 0;
 	//int			m_TSSCount = 0;
-	float		m_LensFlare = 0.2f;
+	float		m_BloomStrength = 0.08f;
 	float		m_MotionBlur = 0.5f;
 	float		m_Vignette = 0.0f;
 	float       m_TemporalRatio = 1.0f;
@@ -79,6 +79,7 @@ public:
 	int GetViewMode() { return m_ViewMode; }
 
 
+	float GetBloomStrength() const { return m_BloomStrength; }
 	float GetFocalLength() { return m_FocalLength; }
 	void SetFocalLength(float FocalLength) { m_FocalLength = FocalLength; }
 
