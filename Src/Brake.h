@@ -10,6 +10,7 @@ private:
 	float m_MaxTorque{};
 	float m_Ratio{};
 	float m_TorqueLen{};
+	bool m_MirrorX{};
 
 	class BodyRB* m_Body{};
 	class TireRB* m_Tire{};
@@ -25,10 +26,11 @@ private:
 public:
 	static Matrix44 GetMountTransform(Matrix44 tireMatrix);
 
-	void SetRigidBody(BodyRB* Body, TireRB* Tire)
+	void SetRigidBody(BodyRB* Body, TireRB* Tire, bool mirrorX)
 	{
 		m_Body = Body;
 		m_Tire = Tire;
+		m_MirrorX = mirrorX;
 	}
 
 	void Load(const char* FileName, const char* PartName);

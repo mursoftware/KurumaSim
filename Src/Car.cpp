@@ -122,11 +122,11 @@ Car::Car(bool soundEnable, bool engineOnly, const std::string& carId)
 		m_TireRRRB.SetDrivetrain(nullptr, &m_DifferentialRear, nullptr, nullptr);
 
 
-		m_BrakeFL.SetRigidBody(&m_BodyRB, &m_TireFLRB);
-		m_BrakeFR.SetRigidBody(&m_BodyRB, &m_TireFRRB);
+		m_BrakeFL.SetRigidBody(&m_BodyRB, &m_TireFLRB, false);
+		m_BrakeFR.SetRigidBody(&m_BodyRB, &m_TireFRRB, true);
 
-		m_BrakeRL.SetRigidBody(&m_BodyRB, &m_TireRLRB);
-		m_BrakeRR.SetRigidBody(&m_BodyRB, &m_TireRRRB);
+		m_BrakeRL.SetRigidBody(&m_BodyRB, &m_TireRLRB, false);
+		m_BrakeRR.SetRigidBody(&m_BodyRB, &m_TireRRRB, true);
 
 
 		m_SuspensionFL.SetRigidBody(&m_BodyRB, &m_TireFLRB, &m_SuspensionFR);
@@ -1679,7 +1679,8 @@ void Car::DrawDepth(Camera* DrawCamera)
 void Car::Draw(Camera* DrawCamera, const Matrix44* rearViewProjection)
 {
 	RenderManager* render = RenderManager::GetInstance();
-	render->SetPipelineState(render->IsRearViewPass() ? "RearViewCar" : "Car");
+	render->SetPipelineState(render->IsPlanarReflectionPass() ? "PlanarCar" :
+		(render->IsRearViewPass() ? "RearViewCar" : "Car"));
 
 
 	const int LodLevel = m_DrawingLod;

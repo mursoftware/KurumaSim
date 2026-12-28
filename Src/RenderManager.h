@@ -428,6 +428,14 @@ private:
 
 	ComPtr<ID3D12Resource>				m_DepthBuffer[2];
 	D3D12_CPU_DESCRIPTOR_HANDLE			m_DepthBufferHandle[2];
+	ComPtr<ID3D12Resource>				m_PlanarReflectionMSAAColor;
+	D3D12_CPU_DESCRIPTOR_HANDLE			m_PlanarReflectionMSAARTV{};
+	ComPtr<ID3D12Resource>				m_PlanarReflectionMSAADepth;
+	D3D12_CPU_DESCRIPTOR_HANDLE			m_PlanarReflectionMSAADepthHandle{};
+	bool m_PlanarReflectionMSAAPass{};
+	ComPtr<ID3D12Resource>				m_PlanarReflectionDepth;
+	D3D12_CPU_DESCRIPTOR_HANDLE			m_PlanarReflectionDepthHandle{};
+	bool m_PlanarReflectionPass{};
 	ComPtr<ID3D12Resource>				m_RearViewDepth;
 	D3D12_CPU_DESCRIPTOR_HANDLE			m_RearViewDepthHandle{};
 	static constexpr unsigned RearViewWidth = 1024;
@@ -485,6 +493,7 @@ private:
 	std::unique_ptr<TEXTURE>			m_UIFontTexture;
 
 	RESOURCE							m_EnvBuffer{};
+	RESOURCE							m_PlanarReflectionBuffer{};
 	RESOURCE							m_RearViewBuffer{};
 	RESOURCE							m_IBLBuffer{};
 
@@ -536,12 +545,13 @@ private:
 	void SetResourceBarrier(ID3D12GraphicsCommandList* CommandList, ID3D12Resource* Resource, D3D12_RESOURCE_STATES BeforeState, D3D12_RESOURCE_STATES AfterState, unsigned int Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
 
 	ComPtr<ID3D12PipelineState> CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f, bool Instanced=false, unsigned int SampleCount=1, bool GameUIVertices=false);
+		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f, bool Instanced=false, unsigned int SampleCount=1, bool GameUIVertices=false, bool ReverseWinding=false);
 
 
 	void DrawScreen(unsigned int Width, unsigned int Height, float Alpha=1.0f, float Mode=0.0f);
 
 	void CreateSceneMSAAResources();
+	void CreatePlanarReflectionMSAAResources();
 
 	ComPtr<ID3D12Resource> CreateTextureResource(unsigned int Width, unsigned int Height, DXGI_FORMAT Format, D3D12_RESOURCE_FLAGS Flags, unsigned int MipLevel=1, unsigned int ArraySize=1, const float* ClearColor=nullptr);
 
@@ -577,6 +587,8 @@ public:
 	int GetShadowDepthBufferSize() { return m_ShadowDepthBufferSize; }
 	//float GetSSRatio() { return m_SSRatio; }
 	int GetEnvBufferMipLevel() { return m_EnvBufferMipLevel; }
+	bool IsPlanarReflectionPass() const { return m_PlanarReflectionPass; }
+	unsigned int GetPlanarReflectionSRV() const { return m_PlanarReflectionBuffer.SRVIndex; }
 	bool IsRearViewPass() const { return m_RearViewPass; }
 	int GetRearViewWidth() const { return RearViewWidth; }
 	int GetRearViewHeight() const { return RearViewHeight; }
@@ -621,6 +633,8 @@ public:
 	void DrawEnvStaticBegin(int Index);
 	void DrawEnvStaticEnd(int Index);
 	void DrawIBLStatic();
+	void DrawPlanarReflectionBegin();
+	void DrawPlanarReflectionEnd();
 	void DrawRearViewBegin();
 	void DrawRearViewEnd();
 	void BindMirrorSurfaces();

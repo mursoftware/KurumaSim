@@ -28,6 +28,7 @@ private:
 	class Field*	m_Field{};
 	std::unique_ptr<Model> m_GarageModel;
 	std::vector<VehicleOption> m_Vehicles;
+	class Car* m_RenderCar{};
 	mutable std::mutex m_SelectionMutex;
 	DriveSelection m_Selection{};
 	size_t m_CarIndex{};
@@ -56,6 +57,8 @@ public:
 	void PreDraw() override;
 	void DrawEnvStatic(int Index) override;
 	void DrawEnv(int Index) override;
+	bool HasPlanarReflection() const override { return m_RenderCar != nullptr; }
+	void DrawPlanarReflection() override;
 	void DrawZPrePass() override;
 	void DrawDepth(int Index) override;
 	void Draw() override;

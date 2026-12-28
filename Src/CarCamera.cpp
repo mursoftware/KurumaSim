@@ -693,10 +693,9 @@ void CarCamera::PreDraw()
 
 void CarCamera::Draw()
 {
-	GameManager* gameManager = GameManager::GetInstance();
-	GameScene* scene = (GameScene*)gameManager->GetScene();
-	Car* car = scene->GetGameObject<Car>();
-	Vector3 playerPosition = car->GetPosition();
+	Scene* scene = GameManager::GetInstance()->GetScene();
+	Car* car = m_TargetCar ? m_TargetCar : scene->GetGameObject<Car>();
+	const Vector3 playerPosition = car ? car->GetPosition() : m_Target;
 
 
 

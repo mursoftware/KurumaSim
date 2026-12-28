@@ -589,18 +589,12 @@ void TireRB::Draw(Camera* DrawCamera, int LodLevel)
 	constant.ShadowWVP[1] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView1 * shadowProjection1);
 	constant.ShadowWVP[2] = Matrix44::Transpose(scale * m_WorldMatrix * shadowView2 * shadowProjection2);
 	ShadowCamera::SetShaderConstants(constant, shadowCamera);
-	constant.Param = { 0.0f, 0.0f, 0.2f, 1.0f };
+	const Vector2 aoXRange = m_Model[level]->GetCarAoXRange();
+	// Tire models use negative local X toward the outside on both sides.
+	constant.Param = { aoXRange.X, aoXRange.Y, m_Model[level]->HasUncorrectedTireAo() ? -1.0f : 0.2f, 1.0f };
 	render->SetConstant(2, &constant, sizeof(constant));
 
-
-	for (int level = LodLevel; level < 5; level++)
-	{
-		if (m_Model[level]->IsLoaded())
-		{
-			m_Model[level]->Draw();
-			break;
-		}
-	}
+	m_Model[level]->Draw();
 
 	//m_Model[LodLevel].Draw();
 

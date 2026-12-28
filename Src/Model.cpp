@@ -776,6 +776,18 @@ void Model::LoadThread()
 		}
 	}
 
+	if (m_AO && model.VertexNum)
+	{
+		short minX = model.VertexArray[0].Position.X;
+		short maxX = minX;
+		for (unsigned i = 1; i < model.VertexNum; ++i)
+		{
+			minX = min(minX, model.VertexArray[i].Position.X);
+			maxX = max(maxX, model.VertexArray[i].Position.X);
+		}
+		m_CarAoXRange = { minX / 32767.0f, maxX / 32767.0f };
+	}
+
 	{
 		ComPtr<ID3D12Device> device = RenderManager::GetInstance()->GetDevice();
 
@@ -1009,7 +1021,52 @@ bool DrawRange::Visible(const Matrix44& clip, const Vector3* cameraPosition, flo
     return true;
 }
 
-void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip, const Vector3* grassCameraPosition, float grassModelScale, bool drawGrass)
+ID3D12Resource* Model::GetReversedIndexBuffer()
+{
+	if (m_ReversedIndexBuffer)
+		return m_ReversedIndexBuffer.Get();
+
+	if (!m_IndexBuffer || !m_IndexNum || m_IndexNum % 3 != 0)
+		return nullptr;
+
+	// Mirrored models need the opposite winding for back-face culling.
+	ComPtr<ID3D12Resource> reversed;
+	D3D12_HEAP_PROPERTIES heap{};
+	heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+	heap.CreationNodeMask = 1;
+	heap.VisibleNodeMask = 1;
+	const D3D12_RESOURCE_DESC desc = m_IndexBuffer->GetDesc();
+	ID3D12Device* device = RenderManager::GetInstance()->GetDevice();
+	if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+		D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&reversed))))
+		return nullptr;
+
+	const SIZE_T bytes = sizeof(unsigned int) * m_IndexNum;
+	const D3D12_RANGE readRange{ 0, bytes };
+	const D3D12_RANGE noWrite{ 0, 0 };
+	unsigned int* source{};
+	unsigned int* destination{};
+	if (FAILED(m_IndexBuffer->Map(0, &readRange, reinterpret_cast<void**>(&source))))
+		return nullptr;
+	if (FAILED(reversed->Map(0, &noWrite, reinterpret_cast<void**>(&destination))))
+	{
+		m_IndexBuffer->Unmap(0, &noWrite);
+		return nullptr;
+	}
+
+	for (unsigned int i = 0; i < m_IndexNum; i += 3)
+	{
+		destination[i] = source[i];
+		destination[i + 1] = source[i + 2];
+		destination[i + 2] = source[i + 1];
+	}
+	reversed->Unmap(0, nullptr);
+	m_IndexBuffer->Unmap(0, &noWrite);
+	m_ReversedIndexBuffer = reversed;
+	return m_ReversedIndexBuffer.Get();
+}
+
+void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial, const Matrix44* clip, const Vector3* grassCameraPosition, float grassModelScale, bool drawGrass, bool reverseWinding)
 {
 	if (!m_Loaded)
 		return;
@@ -1028,7 +1085,10 @@ void Model::Draw(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>
 
 
 	D3D12_INDEX_BUFFER_VIEW indexView{};
-	indexView.BufferLocation = m_IndexBuffer->GetGPUVirtualAddress();
+	ID3D12Resource* indexBuffer = reverseWinding ? GetReversedIndexBuffer() : m_IndexBuffer.Get();
+	if (!indexBuffer)
+		return;
+	indexView.BufferLocation = indexBuffer->GetGPUVirtualAddress();
 	indexView.SizeInBytes = sizeof(unsigned int) * m_IndexNum;
 	indexView.Format = DXGI_FORMAT_R32_UINT;
 	CommandList->IASetIndexBuffer(&indexView);
@@ -1261,6 +1321,7 @@ void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, M
 
 void Model::LoadObjBin(const char* FileName, MODEL* Model)
 {
+	m_CarAoBakeVersion = 0;
 	FILE* file = fopen(FileName, "rb");
 	assert(file);
 
@@ -1291,6 +1352,22 @@ void Model::LoadObjBin(const char* FileName, MODEL* Model)
 	Model->SubsetArray = new MODEL_SUBSET[Model->SubsetNum]{};
 
 	fread(Model->SubsetArray, sizeof(MODEL_SUBSET), Model->SubsetNum, file);
+
+	DWORD stamp[8]{};
+	if (m_AO && fread(stamp, sizeof(DWORD), 8, file) == 8 && stamp[0] == 0x31444C51)
+	{
+		m_CarAoBakeVersion = stamp[1];
+		// Older binary-only brake caches contain unscaled AO. Match the new bake on load.
+		if ((stamp[1] == 10 || stamp[1] == 11) && stamp[7] == static_cast<DWORD>(AmbientOcclusionTarget::Brake))
+		{
+			for (unsigned i = 0; i < Model->VertexNum; ++i)
+			{
+				const unsigned packed = static_cast<unsigned short>(Model->VertexArray[i].Position.W);
+				const unsigned ao = (packed & 0x7fffu) + 1u;
+				Model->VertexArray[i].Position.W = static_cast<short>((packed & 0x8000u) | (ao / 2u));
+			}
+		}
+	}
 
 
 

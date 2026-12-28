@@ -27,6 +27,17 @@ PS_INPUT main(VS_INPUT input)
 	int packedAo = input.Position.w;
 	output.Color = DecodeAO(packedAo & 0x7fff);
 	output.Color.a = packedAo < 0 ? 1.0f : 0.0f;
+	// Tires pass their local X range in Param. Negative X faces outward.
+	if (Param.z == -1.0f)
+	{
+		float span = Param.y - Param.x;
+		float outward = 0.0f;
+		if (span > 0.0f)
+		{
+			outward = 1.0f - saturate((position.x - Param.x) / span);
+		}
+		output.Color.r *= lerp(0.5f, 1.0f, outward);
+	}
     //output.Occlusion = input.Occlusion;
 
     output.ShadowPosition[0] = mul(position, ShadowWVP[0]);

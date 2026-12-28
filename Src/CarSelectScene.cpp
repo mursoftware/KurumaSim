@@ -44,6 +44,28 @@ namespace
 		return 0;
 	}
 
+	class PlanarReflectionCamera final : public Camera
+	{
+	public:
+		void SetView(Camera* source)
+		{
+			// The reflection plane is the showroom floor at world Y = 0.
+			m_DrawPosition = source->GetDrawPosition();
+			m_DrawPosition.Y = -m_DrawPosition.Y;
+			m_ViewMatrix = Matrix44::Scale(1.0f, -1.0f, 1.0f) * source->GetViewMatrix();
+			m_ProjectionMatrix = source->GetUnjitteredProjectionMatrix();
+			m_OldViewMatrix = m_ViewMatrix;
+			m_OldProjectionMatrix = m_ProjectionMatrix;
+		}
+
+		void Draw() override
+		{
+			CAMERA_CONSTANT constant{};
+			constant.CameraPosition = { m_DrawPosition.X, m_DrawPosition.Y, m_DrawPosition.Z, 0.0f };
+			RenderManager::GetInstance()->SetConstant(1, &constant, sizeof(constant));
+		}
+	};
+
 	void DrawArrow(UI& ui, const MenuLayout& layout, float x, float y, int direction, Vector4 color)
 	{
 		ui.Triangle(layout.Point(x + direction * 4.0f, y), layout.Point(x - direction * 3.0f, y - 5.0f),
@@ -147,7 +169,7 @@ void CarSelectScene::Load()
 	m_CarCamera->SetViewMode(2);
 	m_CarCamera->SetLockViewMode(true);
 	m_CarCamera->SetGamepadOrbitEnabled(true);
-	m_CarCamera->SetAutoOrbitSpeed(0.12f);
+	m_CarCamera->SetAutoOrbitSpeed(-0.12f);
 	m_CarCamera->SetOrbitDistance(6.0f);
 	m_CarCamera->SetWhiteBalance(6600.0f);
 	m_CurrentCamera = m_CarCamera;
@@ -426,9 +448,22 @@ void CarSelectScene::DrawEnv(int Index)
 
 void CarSelectScene::PreDraw()
 {
+	m_RenderCar = GetPreviewCar();
 	Scene::PreDraw();
 	if (Car* car = GetPreviewCar())
 		car->UpdateRenderLod(m_CarCamera);
+}
+
+void CarSelectScene::DrawPlanarReflection()
+{
+	if (!m_RenderCar)
+		return;
+
+	PlanarReflectionCamera camera;
+	camera.SetView(m_CarCamera);
+	camera.Draw();
+	m_Field->DrawLighting();
+	m_RenderCar->Draw(&camera);
 }
 
 void CarSelectScene::DrawDepth(int Index)
@@ -441,8 +476,7 @@ void CarSelectScene::DrawDepth(int Index)
 
 	if (Index == 0)
 	{
-		std::lock_guard<std::mutex> lock(m_SelectionMutex);
-		if (m_CarIndex < m_Vehicles.size()) m_Vehicles[m_CarIndex].Preview->DrawDepth(m_ShadowCamera[Index]);
+		if (m_RenderCar) m_RenderCar->DrawDepth(m_ShadowCamera[Index]);
 	}
 
 }
@@ -474,8 +508,7 @@ void CarSelectScene::Draw()
 	m_Field->DrawLighting();
 	DrawGarage(m_CarCamera);
 
-	std::lock_guard<std::mutex> lock(m_SelectionMutex);
-	if (m_CarIndex < m_Vehicles.size()) m_Vehicles[m_CarIndex].Preview->Draw(m_CarCamera);
+	if (m_RenderCar) m_RenderCar->Draw(m_CarCamera);
 
 }
 
@@ -506,13 +539,15 @@ void CarSelectScene::DrawGarage(Camera* drawCamera)
 	constant.WVP = Matrix44::Transpose(scale * view * projection);
 	constant.OldWVP = Matrix44::Transpose(scale * oldView * oldProjection);
 	constant.World = Matrix44::Transpose(scale);
+	constant.Param.X = drawCamera == m_CarCamera && m_RenderCar ? 1.0f : 0.0f;
+	render->SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 3, render->GetPlanarReflectionSRV());
 	struct GarageShadow
 	{
 		Matrix44 BodyW;
 	} shadowConstant{};
 	shadowConstant.BodyW = Matrix44::Identity();
 	unsigned int shadowIndex = 0;
-	if (Car* car = GetPreviewCar())
+	if (Car* car = m_RenderCar)
 	{
 		BodyRB* body = car->GetBodyRB();
 		if (TEXTURE* shadow = body->GetShadowTexture())

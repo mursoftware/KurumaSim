@@ -20,7 +20,9 @@ SamplerState sampler2 : register(s2);
 
 
 
+#ifndef CAR_SHADER_LIBRARY
 [earlydepthstencil]
+#endif
 
 
 PS_OUTPUT main(PS_INPUT input)
@@ -182,7 +184,7 @@ PS_OUTPUT main(PS_INPUT input)
 
     //Environment Light
     {
-        float lightRatio = pow(ao, 10.0);
+        float lightRatio = pow(ao, 5.0);
         
         
         //Clear Layer Specular
@@ -243,7 +245,7 @@ PS_OUTPUT main(PS_INPUT input)
 	
 	//output.Color.rgb = anisoVector;
 	
-    //output.Color.rgb = pow(ao, 10.0);
+    //output.Color.rgb = pow(ao, 5.0);
     
 #ifndef REAR_VIEW_CAPTURE
     output.Velocity = TemporalMotion(input);

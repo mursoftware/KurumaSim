@@ -126,6 +126,7 @@ private:
 
 	ComPtr<ID3D12Resource>	m_VertexBuffer;
 	ComPtr<ID3D12Resource>	m_IndexBuffer;
+	ComPtr<ID3D12Resource>	m_ReversedIndexBuffer;
 	unsigned int	m_VertexNum{};
 	unsigned int	m_IndexNum{};
 
@@ -134,6 +135,8 @@ private:
 
 
 	float m_Size{};
+	Vector2 m_CarAoXRange{};
+	DWORD m_CarAoBakeVersion{};
 
 	float m_BBMinX{};
 	float m_BBMaxX{};
@@ -161,6 +164,7 @@ private:
 	void LoadObj( const char *FileName, MODEL *Model );
 	void LoadMaterial( const char *FileName, MODEL_SUBSET_MATERIAL **MaterialArray, unsigned int *MaterialNum );
 
+	ID3D12Resource* GetReversedIndexBuffer();
 	void LoadObjBin(const char* FileName, MODEL* Model);
 	void SaveObjBin(const char* FileName, MODEL* Model);
 	bool LoadCourseData(MODEL& model, const std::string& originalBinary);
@@ -175,7 +179,7 @@ public:
 		int firstPriority, int otherPriority);
 
 
-	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr, const Vector3* grassCameraPosition = nullptr, float grassModelScale = 1.0f, bool drawGrass = true);
+	void Draw(bool OverridTexture =false, std::unordered_map<std::string, MATERIAL>* OverridMaterial =nullptr, const Matrix44* clip = nullptr, const Vector3* grassCameraPosition = nullptr, float grassModelScale = 1.0f, bool drawGrass = true, bool reverseWinding = false);
 	void DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, MATERIAL>* OverridMaterial = nullptr);
 	void DrawMirrorSurfaces();
 
@@ -203,4 +207,9 @@ public:
 
 
 	float GetSize() { return m_Size; }
+	Vector2 GetCarAoXRange() const { return m_CarAoXRange; }
+	bool HasUncorrectedTireAo() const
+	{
+		return m_CarAoBakeVersion >= 3 && (m_CarAoBakeVersion < 8 || m_CarAoBakeVersion >= 11);
+	}
 };

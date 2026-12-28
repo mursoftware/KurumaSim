@@ -441,7 +441,7 @@ void RenderManager::Initialize()
 
 	{
 		D3D12_DESCRIPTOR_HEAP_DESC descriptorHeapDesc{};
-		descriptorHeapDesc.NumDescriptors = 7;
+		descriptorHeapDesc.NumDescriptors = 9;
 		descriptorHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
 		descriptorHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 		descriptorHeapDesc.NodeMask = 0;
@@ -509,6 +509,15 @@ void RenderManager::Initialize()
 		m_RearViewDepthHandle = m_DepthBufferDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 		m_RearViewDepthHandle.ptr += 5 * m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 		m_Device->CreateDepthStencilView(m_RearViewDepth.Get(), &dsvDesc, m_RearViewDepthHandle);
+
+		resourceDesc.Width = m_BackBufferWidth;
+		resourceDesc.Height = m_BackBufferHeight;
+		hr = m_Device->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_NONE, &resourceDesc,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE, &clearValue, IID_PPV_ARGS(&m_PlanarReflectionDepth));
+		assert(SUCCEEDED(hr));
+		m_PlanarReflectionDepthHandle = m_DepthBufferDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		m_PlanarReflectionDepthHandle.ptr += 7 * m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+		m_Device->CreateDepthStencilView(m_PlanarReflectionDepth.Get(), &dsvDesc, m_PlanarReflectionDepthHandle);
 
 	}
 
@@ -710,6 +719,11 @@ void RenderManager::Initialize()
 
 	//for (int i = 0; i < 2; i++)
 	{
+		m_PlanarReflectionBuffer.Resource = CreateTextureResource(m_BackBufferWidth, m_BackBufferHeight, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+		m_PlanarReflectionBuffer.Resource->SetName(L"PlanarReflectionBuffer");
+		m_PlanarReflectionBuffer.SRVIndex = CreateShaderResourceView(m_PlanarReflectionBuffer.Resource.Get());
+		m_PlanarReflectionBuffer.RTVHandle = CreateRenderTargetView(m_PlanarReflectionBuffer.Resource.Get());
+
 		m_RearViewBuffer.Resource = CreateTextureResource(RearViewWidth, RearViewHeight,
 			m_HDRBufferFormat, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
 		m_RearViewBuffer.Resource->SetName(L"RearViewBuffer");
@@ -861,6 +875,7 @@ void RenderManager::Initialize()
 	}
 
 	CreateSceneMSAAResources();
+	CreatePlanarReflectionMSAAResources();
 
 
 
@@ -1068,11 +1083,24 @@ void RenderManager::Initialize()
 			m_PipelineState["FieldWireframeMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\FieldPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true, 0.0f, false, SceneSampleCount);
 			m_PipelineState["TsukubaMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
 			m_PipelineState["TsukubaWireframeMSAA"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true, 0.0f, false, SceneSampleCount);
+			m_PipelineState["GarageMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\GaragePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
 			m_PipelineState["CarMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount);
 			m_PipelineState["CarWireframeMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true, 0.0f, false, SceneSampleCount);
 			blendDesc.BlendEnable = FALSE;
 			m_PipelineState["MirrorSurfaceMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\MirrorPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false, 0, false, 0.0f, false, SceneSampleCount);
 			m_PipelineState["ResolveScene"] = CreatePipeline("Shader\\AntiAliasingVS.cso", "Shader\\ResolveScenePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, false);
+		}
+
+		// The reflected camera reverses winding and stores premultiplied coverage.
+		const DXGI_FORMAT reflectionFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+		blendDesc.BlendEnable = TRUE;
+		blendDesc.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+		m_PipelineState["PlanarCar"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\PlanarCarPS.cso",
+			&reflectionFormat, 1, blendDesc, true, false, true, 0, false, 0.0f, false, 1, false, true);
+		if (m_PlanarReflectionMSAAColor)
+		{
+			m_PipelineState["PlanarCarMSAA"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\PlanarCarPS.cso",
+				&reflectionFormat, 1, blendDesc, true, false, true, 0, false, 0.0f, false, SceneSampleCount, false, true);
 		}
 
 		// The shared rear view writes a single HDR color target.
@@ -1369,6 +1397,62 @@ void RenderManager::DrawDepthEnd(int Index)
 
 
 
+
+void RenderManager::DrawPlanarReflectionBegin()
+{
+	m_PlanarReflectionPass = true;
+	const D3D12_RESOURCE_DESC desc = m_PlanarReflectionBuffer.Resource->GetDesc();
+	D3D12_VIEWPORT viewport{ 0.0f, 0.0f, static_cast<float>(desc.Width), static_cast<float>(desc.Height), 0.0f, 1.0f };
+	D3D12_RECT scissor{ 0, 0, static_cast<LONG>(desc.Width), static_cast<LONG>(desc.Height) };
+	m_GraphicsCommandList->RSSetViewports(1, &viewport);
+	m_GraphicsCommandList->RSSetScissorRects(1, &scissor);
+	m_PlanarReflectionMSAAPass = m_SceneMSAAEnabled && m_PlanarReflectionMSAAColor.Get() != nullptr;
+	D3D12_CPU_DESCRIPTOR_HANDLE colorHandle = m_PlanarReflectionBuffer.RTVHandle;
+	D3D12_CPU_DESCRIPTOR_HANDLE depthHandle = m_PlanarReflectionDepthHandle;
+	if (m_PlanarReflectionMSAAPass)
+	{
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_PlanarReflectionMSAAColor.Get(),
+			D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+		colorHandle = m_PlanarReflectionMSAARTV;
+		depthHandle = m_PlanarReflectionMSAADepthHandle;
+	}
+	else
+	{
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_PlanarReflectionBuffer.Resource.Get(),
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	}
+
+	const float clearColor[] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	m_GraphicsCommandList->ClearRenderTargetView(colorHandle, clearColor, 0, nullptr);
+	m_GraphicsCommandList->ClearDepthStencilView(depthHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	m_GraphicsCommandList->OMSetRenderTargets(1, &colorHandle, false, &depthHandle);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 0, m_EnvBuffer.SRVIndex);
+	SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 1, m_IBLBuffer.SRVIndex);
+	for (int i = 0; i < 3; ++i)
+		SetGraphicsRootDescriptorTable(CBV_REGISTER_MAX + 5 + i, m_ShadowDepthBufferSRVIndex[i]);
+}
+
+void RenderManager::DrawPlanarReflectionEnd()
+{
+	if (m_PlanarReflectionMSAAPass)
+	{
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_PlanarReflectionMSAAColor.Get(),
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_PlanarReflectionBuffer.Resource.Get(),
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+		m_GraphicsCommandList->ResolveSubresource(m_PlanarReflectionBuffer.Resource.Get(), 0,
+			m_PlanarReflectionMSAAColor.Get(), 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_PlanarReflectionBuffer.Resource.Get(),
+			D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	}
+	else
+	{
+		SetResourceBarrier(m_GraphicsCommandList.Get(), m_PlanarReflectionBuffer.Resource.Get(),
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	}
+	m_PlanarReflectionMSAAPass = false;
+	m_PlanarReflectionPass = false;
+}
 
 void RenderManager::DrawRearViewBegin()
 {
@@ -2597,6 +2681,69 @@ void RenderManager::CreateSceneMSAAResources()
 	m_SceneMSAASupported = true;
 }
 
+void RenderManager::CreatePlanarReflectionMSAAResources()
+{
+	if (!m_SceneMSAASupported)
+		return;
+
+	const DXGI_FORMAT formats[] = { DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_D32_FLOAT };
+	for (DXGI_FORMAT format : formats)
+	{
+		D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS levels{};
+		levels.Format = format;
+		levels.SampleCount = SceneSampleCount;
+		if (FAILED(m_Device->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &levels, sizeof(levels)))
+			|| levels.NumQualityLevels == 0)
+			return;
+	}
+
+	D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
+	support.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	if (FAILED(m_Device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support)))
+		|| !(support.Support1 & D3D12_FORMAT_SUPPORT1_MULTISAMPLE_RESOLVE))
+		return;
+
+	D3D12_HEAP_PROPERTIES heap{};
+	heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+	D3D12_RESOURCE_DESC desc{};
+	desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	desc.Width = m_BackBufferWidth;
+	desc.Height = m_BackBufferHeight;
+	desc.DepthOrArraySize = 1;
+	desc.MipLevels = 1;
+	desc.SampleDesc.Count = SceneSampleCount;
+	desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+
+	ComPtr<ID3D12Resource> color;
+	ComPtr<ID3D12Resource> depth;
+	if (FAILED(m_Device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+		D3D12_RESOURCE_STATE_RESOLVE_SOURCE, nullptr, IID_PPV_ARGS(&color))))
+		return;
+
+	desc.Format = DXGI_FORMAT_R32_TYPELESS;
+	desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+	D3D12_CLEAR_VALUE depthClear{};
+	depthClear.Format = DXGI_FORMAT_D32_FLOAT;
+	depthClear.DepthStencil.Depth = 1.0f;
+	if (FAILED(m_Device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+		D3D12_RESOURCE_STATE_DEPTH_WRITE, &depthClear, IID_PPV_ARGS(&depth))))
+		return;
+
+	m_PlanarReflectionMSAAColor = color;
+	m_PlanarReflectionMSAADepth = depth;
+	m_PlanarReflectionMSAAColor->SetName(L"PlanarReflectionMSAAColor");
+	m_PlanarReflectionMSAADepth->SetName(L"PlanarReflectionMSAADepth");
+	m_PlanarReflectionMSAARTV = CreateRenderTargetView(m_PlanarReflectionMSAAColor.Get());
+
+	D3D12_DEPTH_STENCIL_VIEW_DESC dsv{};
+	dsv.Format = DXGI_FORMAT_D32_FLOAT;
+	dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMS;
+	m_PlanarReflectionMSAADepthHandle = m_DepthBufferDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+	m_PlanarReflectionMSAADepthHandle.ptr += 8 * m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+	m_Device->CreateDepthStencilView(m_PlanarReflectionMSAADepth.Get(), &dsv, m_PlanarReflectionMSAADepthHandle);
+}
+
 ComPtr<ID3D12Resource> RenderManager::CreateTextureResource(unsigned int Width, unsigned int Height, DXGI_FORMAT Format, D3D12_RESOURCE_FLAGS Flags, unsigned int MipLeve, unsigned int ArraySize, const float* ClearColor)
 {
 
@@ -2737,7 +2884,7 @@ std::unique_ptr<CONSTANT_BUFFER> RenderManager::CreateConstantBuffer(unsigned in
 
 
 ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced, unsigned int SampleCount, bool GameUIVertices)
+	const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable, int DepthBias, bool Wireframe, float SlopeScaledDepthBias, bool Instanced, unsigned int SampleCount, bool GameUIVertices, bool ReverseWinding)
 {
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc{};
@@ -2848,7 +2995,7 @@ ComPtr<ID3D12PipelineState> RenderManager::CreatePipeline(const char* VertexShad
 		pipelineStateDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 
 	pipelineStateDesc.RasterizerState.FillMode = Wireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
-	pipelineStateDesc.RasterizerState.FrontCounterClockwise = FALSE;
+	pipelineStateDesc.RasterizerState.FrontCounterClockwise = ReverseWinding;
 	pipelineStateDesc.RasterizerState.DepthBias = DepthBias;
 	pipelineStateDesc.RasterizerState.DepthBiasClamp = 0;
 	pipelineStateDesc.RasterizerState.SlopeScaledDepthBias = SlopeScaledDepthBias;
@@ -3200,7 +3347,9 @@ void RenderManager::SetPipelineState(const char* PiplineName)
 			pipelineName += "Wireframe";
 	}
 
-	if (m_SceneMSAAPass && m_PipelineState.find(pipelineName + "MSAA") != m_PipelineState.end())
+	if (m_PlanarReflectionMSAAPass && pipelineName == "PlanarCar")
+		pipelineName += "MSAA";
+	else if (m_SceneMSAAPass && m_PipelineState.find(pipelineName + "MSAA") != m_PipelineState.end())
 		pipelineName += "MSAA";
 
 	const auto pipeline = m_PipelineState.find(pipelineName);
