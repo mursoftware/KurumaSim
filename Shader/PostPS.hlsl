@@ -9,6 +9,7 @@ Texture2D<float2> textureVelocity : register(t1);
 Texture2D<float> textureDepth : register(t2);
 Texture2D<float4> textureShrink : register(t3);
 Texture2D<float3> textureExposure : register(t4);
+Texture2D<float3> textureBloom : register(t5);
 //SamplerState sampler0 : register(s0);
 SamplerState sampler1 : register(s1);
 SamplerState sampler3 : register(s3);
@@ -129,23 +130,9 @@ float4 main(PS_INPUT input) : SV_TARGET0
     
    
 
-    //flare
-    {
-        float3 r = float3(1.2, 1.0, 0.8) * LensFlare * 2.0;
-        //color.rgb += textureColor.SampleLevel(sampler1, texcoord, 0 + offset).rgb * 1.0;
-        color.rgb += textureColor.SampleLevel(sampler1, texcoord, 1.5 + offset).rgb / 8 * r;
-        //color.rgb += textureColor.SampleLevel(sampler1, texcoord, 2 + offset).rgb * pow(r, 2);
-        color.rgb += textureColor.SampleLevel(sampler1, texcoord, 3.5 + offset).rgb / 128 * r;
-        //color.rgb += textureColor.SampleLevel(sampler1, texcoord, 4 + offset).rgb * pow(r, 4);
-        color.rgb += textureColor.SampleLevel(sampler1, texcoord, 5.5 + offset).rgb / 512 * r;
-        //color.rgb += textureColor.SampleLevel(sampler1, texcoord, 6 + offset).rgb * pow(r, 6);
-        color.rgb += textureColor.SampleLevel(sampler1, texcoord, 7.5 + offset).rgb / 1024 * r;
-        //color.rgb += textureColor.SampleLevel(sampler1, texcoord, 8 + offset).rgb * pow(r, 8);
-        //color.rgb += textureColor.SampleLevel(sampler1, texcoord, 9.5 + offset).rgb * pow(r, 9);
-    }
- 
-    
-
+    // Mix the blurred HDR image with the scene to preserve uniform brightness.
+    if (BloomStrength > 0.0f)
+        color.rgb = lerp(color.rgb, textureBloom.SampleLevel(sampler1, texcoord, 0), BloomStrength);
 
     //Smoke Reduction Buffer Composition
     {
@@ -213,10 +200,10 @@ float4 main(PS_INPUT input) : SV_TARGET0
     if (AutoExposure)
     {
         float3 exposure = textureExposure.SampleLevel(sampler1, float2(0.5, 0.5), 0);
-        float lumi = exposure.r * 0.3 + exposure.g * 0.6 + exposure.g * 0.1;
+        float lumi = dot(exposure, float3(0.3, 0.6, 0.1));
         lumi *= 10000.0; //Luminance unit in shader is 1/10000 nit
         
-        color.rgb *= Exposure / lumi;
+        color.rgb *= Exposure / max(lumi, 0.0001);
     }
     else
     {

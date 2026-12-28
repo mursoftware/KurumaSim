@@ -383,6 +383,7 @@
     <FxCompile Include="Shader\ShrinkVS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <FxCompile Include="Shader\BloomPS.hlsl" />
     <FxCompile Include="Shader\ShrinkBlurPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>

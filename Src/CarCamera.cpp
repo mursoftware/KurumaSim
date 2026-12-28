@@ -30,7 +30,6 @@ CarCamera::CarCamera()
 	//m_Gamma = 2.2f;
 	m_Gamma = 1.2f;
 	m_Vignette = 0.3f;
-	m_LensFlare = 1.0f;
 	m_TemporalRatio = 1.0f;
 	m_MotionBlurCount = 4;
 	m_MotionBlur = 0.5f;
@@ -684,7 +683,7 @@ void CarCamera::Draw()
 	constant.Gamma = m_Gamma;
 	constant.AutoExposure = m_AutoExposure;
 
-	constant.LensFlare = m_LensFlare;
+	constant.BloomStrength = m_BloomStrength;
 
 	constant.Vignette = m_Vignette;
 
@@ -726,7 +725,7 @@ void CarCamera::DrawDebug()
 
 	ImGui::SliderFloat("FocalLength", &m_FocalLength, 10.0f, 200.0f, "%.0f mm");
 	ImGui::SliderFloat("FocalBlur", &m_FocalBlur, 0.0f, 1000.0f, "%.0f");
-	ImGui::SliderFloat("LensFlare", &m_LensFlare, 0.0f, 10.0f, "%.1f");
+	ImGui::SliderFloat("Bloom strength", &m_BloomStrength, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("MotionBlur", &m_MotionBlur, 0.0f, 2.0f, "%.1f");
 	ImGui::SliderInt("MotionBlurCount", &m_MotionBlurCount, 1, 10);
 	ImGui::SliderFloat("Vignette", &m_Vignette, 0.0f, 1.0f, "%.2f");

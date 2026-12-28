@@ -28,7 +28,7 @@ cbuffer CameraConstantBuffer : register(b1)
     float       Gamma;
     
 	bool        AutoExposure;
-    float       LensFlare;
+    float       BloomStrength;
     float		MotionBlur;
     float		Vignette;
     

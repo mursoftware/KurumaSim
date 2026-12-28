@@ -203,7 +203,7 @@ struct CAMERA_CONSTANT
 	float		Gamma;
 
 	BOOL		AutoExposure;
-	float		LensFlare;
+	float		BloomStrength;
 	float		MotionBlur;
 	float		Vignette;
 
@@ -491,6 +491,8 @@ private:
 	DXGI_FORMAT							m_HDRBufferFormat{};
 	RESOURCE							m_HDRBuffer{};
 	RESOURCE							m_TemporalBuffer[2]{};
+	RESOURCE							m_BloomBuffer{};
+	unsigned int						m_BloomMipCount{};
 	RESOURCE							m_ShrinkBuffer{};
 	RESOURCE							m_VelocityBuffer{};
 	RESOURCE							m_SceneMSAAColor{};
@@ -534,14 +536,14 @@ private:
 		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f, bool Instanced=false, unsigned int SampleCount=1);
 
 
-	void DrawScreen(unsigned int Width, unsigned int Height, float Alpha=1.0f);
+	void DrawScreen(unsigned int Width, unsigned int Height, float Alpha=1.0f, float Mode=0.0f);
 
 	void CreateSceneMSAAResources();
 
 	ComPtr<ID3D12Resource> CreateTextureResource(unsigned int Width, unsigned int Height, DXGI_FORMAT Format, D3D12_RESOURCE_FLAGS Flags, unsigned int MipLevel=1, unsigned int ArraySize=1, const float* ClearColor=nullptr);
 
 	unsigned int CreateConstantBufferView(ID3D12Resource* Resource, unsigned int Offset, unsigned int Size);
-	unsigned int CreateShaderResourceView(ID3D12Resource* Resource);
+	unsigned int CreateShaderResourceView(ID3D12Resource* Resource, unsigned int MipLevel=0, unsigned int MipLevels=0);
 	unsigned int CreateShaderResourceViewCube(ID3D12Resource* Resource);
 	unsigned int CreateShaderResourceViewArray(ID3D12Resource* Resource, unsigned int MipLevel = 0, unsigned int Index = 0);
 
@@ -629,6 +631,7 @@ public:
 
 	void DrawAntiAliasing();
 	void DrawShrinkBlur();
+	void DrawBloom();
 
 	void DrawShrinkBegin();
 	void DrawShrinkEnd();
