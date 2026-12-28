@@ -202,6 +202,7 @@ void GameScene::Load()
 	m_Car = AddGameObject<Car>(m_SoundEnabled, false, m_Selection.CarId);
 	m_Car->InitPositionRotation(Vector3(0.0f, 0.45f, 0.0f), -PI * 0.5f, m_Field);
 	m_Car->SetAutomaticTransmission(m_Selection.Automatic);
+	m_Car->SetBodyColor(m_Selection.BodyColorIndex);
 	m_Car->SetAutoPlay(false);
 
 	const auto& line = m_Field->GetModel()->GetRacingLine();

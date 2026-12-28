@@ -40,6 +40,25 @@ Car::Car(bool soundEnable, bool engineOnly, const std::string& carId)
 
 
 		m_BodyRB.Load(path.c_str(), "BODY");
+		const int paintCount = min(32, max(0,
+			static_cast<int>(GetPrivateProfileIntA("BODY", "COLOR_COUNT", 0, path.c_str()))));
+		for (int i = 0; i < paintCount; ++i)
+		{
+			char key[32]{};
+			char value[256]{};
+			sprintf_s(key, "COLOR_%02d", i);
+			GetPrivateProfileStringA("BODY", key, "", value, sizeof(value), path.c_str());
+
+			char name[64]{};
+			BodyPaintOption paint{};
+			if (sscanf_s(value, "%63[^,],%f,%f,%f,%f,%f",
+				name, static_cast<unsigned>(sizeof(name)),
+				&paint.Color.X, &paint.Color.Y, &paint.Color.Z, &paint.Metallic, &paint.Roughness) != 6)
+				continue;
+
+			paint.Name = name;
+			m_BodyPaintOptions.push_back(std::move(paint));
+		}
 		m_Engine.Load(path.c_str(), "ENGINE");
 		m_Clutch.Load(path.c_str(), "CLUTCH");
 		m_TorqueConverter.Load(path.c_str(), "TORQUE_CONVERTER");
@@ -165,6 +184,15 @@ Car::~Car()
 	}
 
 }
+
+bool Car::SetBodyColor(int index)
+{
+	if (index < 0 || static_cast<size_t>(index) >= m_BodyPaintOptions.size()) return false;
+	const BodyPaintOption& paint = m_BodyPaintOptions[static_cast<size_t>(index)];
+	m_BodyRB.SetPaintColor(paint.Color, paint.Metallic, paint.Roughness);
+	return true;
+}
+
 
 void Car::InitPositionRotation(Vector3 Position, float Rotation, Field* Ground)
 {

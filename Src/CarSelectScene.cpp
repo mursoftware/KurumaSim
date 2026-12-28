@@ -15,15 +15,15 @@
 
 namespace
 {
-	constexpr int MenuRows = 4;
-	constexpr float PanelWidth = 380.0f, PanelHeight = 478.0f;
+	constexpr int MenuRows = 5;
+	constexpr float PanelWidth = 380.0f, PanelHeight = 548.0f;
 
 	struct MenuLayout
 	{
 		float X{}, Y{}, Scale{};
 
 		ImVec2 Point(float x, float y) const { return { X + x * Scale, Y + y * Scale }; }
-		float RowTop(int row) const { return 80.0f + row * 74.0f; }
+		float RowTop(int row) const { return 80.0f + row * 70.0f; }
 	};
 
 	MenuLayout MakeLayout(float width, float height)
@@ -50,6 +50,11 @@ namespace
 		const ImVec2 a = layout.Point(x - direction * 3.0f, y - 5.0f);
 		const ImVec2 b = layout.Point(x - direction * 3.0f, y + 5.0f);
 		draw.AddTriangleFilled(tip, a, b, color);
+	}
+
+	int ColorChannel(float value)
+	{
+		return static_cast<int>(fminf(1.0f, fmaxf(0.0f, value)) * 255.0f + 0.5f);
 	}
 }
 
@@ -84,11 +89,36 @@ void CarSelectScene::SelectOption(int row, int option)
 		{
 			m_CarIndex = static_cast<size_t>(option);
 			m_Selection.CarId = m_Vehicles[m_CarIndex].Id;
+			const auto& paints = m_Vehicles[m_CarIndex].Preview->GetBodyPaintOptions();
+			if (!paints.empty())
+			{
+				m_ColorIndex = m_Selection.BodyColorIndex > 0
+					? static_cast<size_t>(m_Selection.BodyColorIndex) : 0;
+				if (m_ColorIndex >= paints.size()) m_ColorIndex = paints.size() - 1;
+				m_Selection.BodyColorIndex = static_cast<int>(m_ColorIndex);
+				m_Vehicles[m_CarIndex].Preview->SetBodyColor(m_Selection.BodyColorIndex);
+			}
+			else
+			{
+				m_ColorIndex = 0;
+			}
 		}
 		break;
-	case 1: m_Selection.Automatic = option != 0; break;
-	case 2: m_Selection.Mode = option == 0 ? DriveMode::TimeTrial : DriveMode::Race; break;
-	case 3: m_Selection.Course = option == 0 ? DriveCourse::Tsukuba : DriveCourse::Forest; break;
+	case 1:
+		if (m_CarIndex < m_Vehicles.size())
+		{
+			const auto& paints = m_Vehicles[m_CarIndex].Preview->GetBodyPaintOptions();
+			if (option >= 0 && static_cast<size_t>(option) < paints.size())
+			{
+				m_ColorIndex = static_cast<size_t>(option);
+				m_Selection.BodyColorIndex = static_cast<int>(m_ColorIndex);
+				m_Vehicles[m_CarIndex].Preview->SetBodyColor(m_Selection.BodyColorIndex);
+			}
+		}
+		break;
+	case 2: m_Selection.Automatic = option != 0; break;
+	case 3: m_Selection.Mode = option == 0 ? DriveMode::TimeTrial : DriveMode::Race; break;
+	case 4: m_Selection.Course = option == 0 ? DriveCourse::Tsukuba : DriveCourse::Forest; break;
 	}
 }
 
@@ -98,6 +128,15 @@ void CarSelectScene::ChangeOption(int direction)
 	{
 		const int count = static_cast<int>(m_Vehicles.size());
 		SelectOption(0, (static_cast<int>(m_CarIndex) + direction + count) % count);
+	}
+	else if (m_Focus == 1 && m_CarIndex < m_Vehicles.size())
+	{
+		const auto& paints = m_Vehicles[m_CarIndex].Preview->GetBodyPaintOptions();
+		if (!paints.empty())
+		{
+			const int count = static_cast<int>(paints.size());
+			SelectOption(1, (static_cast<int>(m_ColorIndex) + direction + count) % count);
+		}
 	}
 	else if (m_Focus > 0 && m_Focus < MenuRows)
 		SelectOption(m_Focus, direction > 0 ? 1 : 0);
@@ -197,7 +236,23 @@ void CarSelectScene::Load()
 		vehicle.Preview->SetJackUp(true);
 		if (vehicle.Id == m_Selection.CarId) m_CarIndex = i;
 	}
-	if (!m_Vehicles.empty()) m_Selection.CarId = m_Vehicles[m_CarIndex].Id;
+	if (!m_Vehicles.empty())
+	{
+		m_Selection.CarId = m_Vehicles[m_CarIndex].Id;
+		const auto& paints = m_Vehicles[m_CarIndex].Preview->GetBodyPaintOptions();
+		if (!paints.empty())
+		{
+			m_ColorIndex = m_Selection.BodyColorIndex > 0
+				? static_cast<size_t>(m_Selection.BodyColorIndex) : 0;
+			if (m_ColorIndex >= paints.size()) m_ColorIndex = paints.size() - 1;
+			m_Selection.BodyColorIndex = static_cast<int>(m_ColorIndex);
+			m_Vehicles[m_CarIndex].Preview->SetBodyColor(m_Selection.BodyColorIndex);
+		}
+		else
+		{
+			m_ColorIndex = 0;
+		}
+	}
 	m_CarCamera->SetTargetCar(GetPreviewCar());
 
 }
@@ -262,11 +317,16 @@ void CarSelectScene::Update()
 									if (x <= 55) ChangeOption(-1);
 									else if (x >= PanelWidth - 55) ChangeOption(1);
 								}
+								else if (row == 1 && y >= top + 25)
+								{
+									if (x <= 55) ChangeOption(-1);
+									else if (x >= PanelWidth - 55) ChangeOption(1);
+								}
 								else if (row > 0 && y >= top + 25)
 									SelectOption(row, x < PanelWidth * 0.5f ? 0 : 1);
 								break;
 							}
-							if (y >= 382 && y <= 426) { m_Focus = MenuRows; start = true; }
+							if (y >= 440 && y <= 486) { m_Focus = MenuRows; start = true; }
 						}
 					}
 				}
@@ -356,7 +416,10 @@ void CarSelectScene::DrawDepth(int Index)
 	m_Field->DrawDepth(m_ShadowCamera[Index]);
 
 	if (Index == 0)
-		if (Car* car = GetPreviewCar()) car->DrawDepth(m_ShadowCamera[Index]);
+	{
+		std::lock_guard<std::mutex> lock(m_SelectionMutex);
+		if (m_CarIndex < m_Vehicles.size()) m_Vehicles[m_CarIndex].Preview->DrawDepth(m_ShadowCamera[Index]);
+	}
 
 }
 
@@ -387,7 +450,8 @@ void CarSelectScene::Draw()
 	m_Field->Draw(m_CarCamera);
 	m_Sky->Draw(m_CarCamera);
 
-	if (Car* car = GetPreviewCar()) car->Draw(m_CarCamera);
+	std::lock_guard<std::mutex> lock(m_SelectionMutex);
+	if (m_CarIndex < m_Vehicles.size()) m_Vehicles[m_CarIndex].Preview->Draw(m_CarCamera);
 
 }
 
@@ -396,12 +460,14 @@ void CarSelectScene::DrawUI()
 	Scene::DrawUI();
 	DriveSelection selection;
 	size_t carIndex{};
+	size_t colorIndex{};
 	int focus{};
 	{
 		std::lock_guard<std::mutex> lock(m_SelectionMutex);
 		if (m_Starting) return;
 		selection = m_Selection;
 		carIndex = m_CarIndex;
+		colorIndex = m_ColorIndex;
 		focus = m_Focus;
 	}
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -421,9 +487,9 @@ void CarSelectScene::DrawUI()
 	DrawLabel(draw, layout.Point(30, 13), 25 * scale, white, "DRIVE SETUP");
 	DrawLabel(draw, layout.Point(30, 44), 15 * scale, muted, "Session configuration");
 
-	const char* labels[] = { "VEHICLE", "TRANSMISSION", "GAME MODE", "COURSE" };
-	const char* choices[][2] = { { "", "" }, { "MT", "AT" }, { "Time Trial", "Race" }, { "Tsukuba", "Forest" } };
-	const int selected[] = { 0, static_cast<int>(selection.Automatic),
+	const char* labels[] = { "VEHICLE", "BODY COLOR", "TRANSMISSION", "GAME MODE", "COURSE" };
+	const char* choices[][2] = { { "", "" }, { "", "" }, { "MT", "AT" }, { "Time Trial", "Race" }, { "Tsukuba", "Forest" } };
+	const int selected[] = { 0, 0, static_cast<int>(selection.Automatic),
 		static_cast<int>(selection.Mode == DriveMode::Race), static_cast<int>(selection.Course == DriveCourse::Forest) };
 	for (int row = 0; row < MenuRows; ++row)
 	{
@@ -453,6 +519,34 @@ void CarSelectScene::DrawUI()
 			DrawLabel(draw, { layout.Point(352, top + 7).x - countWidth, layout.Point(352, top + 7).y }, 14 * scale, muted, count);
 			continue;
 		}
+		if (row == 1)
+		{
+			for (int side : { 0, 1 })
+			{
+				const float x = side == 0 ? 22.0f : 330.0f;
+				draw.AddRectFilled(layout.Point(x, top + 28), layout.Point(x + 28, top + 58), buttonColor, 4 * scale);
+				DrawArrow(draw, layout, x + 14, top + 43, side == 0 ? -1 : 1, muted);
+			}
+			if (carIndex < m_Vehicles.size())
+			{
+				const auto& paints = m_Vehicles[carIndex].Preview->GetBodyPaintOptions();
+				if (!paints.empty())
+				{
+					const BodyPaintOption& paint = paints[colorIndex % paints.size()];
+					const ImU32 swatch = IM_COL32(ColorChannel(paint.Color.X), ColorChannel(paint.Color.Y),
+						ColorChannel(paint.Color.Z), 255);
+					draw.AddRectFilled(layout.Point(61, top + 31), layout.Point(85, top + 55), swatch, 3 * scale);
+					const float size = 16 * scale;
+					const ImVec4 clip{ layout.Point(93, top + 29).x, layout.Point(93, top + 29).y,
+						layout.Point(325, top + 58).x, layout.Point(325, top + 58).y };
+					draw.AddText(ImGui::GetFont(), size, layout.Point(93, top + 34), white,
+						paint.Name.c_str(), nullptr, 0, &clip);
+				}
+				else
+					DrawLabel(draw, layout.Point(62, top + 34), 16 * scale, muted, "No colors defined");
+			}
+			continue;
+		}
 		for (int option = 0; option < 2; ++option)
 		{
 			const float left = option == 0 ? 22.0f : 193.0f;
@@ -465,11 +559,11 @@ void CarSelectScene::DrawUI()
 				layout.Point(0, top + 32).y }, size, selected[row] == option ? white : muted, choices[row][option]);
 		}
 	}
-	draw.AddRectFilled(layout.Point(16, 382), layout.Point(364, 426),
+	draw.AddRectFilled(layout.Point(16, 440), layout.Point(364, 486),
 		m_Vehicles.empty() ? buttonColor : active, 6 * scale);
-	if (focus == MenuRows) draw.AddRect(layout.Point(16, 382), layout.Point(364, 426), accent, 6 * scale, 0, 1.5f * scale);
-	DrawLabel(draw, layout.Point(32, 391), 22 * scale, white, m_Vehicles.empty() ? "START UNAVAILABLE" : "START DRIVE");
-	DrawLabel(draw, layout.Point(20, 435), 14 * scale, muted, "UP/DOWN: Row   LEFT/RIGHT: Change");
-	DrawLabel(draw, layout.Point(20, 454), 14 * scale, muted, "ENTER/A: Next   F4/START: Drive");
+	if (focus == MenuRows) draw.AddRect(layout.Point(16, 440), layout.Point(364, 486), accent, 6 * scale, 0, 1.5f * scale);
+	DrawLabel(draw, layout.Point(32, 451), 22 * scale, white, m_Vehicles.empty() ? "START UNAVAILABLE" : "START DRIVE");
+	DrawLabel(draw, layout.Point(20, 495), 14 * scale, muted, "UP/DOWN: Row   LEFT/RIGHT: Change");
+	DrawLabel(draw, layout.Point(20, 514), 14 * scale, muted, "ENTER/A: Next   F4/START: Drive");
 }
 

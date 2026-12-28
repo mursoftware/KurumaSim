@@ -1,3 +1,7 @@
+#pragma once
+
+#include <string>
+#include <vector>
 
 #include "GameObject.h"
 
@@ -32,6 +36,14 @@ struct INPUT_STATE
 	bool	ShiftUpRelease;
 	bool	ShiftDownRelease;
 	bool	AutomaticTransmission{};
+};
+
+struct BodyPaintOption
+{
+	std::string Name;
+	Vector3 Color{};
+	float Metallic{};
+	float Roughness{};
 };
 
 
@@ -79,6 +91,7 @@ class Car : public GameObject
 		float		m_SteeringAngle{};
 		float		m_Brake{};
 		std::string m_CarDataPath;
+		std::vector<BodyPaintOption> m_BodyPaintOptions;
 		bool m_UseAutomaticTransmission{};
 		bool m_AutomaticModeActive{};
 		float m_AtShiftElapsed{};
@@ -220,6 +233,8 @@ class Car : public GameObject
 
 		void SetReplay(bool Replay);
 		void SetAutomaticTransmission(bool automatic) { m_UseAutomaticTransmission = automatic; }
+		bool SetBodyColor(int index);
+		const std::vector<BodyPaintOption>& GetBodyPaintOptions() const { return m_BodyPaintOptions; }
 		void SetDrivingAssists(bool abs, bool tcs, bool esc) { m_AbsEnabled = abs; m_TcsEnabled = tcs; m_EscEnabled = esc; }
 		void SetAutoPlayTestProfile(int profile) { m_AutoPlayTestProfile = profile; }
 		void SetAutoPlayThrottleCap(float cap) { m_AutoPlayThrottleCap = cap; }

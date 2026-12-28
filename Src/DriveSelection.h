@@ -17,6 +17,7 @@ enum class DriveCourse
 struct DriveSelection
 {
 	std::string CarId{ "DB06" };
+	int BodyColorIndex{};
 	bool Automatic{};
 	DriveMode Mode{ DriveMode::Race };
 	DriveCourse Course{ DriveCourse::Tsukuba };

@@ -29,6 +29,7 @@ private:
 	DriveSelection m_Selection{};
 	size_t m_CarIndex{};
 	int m_Focus{};
+	size_t m_ColorIndex{};
 	int m_StickX{};
 	int m_StickY{};
 	bool m_MouseDown{};
