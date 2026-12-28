@@ -1,0 +1,347 @@
+newmtl Material_#256
+Ns 519.8400
+Ka 1 1 1
+Kd 0.83553 0.85917 0.89938
+Ks 0.06 0.06 0.06
+Metallic 0.2
+Roughness 0.24
+Clearcoat 1
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Rubber
+Ns 70.5600
+Ka 1 1 1
+Kd 0.00370 0.00412 0.00604
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.72
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl BlackEnamel
+Ns 590.4900
+Ka 1 1 1
+Kd 0.00226 0.00370 0.00604
+Ks 0.06 0.06 0.06
+Metallic 0.36
+Roughness 0.19
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Satin
+Ns 357.2100
+Ka 1 1 1
+Kd 0.00604 0.00775 0.01266
+Ks 0.06 0.06 0.06
+Metallic 0.14
+Roughness 0.37
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Graphite
+Ns 479.6100
+Ka 1 1 1
+Kd 0.03561 0.04299 0.05637
+Ks 0.06 0.06 0.06
+Metallic 0.75
+Roughness 0.27
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Porcelain
+Ns 605.1600
+Ka 1 1 1
+Kd 0.59894 0.74453 0.90755
+Ks 0.06 0.06 0.06
+Metallic 0.35
+Roughness 0.18
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl SmokedChrome
+Ns 586.1241
+Ka 1 1 1
+Kd 0.09627 0.13035 0.17677
+Ks 0.06 0.06 0.06
+Metallic 0.83
+Roughness 0.193
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Reflector
+Ns 689.0625
+Ka 1 1 1
+Kd 0.77423 0.83553 0.88318
+Ks 0.06 0.06 0.06
+Metallic 0.9
+Roughness 0.125
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl camc
+Ns 681.2100
+Ka 1 1 1
+Kd 0.86714 0.95737 1.00000
+Ks 0.06 0.06 0.06
+Metallic 0.3
+Roughness 0.13
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Sapphire
+Ns 742.0176
+Ka 1 1 1
+Kd 0.01607 0.07176 0.13610
+Ks 0.06 0.06 0.06
+Metallic 0.37
+Roughness 0.092
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl OpticalCover
+Ns 768.3984
+Ka 1 1 1
+Kd 0.00018 0.00064 0.00099
+Ks 0.035 0.035 0.035
+Metallic 0
+Roughness 0.076
+Clearcoat 0
+Ke 0 0 0
+d 0.045
+illum 2
+
+newmtl Ruby
+Ns 605.1600
+Ka 1 1 1
+Kd 0.29765 0.00099 0.00370
+Ks 0.06 0.06 0.06
+Metallic 0.35
+Roughness 0.18
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Alloy
+Ns 519.8400
+Ka 1 1 1
+Kd 0.45908 0.48777 0.54180
+Ks 0.06 0.06 0.06
+Metallic 0.86
+Roughness 0.24
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Piano
+Ns 650.2500
+Ka 1 1 1
+Kd 0.00196 0.00259 0.00456
+Ks 0.06 0.06 0.06
+Metallic 0.21
+Roughness 0.15
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Garnet
+Ns 540.5625
+Ka 1 1 1
+Kd 0.15106 0.00037 0.00226
+Ks 0.06 0.06 0.06
+Metallic 0.22
+Roughness 0.225
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl RubyFacet
+Ns 638.0676
+Ka 1 1 1
+Kd 0.69408 0.00370 0.00716
+Ks 0.06 0.06 0.06
+Metallic 0.19
+Roughness 0.158
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl stop_side
+Ns 576.0000
+Ka 1 1 1
+Kd 0.97430 0.00552 0.01518
+Ks 0.06 0.06 0.06
+Metallic 0.2
+Roughness 0.2
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl tail
+Ns 650.2500
+Ka 1 1 1
+Kd 0.93228 0.00259 0.00604
+Ks 0.06 0.06 0.06
+Metallic 0.15
+Roughness 0.15
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Lens
+Ns 712.8900
+Ka 1 1 1
+Kd 0.05284 0.08241 0.13035
+Ks 0.06 0.06 0.06
+Metallic 0.75
+Roughness 0.11
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl stop_top
+Ns 441.0000
+Ka 1 1 1
+Kd 0.48195 0.00293 0.00775
+Ks 0.06 0.06 0.06
+Metallic 0.1
+Roughness 0.3
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Cloth
+Ns 17.6400
+Ka 1 1 1
+Kd 0.01699 0.01699 0.02422
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.86
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Object_Glass_|_Colored
+Ns 761.7600
+Ka 1 1 1
+Kd 0.01518 0.02899 0.05637
+Ks 0.06 0.06 0.06
+Metallic 0.3
+Roughness 0.08
+Clearcoat 0
+Ke 0 0 0
+d 0.2
+illum 2
+
+newmtl DashPad
+Ns 158.7600
+Ka 1 1 1
+Kd 0.01518 0.01891 0.02776
+Ks 0.06 0.06 0.06
+Metallic 0.035
+Roughness 0.58
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Thread
+Ns 182.2500
+Ka 1 1 1
+Kd 0.49362 0.01266 0.01347
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.55
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Trim
+Ns 453.6900
+Ka 1 1 1
+Kd 0.17677 0.19397 0.23100
+Ks 0.06 0.06 0.06
+Metallic 0.68
+Roughness 0.29
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Screen
+Ns 650.2500
+Ka 1 1 1
+Kd 0.00099 0.00604 0.01607
+Ks 0.06 0.06 0.06
+Metallic 0.25
+Roughness 0.15
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl GaugeWhite
+Ns 345.9600
+Ka 1 1 1
+Kd 0.61207 0.70117 0.85125
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.38
+Clearcoat 0
+Ke 1.4 1.65 1.8
+d 1
+illum 2
+
+newmtl GaugeRed
+Ns 368.6400
+Ka 1 1 1
+Kd 0.86714 0.01794 0.01188
+Ks 0.06 0.06 0.06
+Metallic 0.05
+Roughness 0.36
+Clearcoat 0
+Ke 2.5 0.04 0.01
+d 1
+illum 2
+
+newmtl SteeringLeather
+Ns 190.4400
+Ka 1 1 1
+Kd 0.00970 0.01040 0.01347
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.54
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2

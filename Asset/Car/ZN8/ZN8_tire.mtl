@@ -1,0 +1,95 @@
+newmtl Sidewall
+Ns 116.6400
+Ka 1 1 1
+Kd 0.00837 0.00902 0.01113
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.64
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Rubber
+Ns 70.5600
+Ka 1 1 1
+Kd 0.00370 0.00412 0.00604
+Ks 0.06 0.06 0.06
+Metallic 0
+Roughness 0.72
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Onyx
+Ns 568.8225
+Ka 1 1 1
+Kd 0.00604 0.00658 0.00775
+Ks 0.06 0.06 0.06
+Metallic 0.56
+Roughness 0.205
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl SatinWheel
+Ns 462.6801
+Ka 1 1 1
+Kd 0.01992 0.02095 0.02422
+Ks 0.06 0.06 0.06
+Metallic 0.65
+Roughness 0.283
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Satin
+Ns 357.2100
+Ka 1 1 1
+Kd 0.00604 0.00775 0.01266
+Ks 0.06 0.06 0.06
+Metallic 0.14
+Roughness 0.37
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Graphite
+Ns 479.6100
+Ka 1 1 1
+Kd 0.03561 0.04299 0.05637
+Ks 0.06 0.06 0.06
+Metallic 0.75
+Roughness 0.27
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Rotor
+Ns 313.2900
+Ka 1 1 1
+Kd 0.15728 0.16364 0.17344
+Ks 0.06 0.06 0.06
+Metallic 0.67
+Roughness 0.41
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl WearBand
+Ns 392.0400
+Ka 1 1 1
+Kd 0.33446 0.34886 0.35865
+Ks 0.06 0.06 0.06
+Metallic 0.75
+Roughness 0.34
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
