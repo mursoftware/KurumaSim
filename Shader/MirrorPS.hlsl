@@ -33,7 +33,7 @@ PS_OUTPUT main(PS_INPUT input)
     float3 reflected = reflect(incident, normal);
 
     float3 aim = normalize(mul(float4(direction, 0), World).xyz);
-    float scale = isCenter ? 5.0f : 3.0f;
+    float scale = isCenter ? 3.0f : 3.0f;
     float3 axial = aim * dot(reflected, aim);
     reflected = normalize(axial + (reflected - axial) * scale);
 
