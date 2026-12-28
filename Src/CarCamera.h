@@ -9,6 +9,8 @@ class CarCamera : public Camera
 private:
 	class Car* m_TargetCar{};
 	bool m_LockViewMode{};
+	bool m_GamepadOrbitEnabled{};
+	float m_AutoOrbitSpeed{};
 
 	std::vector<Vector3> m_Location;
 	std::vector<unsigned int> m_LocationStation;
@@ -42,6 +44,9 @@ public:
 	CarCamera();
 	void SetTargetCar(class Car* car) { m_TargetCar = car; }
 	void SetLockViewMode(bool locked) { m_LockViewMode = locked; }
+	void SetGamepadOrbitEnabled(bool enabled) { m_GamepadOrbitEnabled = enabled; }
+	void SetAutoOrbitSpeed(float radiansPerSecond) { m_AutoOrbitSpeed = radiansPerSecond; }
+	void SetOrbitDistance(float distance) { m_Distance = m_TargetDistance = distance; }
 
 	void Update() override { Update(1.0f / 600.0f); }
 	void Update(float dt);

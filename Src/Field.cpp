@@ -41,7 +41,7 @@ void Field::Load(int Index, bool tsukuba)
 
 	m_LightRotation = { 0.6006f * PI * 2.0f, 0.2598f * PI };
 	m_LightTemperature = 6000.0f;
-	m_LightIntensity = 130000.0f;
+	m_LightIntensity = Index == 0 ? 0.0f : 130000.0f;
 
 	m_CloudDensity = 0.3f;
 	m_CloudHeight = 0.1f;
@@ -139,56 +139,42 @@ Vector3 ColorTemperatureToRGB(float temperatureInKelvins)
 
 
 
+void Field::DrawLighting()
+{
+	ENV_CONSTANT constant{};
+	constant.Fog = m_Fog;
+	constant.LightDirection.X = sinf(m_LightRotation.Y) * cosf(m_LightRotation.X);
+	constant.LightDirection.Z = sinf(m_LightRotation.Y) * sinf(m_LightRotation.X);
+	constant.LightDirection.Y = cosf(m_LightRotation.Y);
+	constant.LightColor = ColorTemperatureToRGB(m_LightTemperature) * m_LightIntensity / 10000.0f;
+	constant.Time = m_Time;
+	constant.CloudDensity = m_CloudDensity;
+	constant.CloudHeight = m_CloudHeight;
+
+	const Vector3 wavelength(0.650f, 0.570f, 0.475f);
+	Vector3 wavelength4inv;
+	wavelength4inv.X = 1.0f / powf(wavelength.X, 4.0f);
+	wavelength4inv.Z = 1.0f / powf(wavelength.Z, 4.0f);
+	wavelength4inv.Y = 1.0f / powf(wavelength.Y, 4.0f);
+
+	const float atomThicknessRatio = 0.1f;
+	const float atomDensityLight = atomThicknessRatio
+		+ powf(1.0f - constant.LightDirection.Y, 10.0f) * (1.0f - atomThicknessRatio);
+	const float attenuation = atomDensityLight * atomDensityLight * 0.5f;
+	constant.ScatteringLight.X = constant.LightColor.X * expf(-attenuation * wavelength4inv.X);
+	constant.ScatteringLight.Z = constant.LightColor.Z * expf(-attenuation * wavelength4inv.Z);
+	constant.ScatteringLight.Y = constant.LightColor.Y * expf(-attenuation * wavelength4inv.Y);
+	constant.ScatteringLight *= 1.0f - m_CloudDensity;
+
+	RenderManager::GetInstance()->SetConstant(0, &constant, sizeof(constant));
+}
+
+
+
+
 void Field::Draw(Camera* DrawCamera, bool capture, const RacingGuide* guide)
-{	
-
-	{
-		ENV_CONSTANT constant;
-
-		constant.Fog = m_Fog;
-
-		constant.LightDirection.X = sinf(m_LightRotation.Y) * cosf(m_LightRotation.X);
-		constant.LightDirection.Z = sinf(m_LightRotation.Y) * sinf(m_LightRotation.X);
-		constant.LightDirection.Y = cosf(m_LightRotation.Y);
-
-		constant.LightColor = ColorTemperatureToRGB(m_LightTemperature) * m_LightIntensity / 10000.0f;//Luminance unit in shader is 1/10000 nit
-		
-		constant.Time = m_Time;
-
-		constant.CloudDensity = m_CloudDensity;
-		constant.CloudHeight = m_CloudHeight;
-
-
-
-		//atmospheric dispersion
-		Vector3 wavelength = Vector3(0.650f, 0.570f, 0.475f);
-		Vector3 wavelength4inv;
-		wavelength4inv.X = 1.0f / powf(wavelength.X, 4.0f);
-		wavelength4inv.Z = 1.0f / powf(wavelength.Z, 4.0f);
-		wavelength4inv.Y = 1.0f / powf(wavelength.Y, 4.0f);
-
-		float atomThicknessRatio = 0.1f;
-		float atomDensityLight = atomThicknessRatio + pow(1.0f - constant.LightDirection.Y, 10.0f) * (1.0f - atomThicknessRatio);
-		float attenuation = atomDensityLight * atomDensityLight * 0.5f;
-
-		constant.ScatteringLight.X = constant.LightColor.X * exp(-attenuation * wavelength4inv.X);
-		constant.ScatteringLight.Z = constant.LightColor.Z * exp(-attenuation * wavelength4inv.Z);
-		constant.ScatteringLight.Y = constant.LightColor.Y * exp(-attenuation * wavelength4inv.Y);
-
-		//float lumi = constant.ScatteringLight.X * 0.3 + constant.ScatteringLight.Y * 0.6 + constant.ScatteringLight.Z * 0.1;
-
-		constant.ScatteringLight *= (1.0f - m_CloudDensity);
-
-		//fog
-		//float fog = exp(-atomDensityLight * 1000.0f * m_Fog);
-		//constant.ScatteringLight *= fog;
-
-
-		RenderManager::GetInstance()->SetConstant(0, &constant, sizeof(constant));
-	}
-
-
-
+{
+	DrawLighting();
 
 	{
 		RenderManager* render = RenderManager::GetInstance();

@@ -33,6 +33,7 @@ public:
 
 	void Update(float dt);
 	void DrawDepth(class Camera* DrawCamera, bool shadow = false);
+	void DrawLighting();
 	struct RacingGuide
 	{
 		float Start = -1.0f;

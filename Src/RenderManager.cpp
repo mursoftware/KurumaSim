@@ -1028,6 +1028,7 @@ void RenderManager::Initialize()
 		m_PipelineState["TsukubaCapture"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["TsukubaCaptureWireframe"] = CreatePipeline("Shader\\FieldVS.cso", "Shader\\TsukubaCapturePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 		m_PipelineState["Car"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
+		m_PipelineState["Garage"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\GaragePS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false);
 		m_PipelineState["CarWireframe"] = CreatePipeline("Shader\\CarVS.cso", "Shader\\CarPS.cso", RTVFormats, _countof(RTVFormats), blendDesc, true, false, true, 0, true);
 
 		// The mirror surfaces write color and invalidate temporal history locally.

@@ -2,8 +2,11 @@
 
 #include "Scene.h"
 #include "DriveSelection.h"
+#include <memory>
 #include <mutex>
 #include <vector>
+
+class Model;
 
 
 
@@ -22,8 +25,8 @@ private:
 	class EnvCamera* m_EnvCamera[6]{};
 	class ShadowCamera* m_ShadowCamera[3]{};
 
-	class Sky*		m_Sky{};
 	class Field*	m_Field{};
+	std::unique_ptr<Model> m_GarageModel;
 	std::vector<VehicleOption> m_Vehicles;
 	mutable std::mutex m_SelectionMutex;
 	DriveSelection m_Selection{};
@@ -37,6 +40,7 @@ private:
 	bool m_HasSelection{};
 
 	class Car* GetPreviewCar() const;
+	void DrawGarage(class Camera* drawCamera);
 	void SelectOption(int row, int option);
 	void ChangeOption(int direction);
 

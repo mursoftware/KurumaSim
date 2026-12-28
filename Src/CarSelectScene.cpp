@@ -6,9 +6,11 @@
 #include "CarCamera.h"
 #include "EnvCamera.h"
 #include "ShadowCamera.h"
-#include "Sky.h"
 #include "Field.h"
 #include "Car.h"
+#include "BodyRB.h"
+#include "Model.h"
+#include "RenderManager.h"
 #include "Main.h"
 #include <cmath>
 #include <algorithm>
@@ -150,6 +152,10 @@ void CarSelectScene::Load()
 	m_CarCamera = AddGameObject<CarCamera>();
 	m_CarCamera->SetViewMode(2);
 	m_CarCamera->SetLockViewMode(true);
+	m_CarCamera->SetGamepadOrbitEnabled(true);
+	m_CarCamera->SetAutoOrbitSpeed(0.12f);
+	m_CarCamera->SetOrbitDistance(6.0f);
+	m_CarCamera->SetWhiteBalance(6600.0f);
 	m_CurrentCamera = m_CarCamera;
 	m_DebugVisible = false;
 
@@ -194,11 +200,10 @@ void CarSelectScene::Load()
 
 
 
-	m_Sky = AddGameObject<Sky>();
-
-
 	m_Field = AddGameObject<Field>();
 	m_Field->Load(0);
+	m_GarageModel = std::make_unique<Model>();
+	m_GarageModel->Load("Asset\\Road\\ShowRoom\\SelectionGarage.obj", THREAD_PRIORITY_ABOVE_NORMAL, false, true);
 
 	if (!m_HasSelection)
 		m_Selection.Course = GetPrivateProfileInt("COURSE", "TSUKUBA", 0, ".\\Setting.ini")
@@ -232,6 +237,7 @@ void CarSelectScene::Load()
 	{
 		auto& vehicle = m_Vehicles[i];
 		vehicle.Preview = AddGameObject<Car>(false, false, vehicle.Id);
+		vehicle.Preview->SetLodBias(0);
 		vehicle.Preview->InitPositionRotation(Vector3(0.0f, 0.43f, 0.0f), 0.0f, m_Field);
 		vehicle.Preview->SetJackUp(true);
 		if (vehicle.Id == m_Selection.CarId) m_CarIndex = i;
@@ -363,7 +369,6 @@ void CarSelectScene::Update()
 	const Vector3 lightDirection = m_Field->GetLightDirection();
 	for (auto* camera : m_ShadowCamera) camera->SetLightDirection(lightDirection);
 	m_Field->Update(dt);
-	m_Sky->Update();
 	m_CurrentCamera = m_CarCamera;
 }
 
@@ -376,8 +381,8 @@ void CarSelectScene::DrawEnvStatic(int Index)
 
 
 
-	m_Field->Draw(m_EnvCamera[Index]);
-	m_Sky->Draw(m_EnvCamera[Index]);
+	m_Field->DrawLighting();
+	DrawGarage(m_EnvCamera[Index]);
 }
 
 
@@ -394,8 +399,8 @@ void CarSelectScene::DrawEnv(int Index)
 
 
 
-	m_Field->Draw(m_EnvCamera[Index]);
-	m_Sky->Draw(m_EnvCamera[Index]);
+	m_Field->DrawLighting();
+	DrawGarage(m_EnvCamera[Index]);
 
 }
 
@@ -447,12 +452,65 @@ void CarSelectScene::Draw()
 	m_CarCamera->Draw();
 
 
-	m_Field->Draw(m_CarCamera);
-	m_Sky->Draw(m_CarCamera);
+	m_Field->DrawLighting();
+	DrawGarage(m_CarCamera);
 
 	std::lock_guard<std::mutex> lock(m_SelectionMutex);
 	if (m_CarIndex < m_Vehicles.size()) m_Vehicles[m_CarIndex].Preview->Draw(m_CarCamera);
 
+}
+
+void CarSelectScene::DrawGarage(Camera* drawCamera)
+{
+	if (!m_GarageModel || !m_GarageModel->IsLoaded())
+		return;
+
+	RenderManager* render = RenderManager::GetInstance();
+	render->SetPipelineState("Garage");
+
+	const float size = m_GarageModel->GetSize();
+	const Matrix44 scale = Matrix44::Scale(size, size, size);
+	const Matrix44 view = drawCamera->GetViewMatrix();
+	const Matrix44 oldView = drawCamera->GetOldViewMatrix();
+	const Matrix44 projection = drawCamera->GetProjectionMatrix();
+	const Matrix44 oldProjection = drawCamera->GetOldProjectionMatrix();
+
+	Matrix44 shadowView[3];
+	Matrix44 shadowProjection[3];
+	for (int i = 0; i < 3; ++i)
+	{
+		shadowView[i] = m_ShadowCamera[i]->GetViewMatrix();
+		shadowProjection[i] = m_ShadowCamera[i]->GetProjectionMatrix();
+	}
+
+	OBJECT_CONSTANT constant{};
+	constant.WVP = Matrix44::Transpose(scale * view * projection);
+	constant.OldWVP = Matrix44::Transpose(scale * oldView * oldProjection);
+	constant.World = Matrix44::Transpose(scale);
+	struct GarageShadow
+	{
+		Matrix44 BodyW;
+	} shadowConstant{};
+	shadowConstant.BodyW = Matrix44::Identity();
+	unsigned int shadowIndex = 0;
+	if (Car* car = GetPreviewCar())
+	{
+		BodyRB* body = car->GetBodyRB();
+		if (TEXTURE* shadow = body->GetShadowTexture())
+		{
+			shadowConstant.BodyW = Matrix44::Transpose(Matrix44::Inverse(body->GetMatrix()));
+			shadowIndex = shadow->ShaderResourceView.Index;
+			constant.Param.W = 1.0f;
+		}
+	}
+	render->SetConstant(4, &shadowConstant, sizeof(shadowConstant));
+	render->SetGraphicsRootDescriptorTable(RenderManager::CBV_REGISTER_MAX + 8, shadowIndex);
+	for (int i = 0; i < 3; ++i)
+		constant.ShadowWVP[i] = Matrix44::Transpose(scale * shadowView[i] * shadowProjection[i]);
+	ShadowCamera::SetShaderConstants(constant, m_ShadowCamera);
+	render->SetConstant(2, &constant, sizeof(constant));
+
+	m_GarageModel->Draw();
 }
 
 void CarSelectScene::DrawUI()

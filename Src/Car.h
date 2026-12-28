@@ -210,6 +210,7 @@ class Car : public GameObject
 		void PreDraw() override;
 		const TEXTURE* GetNumberTexture() const { return m_Meter.GetNumberTexture(); }
 		void UpdateRenderLod(class Camera* viewer, Camera* secondary = nullptr, int secondaryWidth = 0, int secondaryHeight = 0);
+		void SetLodBias(int bias) { m_LodBias = bias; }
 		int GetRenderLod() const { return m_DrawingLod; }
 		void DrawDepth(class Camera* DrawCamera);
 		void Draw(class Camera* DrawCamera, const Matrix44* rearViewProjection=nullptr);

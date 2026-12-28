@@ -371,6 +371,9 @@
     <FxCompile Include="Shader\RearViewTsukubaPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>
+    <FxCompile Include="Shader\GaragePS.hlsl">
+      <Filter>Shader</Filter>
+    </FxCompile>
     <FxCompile Include="Shader\CarPS.hlsl">
       <Filter>Shader</Filter>
     </FxCompile>

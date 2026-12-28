@@ -7,6 +7,8 @@
 *.o
 *.obj
 !/Asset/Car/**/*.obj
+!/Asset/Road/ShowRoom/SelectionGarage.obj
+/Asset/Road/ShowRoom/SelectionGarage.objbin
 
 # Precompiled Headers
 *.gch
