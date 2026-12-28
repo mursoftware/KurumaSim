@@ -194,6 +194,7 @@
     <ClInclude Include="Src\InputManager.h" />
     <ClInclude Include="Src\Main.h" />
     <ClInclude Include="Src\Map.h" />
+    <ClInclude Include="Src\DriveSelection.h" />
     <ClInclude Include="Src\RaceProgress.h" />
     <ClInclude Include="Src\MatrixVector.h" />
     <ClInclude Include="Src\Meter.h" />

@@ -35,11 +35,11 @@ public:
 	void Reset();
 	void Plan(const std::vector<RACING_LINE_POINT>& line,
 		const std::array<TrafficVehicle, VehicleCount>& vehicles,
-		std::array<TrafficCommand, VehicleCount>& commands);
+		std::array<TrafficCommand, VehicleCount>& commands, float safetyGap = 0.0f);
 	const std::array<unsigned, VehicleCount>& GetPassCounts() const { return m_PassCounts; }
 
 	static float FollowingLimit(const TrafficTrackState& follower, const TrafficTrackState& leader,
-		float forwardGap);
+		float forwardGap, float safetyGap = 0.0f);
 
 private:
 	std::vector<float> m_Arc;

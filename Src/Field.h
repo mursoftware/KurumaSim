@@ -28,6 +28,7 @@ public:
 	~Field();
 
 	void Load(int Index);
+	void Load(int Index, bool tsukuba);
 	bool IsTsukuba() const { return m_Tsukuba; }
 
 	void Update(float dt);

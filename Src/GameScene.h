@@ -5,6 +5,7 @@
 #include "TrafficAvoidance.h"
 #include "Map.h"
 #include "RaceProgress.h"
+#include "DriveSelection.h"
 #include <atomic>
 
 
@@ -33,6 +34,8 @@ private:
 	std::array<RaceProgress, Map::VehicleCount> m_RaceProgress{};
 	std::atomic<bool> m_MapVisible{ true };
 	bool m_RivalsEnabled = true;
+	DriveSelection m_Selection{};
+	bool m_HasSelection{};
 	TrafficAvoidance m_Traffic;
 	float m_TrafficCountdown{};
 	std::array<TrafficCommand, TrafficAvoidance::VehicleCount> m_TrafficCommands{};
@@ -61,6 +64,7 @@ public:
 
 
 	explicit GameScene(bool soundEnabled = true, bool rivalsEnabled = true);
+	explicit GameScene(const DriveSelection& selection);
 	~GameScene();
 
 	void Load();

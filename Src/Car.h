@@ -187,7 +187,7 @@ class Car : public GameObject
 
 
 	public:
-		explicit Car(bool soundEnable = true, bool engineOnly = false);
+		explicit Car(bool soundEnable = true, bool engineOnly = false, const std::string& carId = "DB06");
 		~Car();
 
 		void InitPositionRotation(Vector3 Position, float Rotation, class Field* Ground = nullptr);

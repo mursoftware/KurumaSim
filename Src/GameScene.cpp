@@ -117,6 +117,13 @@ GameScene::GameScene(bool soundEnabled, bool rivalsEnabled)
 {
 }
 
+GameScene::GameScene(const DriveSelection& selection)
+	: GameScene(true, selection.Mode == DriveMode::Race)
+{
+	m_Selection = selection;
+	m_HasSelection = true;
+}
+
 
 
 GameScene::~GameScene()
@@ -177,7 +184,14 @@ void GameScene::Load()
 
 
 	m_Field = AddGameObject<Field>();
-	m_Field->Load(1);
+	if (m_HasSelection)
+		m_Field->Load(1, m_Selection.Course == DriveCourse::Tsukuba);
+	else
+	{
+		m_Field->Load(1);
+		m_Selection.Course = m_Field->IsTsukuba() ? DriveCourse::Tsukuba : DriveCourse::Forest;
+		m_Selection.Mode = m_RivalsEnabled ? DriveMode::Race : DriveMode::TimeTrial;
+	}
 
 
 
@@ -185,12 +199,15 @@ void GameScene::Load()
 
 
 
-	m_Car = AddGameObject<Car>(m_SoundEnabled);
+	m_Car = AddGameObject<Car>(m_SoundEnabled, false, m_Selection.CarId);
 	m_Car->InitPositionRotation(Vector3(0.0f, 0.45f, 0.0f), -PI * 0.5f, m_Field);
+	m_Car->SetAutomaticTransmission(m_Selection.Automatic);
 	m_Car->SetAutoPlay(false);
 
 	const auto& line = m_Field->GetModel()->GetRacingLine();
-	if (m_Field->IsTsukuba() && line.size() > 32 && m_RivalsEnabled)
+	if (!m_Field->IsTsukuba() && line.size() > 32)
+		PlaceCarOnLine(*m_Car, *m_Field, line, { 0, 0 }, 0);
+	if (line.size() > 32 && m_RivalsEnabled)
 	{
 		MATERIAL whitePaint{};
 		whitePaint.ClearColor = Vector4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -207,9 +224,9 @@ void GameScene::Load()
 		yellowPaint.BaseMetallic = 0.0f;
 		yellowPaint.BaseRoughness = 0.32f;
 
-		m_Rivals[0] = AddGameObject<Car>(m_SoundEnabled, true);
+		m_Rivals[0] = AddGameObject<Car>(m_SoundEnabled, true, m_Selection.CarId);
 		m_Rivals[0]->SetRival(whitePaint, 1);
-		m_Rivals[1] = AddGameObject<Car>(m_SoundEnabled, true);
+		m_Rivals[1] = AddGameObject<Car>(m_SoundEnabled, true, m_Selection.CarId);
 		m_Rivals[1]->SetRival(yellowPaint, 2);
 		PlaceStartingGrid();
 	}
@@ -337,7 +354,8 @@ void GameScene::UpdateTraffic(float dt)
 			vehicles[i] = { box.Center, cars[i]->GetVelocity(), box.Axis[0], box.Axis[2], box.HalfSize,
 				cars[i]->IsAutoPlay(), cars[i]->GetBrakeRequest() };
 		}
-		m_Traffic.Plan(m_Field->GetModel()->GetRacingLine(), vehicles, m_TrafficCommands);
+		m_Traffic.Plan(m_Field->GetModel()->GetRacingLine(), vehicles, m_TrafficCommands,
+			m_Field->IsTsukuba() ? 0.0f : 3.0f);
 	}
 	// Copy the preceding car's pedal requests every physics step between plans.
 	for (size_t i = 0; i < cars.size(); ++i)
@@ -496,7 +514,7 @@ void GameScene::Update()
 
 	if (inputManager->GetButtonTrigger(6) || inputManager->GetKeyTrigger(VK_F3))
 	{
-		GameScene* scene = gameManager->FadeScene<GameScene>();
+		GameScene* scene = gameManager->FadeScene<GameScene>(m_Selection);
 		if (scene)
 		{
 			scene->m_Replay = true;
@@ -505,7 +523,7 @@ void GameScene::Update()
 	
 	if (inputManager->GetButtonTrigger(7) || inputManager->GetKeyTrigger(VK_F4) || inputManager->GetKeyTrigger(VK_RETURN))
 	{
-		gameManager->FadeScene<CarSelectScene>();
+		gameManager->FadeScene<CarSelectScene>(m_Selection);
 	}
 	
 
@@ -713,7 +731,7 @@ void GameScene::DrawUI()
 	if (m_MapVisible.load())
 		m_Map.Draw(m_Car ? m_Car->GetNumberTexture() : nullptr);
 
-	if (m_Field->IsTsukuba())
+	if (m_Field->GetModel()->GetRacingLine().size() > 32)
 	{
 		auto* hud = ImGui::GetForegroundDrawList();
 		const float x = ImGui::GetIO().DisplaySize.x - 238.0f;
@@ -721,7 +739,10 @@ void GameScene::DrawUI()
 		const ImU32 mint = IM_COL32(95, 240, 181, 255);
 		hud->AddRectFilled({ x, 18 }, { x + 220, 156 }, IM_COL32(9, 16, 25, 215), 8);
 		char text[64];
-		sprintf_s(text, "LAP %02d       TARGET  1:00.000", m_Timer.Lap);
+		if (m_Field->IsTsukuba())
+			sprintf_s(text, "LAP %02d       TARGET  1:00.000", m_Timer.Lap);
+		else
+			sprintf_s(text, "LAP %02d", m_Timer.Lap);
 		hud->AddText({ x + 14, 30 }, mint, text);
 		auto timeRow = [&](double seconds, const char* label, float y, float size)
 		{
@@ -731,7 +752,7 @@ void GameScene::DrawUI()
 			else
 				sprintf_s(text, "%s-:--.---", label);
 			hud->AddText(ImGui::GetFont(), size, { x + 14, y },
-				seconds > 0 && seconds <= LapTimer::Target && label[0] ? mint : white, text);
+				m_Field->IsTsukuba() && seconds > 0 && seconds <= LapTimer::Target && label[0] ? mint : white, text);
 		};
 		timeRow(m_Timer.Current, "", 49, 35);
 		timeRow(m_Timer.Last, "LAST   ", 94, 19);

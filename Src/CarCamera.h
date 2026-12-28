@@ -7,6 +7,8 @@ class CarCamera : public Camera
 {
 
 private:
+	class Car* m_TargetCar{};
+	bool m_LockViewMode{};
 
 	std::vector<Vector3> m_Location;
 	std::vector<unsigned int> m_LocationStation;
@@ -38,6 +40,8 @@ public:
 
 
 	CarCamera();
+	void SetTargetCar(class Car* car) { m_TargetCar = car; }
+	void SetLockViewMode(bool locked) { m_LockViewMode = locked; }
 
 	void Update() override { Update(1.0f / 600.0f); }
 	void Update(float dt);

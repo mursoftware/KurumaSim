@@ -22,7 +22,7 @@ std::vector<INPUT_STATE>		Car::m_InputHistory;
 
 
 
-Car::Car(bool soundEnable, bool engineOnly)
+Car::Car(bool soundEnable, bool engineOnly, const std::string& carId)
 	: m_SoundEnable(soundEnable), m_EngineOnly(engineOnly)
 {
 
@@ -30,9 +30,8 @@ Car::Car(bool soundEnable, bool engineOnly)
 
 
 	{
-		std::string carname = "DB06";
 		std::string path;
-		path = "Asset\\Car\\" + carname + "\\data.ini";
+		path = "Asset\\Car\\" + carId + "\\data.ini";
 		m_CarDataPath = path;
 
 

@@ -85,7 +85,7 @@ TrafficTrackState TrafficAvoidance::Project(const std::vector<RACING_LINE_POINT>
 }
 
 float TrafficAvoidance::FollowingLimit(const TrafficTrackState& follower,
-	const TrafficTrackState& leader, float forwardGap)
+	const TrafficTrackState& leader, float forwardGap, float safetyGap)
 {
 	// Allow for lateral motion and body rotation before dismissing a nearby car.
 	const float lateralMargin = follower.HalfWidth + leader.HalfWidth + 0.65f
@@ -100,11 +100,13 @@ float TrafficAvoidance::FollowingLimit(const TrafficTrackState& follower,
 	// physics step, so only a short reaction allowance is needed for AI cars.
 	const float leadSpeed = fmaxf(0, leader.Speed);
 	const float oncoming = fmaxf(0, -leader.Speed);
-	const float available = clearance - MinimumGap + leadSpeed * leadSpeed / (2 * Braking) - oncoming * Reaction;
+	const float reaction = Reaction + safetyGap * 0.05f;
+	const float available = clearance - MinimumGap - safetyGap
+		+ leadSpeed * leadSpeed / (2 * Braking) - oncoming * reaction;
 	if (available <= 0) return 0;
-	const float term = Braking * Reaction + oncoming;
+	const float term = Braking * reaction + oncoming;
 	const float stoppingLimit = fmaxf(0, sqrtf(term * term + 2 * Braking * available) - term);
-	const float desiredGap = MinimumGap + 0.0015f * speed;
+	const float desiredGap = MinimumGap + safetyGap + 0.0015f * speed;
 	const float trackingLimit = fmaxf(0, leadSpeed + 1.6f * (clearance - desiredGap));
 	return fminf(stoppingLimit, trackingLimit);
 }
@@ -262,7 +264,8 @@ void TrafficAvoidance::PlanPassing(const std::vector<RACING_LINE_POINT>& line,
 }
 
 void TrafficAvoidance::Plan(const std::vector<RACING_LINE_POINT>& line,
-	const std::array<TrafficVehicle, VehicleCount>& vehicles, std::array<TrafficCommand, VehicleCount>& commands)
+	const std::array<TrafficVehicle, VehicleCount>& vehicles, std::array<TrafficCommand, VehicleCount>& commands,
+	float safetyGap)
 {
 	commands.fill(TrafficCommand{});
 	if (line.size() <= 32) { Reset(); return; }
@@ -314,12 +317,12 @@ void TrafficAvoidance::Plan(const std::vector<RACING_LINE_POINT>& line,
 				follower.Lateral = leader.Lateral = 0;
 				follower.LateralSpeed = leader.LateralSpeed = 0;
 			}
-			float limit = FollowingLimit(follower, leader, gap);
+			float limit = FollowingLimit(follower, leader, gap, safetyGap);
 			if (nearby && ((converging && movingTogether) || passingClose))
 			{
 				const float clearance = gap - follower.HalfLength - leader.HalfLength;
 				const float leadSpeed = fmaxf(0, leader.Speed);
-				const float available = clearance - 1.0f + leadSpeed * leadSpeed / (2 * Braking);
+				const float available = clearance - 1.0f - safetyGap + leadSpeed * leadSpeed / (2 * Braking);
 				const float reaction = Braking * 0.20f;
 				const float mergeLimit = available > 0
 					? fmaxf(0, sqrtf(reaction * reaction + 2 * Braking * available) - reaction) : 0;
@@ -334,13 +337,13 @@ void TrafficAvoidance::Plan(const std::vector<RACING_LINE_POINT>& line,
 			// tight. A fast-closing follower needs it even from farther away.
 			const float speed = fmaxf(0, states[i].Speed);
 			const float leadSpeed = fmaxf(0, states[j].Speed);
-			const float reserve = clearance - MinimumGap - speed * Reaction
+			const float reserve = clearance - MinimumGap - safetyGap - speed * (Reaction + safetyGap * 0.05f)
 				+ (leadSpeed * leadSpeed - speed * speed) / (2 * Braking);
 			float brakeBlend = fminf(1, fmaxf(0, (6.0f - reserve) / 4.5f));
 			// A stopped leader's holding brake must not keep a slow follower
 			// stopped several metres away. The speed cap controls the final approach.
 			const float stoppedLead = fminf(1, fmaxf(0, 1 - leadSpeed / 0.75f));
-			const float roomToCreep = fminf(1, fmaxf(0, (clearance - MinimumGap - 0.02f) / 0.15f));
+			const float roomToCreep = fminf(1, fmaxf(0, (clearance - MinimumGap - safetyGap - 0.02f) / 0.15f));
 			const float slowFollower = fminf(1, fmaxf(0, 3.0f - speed));
 			brakeBlend *= 1 - stoppedLead * roomToCreep * slowFollower;
 			commands[i] = { limit, static_cast<int>(j), brakeBlend * matching, proximity * throttleMatch };
