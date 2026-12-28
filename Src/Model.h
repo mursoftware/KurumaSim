@@ -134,6 +134,8 @@ private:
 
 
 	float m_Size{};
+	Vector2 m_CarAoXRange{};
+	DWORD m_CarAoBakeVersion{};
 
 	float m_BBMinX{};
 	float m_BBMaxX{};
@@ -203,4 +205,9 @@ public:
 
 
 	float GetSize() { return m_Size; }
+	Vector2 GetCarAoXRange() const { return m_CarAoXRange; }
+	bool HasUncorrectedTireAo() const
+	{
+		return m_CarAoBakeVersion >= 3 && (m_CarAoBakeVersion < 8 || m_CarAoBakeVersion >= 11);
+	}
 };

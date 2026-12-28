@@ -29,19 +29,6 @@ namespace
 		Vector3 m_Upper{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
 
 		bool IsValid() const { return m_Lower.X <= m_Upper.X; }
-		bool Contains(const Vector3& point) const
-		{
-			return point.X >= m_Lower.X && point.X <= m_Upper.X
-				&& point.Y >= m_Lower.Y && point.Y <= m_Upper.Y
-				&& point.Z >= m_Lower.Z && point.Z <= m_Upper.Z;
-		}
-		bool Overlaps(const Bounds& other) const
-		{
-			return m_Lower.X <= other.m_Upper.X && m_Upper.X >= other.m_Lower.X
-				&& m_Lower.Y <= other.m_Upper.Y && m_Upper.Y >= other.m_Lower.Y
-				&& m_Lower.Z <= other.m_Upper.Z && m_Upper.Z >= other.m_Lower.Z;
-		}
-
 		void Include(const Vector3& point)
 		{
 			m_Lower.X = min(m_Lower.X, point.X);
@@ -307,8 +294,7 @@ namespace
 		}
 
 	public:
-		bool Build(const MODEL& model, const std::vector<Vector3>& positions, bool course,
-			const std::vector<Bounds>* regions = nullptr)
+		bool Build(const MODEL& model, const std::vector<Vector3>& positions, bool course)
 		{
 			m_Vertices = model.VertexArray;
 			std::vector<unsigned char> excluded;
@@ -339,7 +325,7 @@ namespace
 				}
 			}
 
-			m_Triangles.reserve(regions ? min(size_t(model.IndexNum / 3), size_t(8192)) : model.IndexNum / 3);
+			m_Triangles.reserve(model.IndexNum / 3);
 			for (unsigned i = 0; i < model.IndexNum; i += 3)
 			{
 				if (!excluded.empty() && excluded[i / 3])
@@ -355,10 +341,6 @@ namespace
 					triangle.m_Indices[corner] = index;
 					triangle.m_Bounds.Include(positions[index]);
 				}
-
-			if (regions && std::none_of(regions->begin(), regions->end(),
-				[&](const Bounds& region) { return region.Overlaps(triangle.m_Bounds); }))
-				continue;
 
 				triangle.m_A = positions[triangle.m_Indices[0]];
 				const Vector3 b = positions[triangle.m_Indices[1]];
@@ -377,7 +359,7 @@ namespace
 			}
 
 			if (m_Triangles.empty())
-				return regions != nullptr;
+				return false;
 
 			m_Order.resize(m_Triangles.size());
 			std::iota(m_Order.begin(), m_Order.end(), 0u);
@@ -439,28 +421,6 @@ namespace
 
 			return closest;
 		}
-	};
-
-	struct SceneMesh
-	{
-		Bounds m_Bounds;
-		std::vector<Bounds> m_Regions;
-		TriangleBvh m_Bvh;
-	};
-
-	struct PreparedOccluder
-	{
-		const TriangleBvh* m_Bvh{};
-		Matrix44 m_Transform{};
-		Bounds m_ReachBounds;
-		float m_Scale{};
-		float m_Ratio{};
-	};
-
-	struct ActiveOccluder
-	{
-		const PreparedOccluder* m_Occluder{};
-		Vector3 m_Origin{};
 	};
 
 	Vector3 DecodeNormal(const CompNormal& normal)
@@ -541,8 +501,7 @@ namespace
 	};
 }
 
-bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusionTarget target,
-	const std::vector<AmbientOcclusionPose>& poses)
+bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusionTarget target)
 {
 	if (!model.VertexArray || !model.IndexArray || !model.VertexNum || !model.IndexNum
 		|| model.IndexNum % 3 != 0 || !(modelScale > 0.0f) || !std::isfinite(modelScale))
@@ -550,6 +509,7 @@ bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusion
 
 	const bool course = target == AmbientOcclusionTarget::Course;
 	const float radiusInUnits = course ? 2.0f : target == AmbientOcclusionTarget::Tire ? 0.15f : 0.1f;
+	const float aoScale = target == AmbientOcclusionTarget::Brake ? 0.7f : 1.0f;
 	// Course vertices have much coarser quantization than vehicle vertices.
 	const float offsetInUnits = course ? max(0.005f, modelScale * (1.5f / 32767.0f)) : 0.00015f;
 	const float radius = radiusInUnits / modelScale;
@@ -558,77 +518,12 @@ bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusion
 		return false;
 
 	std::vector<Vector3> positions(model.VertexNum);
-	float targetRadius = 0.0f;
 	for (unsigned i = 0; i < model.VertexNum; ++i)
-	{
 		positions[i] = static_cast<Vector3>(model.VertexArray[i].Position);
-		if (!poses.empty())
-			targetRadius = max(targetRadius, positions[i].Length() * modelScale);
-	}
 
 	TriangleBvh bvh;
 	if (!bvh.Build(model, positions, course))
 		return false;
-
-	// Each external mesh is indexed once in its own space. Limit the BVH to
-	// triangles that can be reached from any of the installed target poses.
-	std::unordered_map<const MODEL*, std::unique_ptr<SceneMesh>> sceneMeshes;
-	std::vector<std::vector<PreparedOccluder>> prepared(max(size_t(1), poses.size()));
-	for (size_t p = 0; p < poses.size(); ++p)
-	{
-		for (const AmbientOcclusionInstance& instance : poses[p].m_Occluders)
-		{
-			if (!instance.m_Model || !(instance.m_Scale > 0.0f)
-				|| !std::isfinite(instance.m_Scale))
-				return false;
-
-			const MODEL& mesh = *instance.m_Model;
-			if (!mesh.VertexArray || !mesh.IndexArray || !mesh.VertexNum || !mesh.IndexNum || mesh.IndexNum % 3)
-				return false;
-
-			auto& entry = sceneMeshes[instance.m_Model];
-			if (!entry)
-			{
-				entry = std::make_unique<SceneMesh>();
-				for (unsigned i = 0; i < mesh.VertexNum; ++i)
-					entry->m_Bounds.Include(static_cast<Vector3>(mesh.VertexArray[i].Position));
-			}
-
-			const Matrix44 transform = poses[p].m_TargetTransform * Matrix44::Inverse(instance.m_Transform);
-			Matrix44 centerTransform = transform;
-			const Vector3 center = centerTransform.Position() / instance.m_Scale;
-			const float extent = (targetRadius + radiusInUnits) / instance.m_Scale;
-			const Vector3 padding(extent, extent, extent);
-			Bounds region;
-			region.Include(center - padding);
-			region.Include(center + padding);
-			entry->m_Regions.push_back(region);
-			Bounds reachBounds;
-			const Matrix44 toTarget = instance.m_Transform * Matrix44::Inverse(poses[p].m_TargetTransform);
-			for (unsigned corner = 0; corner < 8; ++corner)
-			{
-				const Bounds& bounds = entry->m_Bounds;
-				const Vector3 point(corner & 1 ? bounds.m_Upper.X : bounds.m_Lower.X,
-					corner & 2 ? bounds.m_Upper.Y : bounds.m_Lower.Y,
-					corner & 4 ? bounds.m_Upper.Z : bounds.m_Lower.Z);
-				reachBounds.Include(Vector3::TransformCoord(toTarget, point * instance.m_Scale) / modelScale);
-			}
-			reachBounds.Expand(radius);
-			prepared[p].push_back({ &entry->m_Bvh, transform, reachBounds, instance.m_Scale,
-				modelScale / instance.m_Scale });
-		}
-	}
-
-	for (const auto& entry : sceneMeshes)
-	{
-		const MODEL& mesh = *entry.first;
-		std::vector<Vector3> meshPositions(mesh.VertexNum);
-		for (unsigned i = 0; i < mesh.VertexNum; ++i)
-			meshPositions[i] = static_cast<Vector3>(mesh.VertexArray[i].Position);
-
-		if (!entry.second->m_Bvh.Build(mesh, meshPositions, false, &entry.second->m_Regions))
-			return false;
-	}
 
 	// UV splits at the same position and normal must receive identical AO.
 	std::vector<unsigned> representatives;
@@ -648,11 +543,10 @@ bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusion
 		}
 	}
 
-	const unsigned samplesPerPose = max(32u, SampleCount / static_cast<unsigned>(prepared.size()));
 	Vector3 samples[SampleCount];
-	for (unsigned i = 0; i < samplesPerPose; ++i)
+	for (unsigned i = 0; i < SampleCount; ++i)
 	{
-		const float u = (static_cast<float>(i) + 0.5f) / samplesPerPose;
+		const float u = (static_cast<float>(i) + 0.5f) / SampleCount;
 		const float angle = TwoPi * RadicalInverse(i);
 		const float z = 1.0f - u;
 		const float diskRadius = sqrtf(1.0f - z * z);
@@ -664,7 +558,6 @@ bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusion
 	auto bake = [&]()
 	{
 		constexpr size_t BatchSize = 64;
-		std::vector<ActiveOccluder> active;
 		for (;;)
 		{
 			const size_t first = next.fetch_add(BatchSize, std::memory_order_relaxed);
@@ -683,49 +576,27 @@ bool BakeVertexAmbientOcclusion(MODEL& model, float modelScale, AmbientOcclusion
 				tangent /= tangent.Length();
 				const Vector3 bitangent = Vector3::Cross(normal, tangent);
 
-				// A stable rotation decorrelates the Hammersley pattern between vertices and poses.
+				// A stable rotation decorrelates the Hammersley pattern between vertices.
 				const uint32_t hash = VertexKeyHash{}(MakeVertexKey(vertex));
 				const float baseAngle = TwoPi * static_cast<float>(hash & 0x00ffffffu) / 16777216.0f;
 				const Vector3 origin = positions[index] + normal * offset;
 
 				float occlusion = 0.0f;
-				for (size_t p = 0; p < prepared.size(); ++p)
+				const float cosine = cosf(baseAngle);
+				const float sine = sinf(baseAngle);
+				const Vector3 rotatedTangent = tangent * cosine + bitangent * sine;
+				const Vector3 rotatedBitangent = bitangent * cosine - tangent * sine;
+				for (unsigned s = 0; s < SampleCount; ++s)
 				{
-					active.clear();
-					for (const PreparedOccluder& occluder : prepared[p])
-					{
-						if (occluder.m_ReachBounds.Contains(origin))
-							active.push_back({ &occluder, Vector3::TransformCoord(occluder.m_Transform, origin * modelScale)
-								/ occluder.m_Scale });
-					}
-
-					const float angle = baseAngle + static_cast<float>(p) * 2.39996323f;
-					const float cosine = cosf(angle);
-					const float sine = sinf(angle);
-					const Vector3 rotatedTangent = tangent * cosine + bitangent * sine;
-					const Vector3 rotatedBitangent = bitangent * cosine - tangent * sine;
-					for (unsigned s = 0; s < samplesPerPose; ++s)
-					{
-						const Vector3& sample = samples[s];
-						const Vector3 direction = rotatedTangent * sample.X + rotatedBitangent * sample.Y + normal * sample.Z;
-						float hit = bvh.TraceClosest(Ray(origin, direction), &vertex.Position, offset * 0.25f, radius);
-						for (const ActiveOccluder& candidate : active)
-						{
-							const PreparedOccluder& occluder = *candidate.m_Occluder;
-							const Vector3 localDirection = Vector3::TransformNormal(occluder.m_Transform, direction);
-							const float localHit = occluder.m_Bvh->TraceClosest(Ray(candidate.m_Origin, localDirection), nullptr,
-								offset * 0.25f * occluder.m_Ratio, hit * occluder.m_Ratio);
-							hit = min(hit, localHit / occluder.m_Ratio);
-						}
-
-						const float t = min(1.0f, hit / radius);
-						occlusion += 1.0f - t * t * (3.0f - 2.0f * t);
-					}
+					const Vector3& sample = samples[s];
+					const Vector3 direction = rotatedTangent * sample.X + rotatedBitangent * sample.Y + normal * sample.Z;
+					const float hit = bvh.TraceClosest(Ray(origin, direction), &vertex.Position, offset * 0.25f, radius);
+					const float t = min(1.0f, hit / radius);
+					occlusion += 1.0f - t * t * (3.0f - 2.0f * t);
 				}
 
-				const float count = static_cast<float>(samplesPerPose * prepared.size());
-				const float visibility = max(0.0f, min(1.0f, 1.0f - occlusion / count));
-				values[work] = static_cast<short>(visibility * 32767.0f + 0.5f);
+				const float visibility = max(0.0f, min(1.0f, 1.0f - occlusion / SampleCount));
+				values[work] = static_cast<short>(visibility * aoScale * 32767.0f + 0.5f);
 			}
 		}
 	};

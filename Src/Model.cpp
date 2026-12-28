@@ -776,6 +776,18 @@ void Model::LoadThread()
 		}
 	}
 
+	if (m_AO && model.VertexNum)
+	{
+		short minX = model.VertexArray[0].Position.X;
+		short maxX = minX;
+		for (unsigned i = 1; i < model.VertexNum; ++i)
+		{
+			minX = min(minX, model.VertexArray[i].Position.X);
+			maxX = max(maxX, model.VertexArray[i].Position.X);
+		}
+		m_CarAoXRange = { minX / 32767.0f, maxX / 32767.0f };
+	}
+
 	{
 		ComPtr<ID3D12Device> device = RenderManager::GetInstance()->GetDevice();
 
@@ -1261,6 +1273,7 @@ void Model::DrawNonIndex(bool OverrideTexture, std::unordered_map<std::string, M
 
 void Model::LoadObjBin(const char* FileName, MODEL* Model)
 {
+	m_CarAoBakeVersion = 0;
 	FILE* file = fopen(FileName, "rb");
 	assert(file);
 
@@ -1291,6 +1304,22 @@ void Model::LoadObjBin(const char* FileName, MODEL* Model)
 	Model->SubsetArray = new MODEL_SUBSET[Model->SubsetNum]{};
 
 	fread(Model->SubsetArray, sizeof(MODEL_SUBSET), Model->SubsetNum, file);
+
+	DWORD stamp[8]{};
+	if (m_AO && fread(stamp, sizeof(DWORD), 8, file) == 8 && stamp[0] == 0x31444C51)
+	{
+		m_CarAoBakeVersion = stamp[1];
+		// Older binary-only brake caches contain unscaled AO. Match the new bake on load.
+		if ((stamp[1] == 10 || stamp[1] == 11) && stamp[7] == static_cast<DWORD>(AmbientOcclusionTarget::Brake))
+		{
+			for (unsigned i = 0; i < Model->VertexNum; ++i)
+			{
+				const unsigned packed = static_cast<unsigned short>(Model->VertexArray[i].Position.W);
+				const unsigned ao = (packed & 0x7fffu) + 1u;
+				Model->VertexArray[i].Position.W = static_cast<short>((packed & 0x8000u) | (ao / 2u));
+			}
+		}
+	}
 
 
 
