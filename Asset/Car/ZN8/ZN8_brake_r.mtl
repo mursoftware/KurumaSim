@@ -1,0 +1,35 @@
+newmtl CaliperRed
+Ns 486.2025
+Ka 1 1 1
+Kd 0.67305 0.00259 0.00169
+Ks 0.06 0.06 0.06
+Metallic 0.23
+Roughness 0.265
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl Graphite
+Ns 479.6100
+Ka 1 1 1
+Kd 0.03561 0.04299 0.05637
+Ks 0.06 0.06 0.06
+Metallic 0.75
+Roughness 0.27
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
+
+newmtl RubyFacet
+Ns 638.0676
+Ka 1 1 1
+Kd 0.69408 0.00370 0.00716
+Ks 0.06 0.06 0.06
+Metallic 0.19
+Roughness 0.158
+Clearcoat 0
+Ke 0 0 0
+d 1
+illum 2
