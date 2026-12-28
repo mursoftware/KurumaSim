@@ -21,7 +21,13 @@ Field::Field()
 
 
 void Field::Load(int Index)
+{
+	Load(Index, GetPrivateProfileInt("COURSE", "TSUKUBA", 0, ".\\Setting.ini") != 0);
+}
+
+void Field::Load(int Index, bool tsukuba)
 {	
+	m_Tsukuba = Index == 1 && tsukuba;
 
 	if(Index == 0)
 	{
@@ -29,7 +35,6 @@ void Field::Load(int Index)
 	}
 	else if (Index == 1)
 	{
-		m_Tsukuba = GetPrivateProfileInt("COURSE", "TSUKUBA", 0, ".\\Setting.ini") != 0;
 		m_Model.Load(m_Tsukuba ? "Asset\\Road\\Tsukuba\\Tsukuba.obj" : "Asset\\Road\\Forest\\Forest.obj",
 			THREAD_PRIORITY_ABOVE_NORMAL, true);
 	}

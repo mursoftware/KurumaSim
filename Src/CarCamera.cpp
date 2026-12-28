@@ -158,7 +158,7 @@ void CarCamera::Update(float dt)
 	}
 
 	bool changeViewMode = false;
-	if (inputManager->GetButtonTrigger(8) || inputManager->GetKeyTrigger('W'))
+	if (!m_LockViewMode && (inputManager->GetButtonTrigger(8) || inputManager->GetKeyTrigger('W')))
 	{
 		m_ViewMode++;
 		if (m_ViewMode > 5)
@@ -166,7 +166,7 @@ void CarCamera::Update(float dt)
 
 		changeViewMode = true;
 	}
-	if (inputManager->GetButtonTrigger(9) || inputManager->GetKeyTrigger('S'))
+	if (!m_LockViewMode && (inputManager->GetButtonTrigger(9) || inputManager->GetKeyTrigger('S')))
 	{
 		m_ViewMode--;
 		if (m_ViewMode < 0)
@@ -203,8 +203,8 @@ void CarCamera::Update(float dt)
 
 
 
-	GameScene* scene = (GameScene*)gameManager->GetScene();
-	Car* car = scene->GetGameObject<Car>();
+	Scene* scene = gameManager->GetScene();
+	Car* car = m_TargetCar ? m_TargetCar : scene->GetGameObject<Car>();
 	Field* field = scene->GetGameObject<Field>();
 	Vector3 playerPosition = car->GetPosition();
 	//	Vector3 playerRotation = player->getRotation();
@@ -212,7 +212,7 @@ void CarCamera::Update(float dt)
 	Vector3 playerDirection = car->GetDirection();
 	Vector3 playerRight = car->GetRight();
 	// XInput D-pad left and right.
-	const float lookHorizontal = (inputManager->GetButtonPress(11) ? 1.0f : 0.0f)
+	const float lookHorizontal = m_LockViewMode ? 0.0f : (inputManager->GetButtonPress(11) ? 1.0f : 0.0f)
 		- (inputManager->GetButtonPress(10) ? 1.0f : 0.0f);
 	//float playerSpeed = player->GetSpeed();
 

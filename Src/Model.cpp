@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <map>
+#include <set>
 #include <cmath>
 #include <cfloat>
 #include <shlwapi.h>
@@ -106,6 +107,138 @@ namespace
 		const float top = gradient(0, 0) * (1 - sx) + gradient(1, 0) * sx;
 		const float bottom = gradient(0, 1) * (1 - sx) + gradient(1, 1) * sx;
 		return top * (1 - sz) + bottom * sz;
+	}
+
+	// Forest's road is a closed strip with two boundary loops.
+	void BuildRoadLine(const std::vector<std::array<Vector3, 3>>& triangles, std::vector<RACING_LINE_POINT>& line)
+	{
+		using Key = std::pair<long long, long long>;
+		using Edge = std::pair<Key, Key>;
+		auto key = [](Vector3 point) -> Key
+		{
+			return { std::llround(static_cast<double>(point.X) * 100.0),
+				std::llround(static_cast<double>(point.Z) * 100.0) };
+		};
+		std::map<Key, Vector3> vertices;
+		std::map<Edge, int> edges;
+		for (const auto& triangle : triangles)
+		{
+			for (size_t i = 0; i < 3; ++i)
+			{
+				const Vector3 a = triangle[i], b = triangle[(i + 1) % 3];
+				const Key first = key(a), second = key(b);
+				if (first == second) continue;
+				vertices[first] = a;
+				vertices[second] = b;
+				++edges[first < second ? Edge{ first, second } : Edge{ second, first }];
+			}
+		}
+
+		std::map<Key, std::vector<Key>> boundary;
+		for (const auto& entry : edges)
+		{
+			if (entry.second != 1) continue;
+			boundary[entry.first.first].push_back(entry.first.second);
+			boundary[entry.first.second].push_back(entry.first.first);
+		}
+		for (const auto& entry : boundary)
+			if (entry.second.size() != 2) return;
+
+		std::set<Key> visited;
+		std::vector<std::vector<Vector3>> loops;
+		for (const auto& entry : boundary)
+		{
+			const Key start = entry.first;
+			if (visited.count(start)) continue;
+			Key current = start, previous{};
+			bool hasPrevious = false;
+			std::vector<Vector3> loop;
+			do
+			{
+				if (!visited.insert(current).second) return;
+				loop.push_back(vertices.at(current));
+				const auto& neighbors = boundary.at(current);
+				const Key next = hasPrevious && neighbors[0] == previous ? neighbors[1] : neighbors[0];
+				previous = current;
+				current = next;
+				hasPrevious = true;
+			} while (current != start);
+			loops.push_back(std::move(loop));
+		}
+		if (loops.size() != 2 || loops[0].size() < 32 || loops[0].size() != loops[1].size()) return;
+
+		const int count = static_cast<int>(loops[0].size());
+		int bestShift = 0, bestDirection = 1;
+		double bestDistance = DBL_MAX;
+		auto index = [count](int shift, int direction, int i)
+		{
+			return (shift + direction * i + count * 2) % count;
+		};
+		// Match stations across the strip, including reversed loop order.
+		for (int direction : { -1, 1 })
+		for (int shift = 0; shift < count; ++shift)
+		{
+			double distance = 0;
+			for (int i = 0; i < count; ++i)
+			{
+				const Vector3 delta = loops[0][i] - loops[1][index(shift, direction, i)];
+				distance += delta.X * delta.X + delta.Z * delta.Z;
+			}
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				bestShift = shift;
+				bestDirection = direction;
+			}
+		}
+
+		std::vector<Vector3> first(count), second(count), centers(count);
+		int start = 0;
+		float nearest = FLT_MAX;
+		for (int i = 0; i < count; ++i)
+		{
+			first[i] = loops[0][i];
+			second[i] = loops[1][index(bestShift, bestDirection, i)];
+			const Vector3 across = second[i] - first[i];
+			const float width = sqrtf(across.X * across.X + across.Z * across.Z);
+			if (width < 2.0f || width > 40.0f) return;
+			centers[i] = (first[i] + second[i]) * 0.5f;
+			const float distance = centers[i].X * centers[i].X + centers[i].Z * centers[i].Z;
+			if (distance < nearest) { nearest = distance; start = i; }
+		}
+		const Vector3 tangent = centers[(start + 1) % count] - centers[(start + count - 1) % count];
+		const int direction = tangent.X <= 0 ? 1 : -1;
+		const Vector3 right{ direction * tangent.Z, 0, -direction * tangent.X };
+		const bool firstIsPositive = Vector3::Dot(first[start] - second[start], right) > 0;
+		std::vector<float> distance(count + 1, 0.0f);
+		for (int i = 0; i < count; ++i)
+		{
+			const Vector3 delta = centers[index(start, direction, i + 1)] - centers[index(start, direction, i)];
+			distance[i + 1] = distance[i] + sqrtf(delta.X * delta.X + delta.Z * delta.Z);
+		}
+		if (distance.back() < 32.0f) return;
+		// Sample at a uniform distance for the steering and speed planners.
+		const int samples = static_cast<int>(ceilf(distance.back() / 0.8f));
+		const float spacing = distance.back() / samples;
+		std::vector<RACING_LINE_POINT> result;
+		result.reserve(samples);
+		int segment = 0;
+		for (int i = 0; i < samples; ++i)
+		{
+			const float position = i * spacing;
+			while (segment + 1 < count && distance[segment + 1] <= position) ++segment;
+			const float t = (position - distance[segment]) / fmaxf(0.001f, distance[segment + 1] - distance[segment]);
+			const int a = index(start, direction, segment), b = index(start, direction, segment + 1);
+			const Vector3 edgeA = first[a] + (first[b] - first[a]) * t;
+			const Vector3 edgeB = second[a] + (second[b] - second[a]) * t;
+			const Vector3 center = (edgeA + edgeB) * 0.5f;
+			result.push_back({ center, center, 0, 0, firstIsPositive ? edgeA : edgeB,
+				firstIsPositive ? edgeB : edgeA });
+		}
+		AutoPlay::Plan(result);
+		// Forest has narrow guardrails beside the road.
+		for (auto& point : result) point.Speed *= 0.8f;
+		line = std::move(result);
 	}
 }
 
@@ -426,6 +559,8 @@ void Model::LoadThread()
 					m_RoadTriangles.push_back(triangle);
 				}
 			}
+			if (m_FileName.find("Forest.obj") != std::string::npos)
+				BuildRoadLine(m_RoadTriangles, m_RacingLine);
 		}
 	}
 

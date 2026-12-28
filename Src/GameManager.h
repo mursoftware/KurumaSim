@@ -91,13 +91,13 @@ public:
 	}
 
 
-	template <class T>
-	T* FadeScene()
+	template <class T, class... Args>
+	T* FadeScene(Args&&... args)
 	{
 		if (m_Fade != 0)
 			return nullptr;
 
-		m_NextScene = std::make_unique<T>();
+		m_NextScene = std::make_unique<T>(std::forward<Args>(args)...);
 
 		m_Fade = 1;
 		m_FadeTime = 0.0f;

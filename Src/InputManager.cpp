@@ -179,6 +179,7 @@ void InputManager::Update()
 	else
 	{
 		memset(m_Button, 0, sizeof(m_Button));
+		m_AxisLeft = Vector2(0.0f, 0.0f);
 		m_AxisRight = Vector2(0.0f, 0.0f);
 		m_TriggerLeft = 0.0f;
 		m_TriggerRight = 0.0f;

@@ -97,6 +97,9 @@
     <ClInclude Include="Src\Map.h">
       <Filter>Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Src\DriveSelection.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Src\RaceProgress.h">
       <Filter>Scene</Filter>
     </ClInclude>
