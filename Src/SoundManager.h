@@ -1,17 +1,26 @@
 
 
 
+#pragma once
+
 #include <xaudio2.h>
 #include <XAPOFX.h>
 
 #pragma comment(lib, "XAudio2.lib")
 
 
-#include <map>
 #include <string>
 
 
+#include <unordered_map>
+
 const int SOUND_SOURCE_MAX = 10;
+
+enum class UISound
+{
+	Move,
+	Confirm
+};
 
 
 struct SOUND
@@ -54,11 +63,16 @@ class SoundManager
 		}
 
 		void StopAll(){}
-		void SetMasterVolume( float volume ){}
+		void PlayUISound(UISound sound);
+		void SetMasterVolume(float volume)
+		{
+			if (m_MasteringVoice) m_MasteringVoice->SetVolume(volume);
+		}
 
 		void Load( const char* FileName );
 		int Play( const char* FileName, bool Loop = false, float Volume = 1.0f );
 		void Stop( const char* FileName, int Index);
+		void SetPaused(const char* fileName, int index, bool paused);
 		void SetPitch( const char* FileName, int Index, float pitch );
 		//void SetPan(const char* FileName, int Index, float pan);
 		void SetVolume( const char* FileName, int Index, float volume, float maxVolume = 2.0f );

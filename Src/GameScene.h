@@ -19,7 +19,14 @@ public:
 	enum class TrafficTest { Normal, BrakeCheck, LateBrakeCheck, Rejoin, PassCheck };
 
 private:
-private:
+	enum PauseItem
+	{
+		PauseResume,
+		PauseRestart,
+		PauseReplay,
+		PauseExit,
+		PauseItemCount
+	};
 
 	class CarCamera* m_CarCamera{};
 	Matrix44 m_RearViewProjection{};
@@ -53,6 +60,27 @@ private:
 
 	LapTimer		m_Timer{};
 	bool			m_Replay{};
+	std::atomic<int> m_StartIndicator{ -1 };
+	float m_StartElapsed{};
+	bool m_RaceReady{};
+	int m_RaceCueVoice{ -1 };
+	int m_RaceBgmVoice{ -1 };
+	const char* m_RaceCueFile{};
+	std::atomic<int> m_PauseItem{ -1 };
+	std::atomic<bool> m_ReplayEnded{ false };
+	std::atomic<bool> m_CanReplay{ false };
+	bool m_PauseTransition{};
+	int m_PauseStickY{};
+	void OpenPause(bool replayEnded = false);
+	void ClosePause();
+	void SetGameAudioPaused(bool paused);
+	void PlayRaceCue(const char* fileName);
+	void StartRaceSequence();
+	bool UpdateRaceStart(float dt);
+	void DrawRaceStart() const;
+	void UpdatePauseMenu(InputManager* input, bool keyboard, bool focused);
+	void DrawPauseMenu(int item) const;
+	bool StartReplay();
 	bool			m_RacingLineVisible = true;
 	bool			m_SoundEnabled;
 
@@ -66,8 +94,10 @@ public:
 	explicit GameScene(bool soundEnabled = true, bool rivalsEnabled = true);
 	explicit GameScene(const DriveSelection& selection);
 	~GameScene();
+	bool IsPaused() const override { return m_PauseItem.load() >= 0; }
 
-	void Load();
+	void Load() override;
+	void OnEnter() override;
 	int RunTelemetry(const wchar_t* path, int seconds, int hz, bool automatic = false, int assists = 7, int profile = 0, int throttlePercent = 100, int physicsHz = 600, TrafficTest trafficTest = TrafficTest::Normal);
 
 	void Update() override;

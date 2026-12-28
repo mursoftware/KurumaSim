@@ -2,6 +2,7 @@
 #include "Pch.h"
 #include "Main.h"
 #include "GameManager.h"
+#include "InputManager.h"
 
 #include <atomic>
 #include <shellapi.h>
@@ -317,6 +318,12 @@ void ChangeFullWindow()
 
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK)
+    {
+        if (InputManager* input = InputManager::GetInstance())
+            input->QueueLeftClick({ static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)) });
+    }
+
     if (ImGui_ImplWin32_WndProcHandler(hWnd, message, wParam, lParam))
         return true;
 

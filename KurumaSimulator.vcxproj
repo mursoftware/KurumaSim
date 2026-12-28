@@ -194,6 +194,8 @@
     <ClInclude Include="Src\InputManager.h" />
     <ClInclude Include="Src\Main.h" />
     <ClInclude Include="Src\Map.h" />
+    <ClInclude Include="Src\UI.h" />
+    <ClInclude Include="Src\UIFontData.h" />
     <ClInclude Include="Src\DriveSelection.h" />
     <ClInclude Include="Src\RaceProgress.h" />
     <ClInclude Include="Src\MatrixVector.h" />
@@ -259,6 +261,7 @@
     <ClCompile Include="Src\InputManager.cpp" />
     <ClCompile Include="Src\Main.cpp" />
     <ClCompile Include="Src\Map.cpp" />
+    <ClCompile Include="Src\UI.cpp" />
     <ClCompile Include="Src\MatrixVector.cpp" />
     <ClCompile Include="Src\Meter.cpp" />
     <ClCompile Include="Src\Model.cpp" />
@@ -309,6 +312,16 @@
       <ShaderType>Pixel</ShaderType>
       <ShaderModel>5.0</ShaderModel>
     </FxCompile>
+    <FxCompile Include="Shader\GameUIVS.hlsl">
+      <ObjectFileOutput>Shader\%(Filename).cso</ObjectFileOutput>
+      <ShaderType>Vertex</ShaderType>
+      <ShaderModel>5.0</ShaderModel>
+    </FxCompile>
+    <FxCompile Include="Shader\GameUIPS.hlsl">
+      <ObjectFileOutput>Shader\%(Filename).cso</ObjectFileOutput>
+      <ShaderType>Pixel</ShaderType>
+      <ShaderModel>5.0</ShaderModel>
+    </FxCompile>
     <FxCompile Include="Shader\GaragePS.hlsl">
       <ObjectFileOutput>Shader\%(Filename).cso</ObjectFileOutput>
       <ShaderType>Pixel</ShaderType>
@@ -331,6 +344,7 @@
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
     </FxCompile>
     <None Include="Shader\ShadowSampling.hlsli" />
+    <None Include="Src\GenerateUIFont.ps1" />
     <FxCompile Include="Shader\Common.hlsl">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>

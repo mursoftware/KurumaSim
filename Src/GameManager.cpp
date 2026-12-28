@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Main.h"
+#include "UI.h"
 #include <chrono>
 
 #include "GameManager.h"
@@ -111,6 +112,7 @@ void GameManager::UpdateFade()
 		{
 			m_FadeTime = 0.0f;
 			m_Fade = 0;
+			m_Scene->OnEnter();
 		}
 
 	}
@@ -258,7 +260,7 @@ void GameManager::Draw()
 
 
 
-				m_RenderManger.PreDraw();
+				m_RenderManger.PreDraw(!capturePath && m_Scene->GetDebugVisible());
 
 
 				m_RenderManger.StartCommandTime("Total");
@@ -385,9 +387,12 @@ void GameManager::Draw()
 
 				if (!capturePath)
 				{
+					UI& ui = UI::Get();
+					ui.Begin(m_RenderManger.GetBackBufferWidth(), m_RenderManger.GetBackBufferHeight());
 					m_Scene->DrawUI();
+					ui.End();
 					DrawFade();
-					m_InputManager.DrawDebug();
+					if (m_Scene->GetDebugVisible()) m_InputManager.DrawDebug();
 				}
 				// Warm up environment faces, shadows and temporal history.
 				const bool save = capturePath && m_FrameIndex == 31;

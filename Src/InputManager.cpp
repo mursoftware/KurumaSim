@@ -54,8 +54,56 @@ void InputManager::CaptureKeyboardState()
 	GetKeyboardState(m_MessageKeyState);
 }
 
+void InputManager::QueueLeftClick(POINT position)
+{
+	std::lock_guard<std::mutex> lock(m_UIInputMutex);
+	if (m_PendingLeftClicks.size() < 32)
+		m_PendingLeftClicks.push_back(position);
+}
+
+bool InputManager::BeginUIFrame(POINT& click)
+{
+	std::lock_guard<std::mutex> lock(m_UIInputMutex);
+	m_HasUIFrameClick = !m_PendingLeftClicks.empty();
+	if (m_HasUIFrameClick)
+	{
+		m_UIFrameClick = m_PendingLeftClicks.front();
+		m_PendingLeftClicks.pop_front();
+		click = m_UIFrameClick;
+	}
+	return m_HasUIFrameClick;
+}
+
+void InputManager::EndUIFrame(bool mouseCaptured, bool keyboardCaptured)
+{
+	m_UIKeyboardCaptured.store(keyboardCaptured);
+	if (m_HasUIFrameClick && !mouseCaptured)
+	{
+		std::lock_guard<std::mutex> lock(m_UIInputMutex);
+		if (m_GameLeftClicks.size() < 32)
+			m_GameLeftClicks.push_back(m_UIFrameClick);
+	}
+	m_HasUIFrameClick = false;
+}
+
+bool InputManager::GetGameLeftClick(POINT& position) const
+{
+	if (!m_HasGameLeftClick) return false;
+	position = m_GameLeftClick;
+	return true;
+}
+
 void InputManager::Update()
 {
+	{
+		std::lock_guard<std::mutex> lock(m_UIInputMutex);
+		m_HasGameLeftClick = !m_GameLeftClicks.empty();
+		if (m_HasGameLeftClick)
+		{
+			m_GameLeftClick = m_GameLeftClicks.front();
+			m_GameLeftClicks.pop_front();
+		}
+	}
 	memcpy(m_OldKeyState, m_KeyState, 256);
 	{
 		std::lock_guard<std::mutex> lock(m_KeyboardMutex);

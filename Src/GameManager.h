@@ -86,6 +86,7 @@ public:
 	{
 		m_Scene = std::make_unique<T>(std::forward<Args>(args)...);
 		m_Scene->Load();
+		m_Scene->OnEnter();
 
 		return (T*)m_Scene.get();
 	}

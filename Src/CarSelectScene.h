@@ -35,9 +35,9 @@ private:
 	size_t m_ColorIndex{};
 	int m_StickX{};
 	int m_StickY{};
-	bool m_MouseDown{};
 	bool m_Starting{};
 	bool m_HasSelection{};
+	int m_BgmVoice{-1};
 
 	class Car* GetPreviewCar() const;
 	void DrawGarage(class Camera* drawCamera);
@@ -48,7 +48,7 @@ public:
 
 	CarSelectScene();
 	explicit CarSelectScene(const DriveSelection& selection);
-	~CarSelectScene();
+	~CarSelectScene() override;
 
 	void Load();
 

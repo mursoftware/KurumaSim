@@ -1,5 +1,5 @@
 newmtl GarageFloor
-Kd 0.35 0.35 0.35
+Kd 0.1 0.1 0.1
 Ks 0.025 0.025 0.025
 Metallic 0.0
 Roughness 0.92
@@ -16,7 +16,7 @@ Ke 0.0 0.0 0.0
 d 1.0
 
 newmtl GarageCeiling
-Kd 0.008 0.008 0.008
+Kd 0.0 0.0 0.0
 Ks 0.0 0.0 0.0
 Metallic 0.0
 Roughness 1.0
@@ -24,9 +24,9 @@ Ke 0.0 0.0 0.0
 d 1.0
 
 newmtl CeilingEmitter
-Kd 0.68 0.68 0.68
-Ks 0.05 0.05 0.05
+Kd 0.0 0.0 0.0
+Ks 0.0 0.0 0.0
 Metallic 0.0
 Roughness 0.32
-Ke 28.28 28.28 28.28
+Ke 40.0 40.0 40.0
 d 1.0

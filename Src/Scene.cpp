@@ -4,4 +4,4 @@
 #include "GameManager.h"
 #include "Scene.h"
 
-bool		Scene::m_DebugVisible{true};
+std::atomic<bool> Scene::m_DebugVisible{true};

@@ -139,8 +139,10 @@ class Car : public GameObject
 
 		bool			m_SoundEnable{};
 		bool			m_SoundInitialized{};
+		bool m_AudioWasPlaying{};
 		bool m_EngineOnly{};
 		float m_RivalSoundElapsed{};
+		void UpdateAudio(float dt, class Scene* scene);
 		void UpdateRivalSound(float dt, class Scene* scene);
 		int				m_SoundIndexBrake{};
 		int				m_SoundIndexEngineNoise{};
@@ -160,6 +162,8 @@ class Car : public GameObject
 
 		bool								m_Replay{};
 		int									m_ReplayFrame{};
+		size_t m_GridReplayFrame{};
+		bool m_GridShiftUpHeld{}, m_GridShiftDownHeld{};
 		bool m_IsRival{};
 		size_t m_DriverIndex{};
 		float m_TrafficSpeedLimit = 1000.0f;
@@ -175,6 +179,7 @@ class Car : public GameObject
 		float							m_TargetSpeed{}, m_TargetSteering{};
 		int								m_AutoLineIndex = -1;
 		static std::vector<INPUT_STATE>		m_InputHistory;
+		static std::vector<float> m_GridThrottleHistory;
 
 
 		bool			m_JackUp{};
@@ -205,6 +210,8 @@ class Car : public GameObject
 
 		void InitPositionRotation(Vector3 Position, float Rotation, class Field* Ground = nullptr);
 
+		void PrepareGridStart();
+		void UpdateGridRev(float dt);
 		void Update( bool Control, bool Input, float dt );
 		void WriteTelemetry(std::ostream& out, class Field* field);
 		void PreDraw() override;
@@ -233,6 +240,9 @@ class Car : public GameObject
 
 
 		void SetReplay(bool Replay);
+		void SetAudioPaused(bool paused);
+		static bool HasReplayData() { return !m_InputHistory.empty(); }
+		bool IsReplayFinished() const { return m_Replay && static_cast<size_t>(m_ReplayFrame) >= m_InputHistory.size(); }
 		void SetAutomaticTransmission(bool automatic) { m_UseAutomaticTransmission = automatic; }
 		bool SetBodyColor(int index);
 		const std::vector<BodyPaintOption>& GetBodyPaintOptions() const { return m_BodyPaintOptions; }

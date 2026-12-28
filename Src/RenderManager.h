@@ -373,6 +373,8 @@ private:
 
 	UINT64								m_Frame[2]{};
 	UINT								m_RTIndex{};
+	ComPtr<ID3D12Resource>			m_UIVertexBuffer[2];
+	size_t							m_UIVertexCapacity[2]{};
 
 	unsigned long						m_TotalIndexCount{};
 
@@ -480,6 +482,7 @@ private:
 
 
 	std::unique_ptr<TEXTURE>			m_WhiteTexture;
+	std::unique_ptr<TEXTURE>			m_UIFontTexture;
 
 	RESOURCE							m_EnvBuffer{};
 	RESOURCE							m_RearViewBuffer{};
@@ -531,7 +534,7 @@ private:
 	void SetResourceBarrier(ID3D12GraphicsCommandList* CommandList, ID3D12Resource* Resource, D3D12_RESOURCE_STATES BeforeState, D3D12_RESOURCE_STATES AfterState, unsigned int Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
 
 	ComPtr<ID3D12PipelineState> CreatePipeline(const char* VertexShaderFile, const char* PixelShaderFile,
-		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f, bool Instanced=false, unsigned int SampleCount=1);
+		const DXGI_FORMAT* RTVFormats, unsigned int NumRenderTargets, D3D12_RENDER_TARGET_BLEND_DESC BlendDesc, bool DepthEnable, bool AlphaCovEnable, bool CullEnable=true, int DepthBias=0, bool Wireframe=false, float SlopeScaledDepthBias=0.0f, bool Instanced=false, unsigned int SampleCount=1, bool GameUIVertices=false);
 
 
 	void DrawScreen(unsigned int Width, unsigned int Height, float Alpha=1.0f);
@@ -604,7 +607,7 @@ public:
 
 
 
-	void PreDraw();
+	void PreDraw(bool debugVisible);
 
 	void DrawDepthBegin(int Index);
 	void DrawDepthEnd(int Index);
@@ -635,6 +638,7 @@ public:
 
 	void DrawPost();
 	void DrawUI(bool Debug, bool save = false);
+	void DrawUIVertices(const struct UIVertex* vertices, size_t count);
 
 
 

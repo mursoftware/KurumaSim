@@ -13,9 +13,39 @@
 #include "VehicleCollision.h"
 #include "Slipstream.h"
 #include "SmokeManager.h"
+#include "UI.h"
+#include "Main.h"
 
 namespace
 {
+	constexpr char RaceCountdownSound[] = "Sound\\RaceCountdown.wav";
+	constexpr char RaceStartSound[] = "Sound\\RaceStart.wav";
+	constexpr char RaceBgmSound[] = "Sound\\RaceBGM.wav";
+
+	constexpr float PauseWidth = 300.0f, PauseHeight = 264.0f;
+	constexpr float PauseRowTop = 52.0f, PauseRowStep = 43.0f, PauseRowHeight = 37.0f;
+
+	struct PauseLayout
+	{
+		float X{}, Y{}, Scale{};
+
+		Vector2 Point(float x, float y) const { return { X + x * Scale, Y + y * Scale }; }
+		float RowTop(int row) const { return PauseRowTop + row * PauseRowStep; }
+	};
+
+	PauseLayout MakePauseLayout(float width, float height)
+	{
+		const float scale = fminf(1.5f, fminf(width / 1280.0f, height / 720.0f));
+		return { (width - PauseWidth * scale) * 0.5f, (height - PauseHeight * scale) * 0.5f, scale };
+	}
+
+	int PauseStickDirection(float value, int previous)
+	{
+		if (value > 0.65f || (previous > 0 && value > 0.35f)) return 1;
+		if (value < -0.65f || (previous < 0 && value < -0.35f)) return -1;
+		return 0;
+	}
+
 	class RearViewCamera final : public Camera
 	{
 	public:
@@ -128,6 +158,206 @@ GameScene::GameScene(const DriveSelection& selection)
 
 GameScene::~GameScene()
 {
+	if (!m_SoundEnabled)
+		return;
+
+	SoundManager* sounds = SoundManager::GetInstance();
+	if (m_RaceCueVoice >= 0)
+		sounds->Stop(m_RaceCueFile, m_RaceCueVoice);
+	if (m_RaceBgmVoice >= 0)
+		sounds->Stop(RaceBgmSound, m_RaceBgmVoice);
+}
+
+void GameScene::PlayRaceCue(const char* fileName)
+{
+	if (!m_SoundEnabled)
+		return;
+
+	SoundManager* sounds = SoundManager::GetInstance();
+	if (m_RaceCueVoice >= 0)
+		sounds->Stop(m_RaceCueFile, m_RaceCueVoice);
+	m_RaceCueFile = fileName;
+	m_RaceCueVoice = sounds->Play(fileName, false, 0.85f);
+}
+
+void GameScene::OnEnter()
+{
+	m_RaceReady = true;
+}
+
+void GameScene::StartRaceSequence()
+{
+	if (m_Selection.Mode != DriveMode::Race || capturePath)
+		return;
+
+	m_Car->PrepareGridStart();
+	for (Car* rival : m_Rivals)
+		if (rival) rival->PrepareGridStart();
+
+	m_StartElapsed = 0.0f;
+	m_StartIndicator.store(-2);
+
+	if (m_SoundEnabled)
+	{
+		SoundManager* sounds = SoundManager::GetInstance();
+		sounds->Load(RaceCountdownSound);
+		sounds->Load(RaceStartSound);
+		sounds->Load(RaceBgmSound);
+	}
+}
+
+bool GameScene::UpdateRaceStart(float dt)
+{
+	const int current = m_StartIndicator.load();
+	if (current == -2)
+	{
+		if (m_RaceReady)
+		{
+			m_StartIndicator.store(3);
+			PlayRaceCue(RaceCountdownSound);
+		}
+		return false;
+	}
+	if (current < 0)
+		return true;
+
+	m_StartElapsed += dt;
+	const int next = m_StartElapsed < 1.0f ? 3 : m_StartElapsed < 2.0f ? 2
+		: m_StartElapsed < 3.0f ? 1 : m_StartElapsed < 4.0f ? 0 : -1;
+
+	if (next != current)
+	{
+		m_StartIndicator.store(next);
+		if (next > 0)
+			PlayRaceCue(RaceCountdownSound);
+		else if (next == 0)
+		{
+			PlayRaceCue(RaceStartSound);
+			if (m_SoundEnabled)
+				m_RaceBgmVoice = SoundManager::GetInstance()->Play(RaceBgmSound, true, 0.45f);
+		}
+	}
+
+	return next <= 0;
+}
+
+
+
+void GameScene::SetGameAudioPaused(bool paused)
+{
+	if (!m_SoundEnabled)
+		return;
+
+	if (m_Car) m_Car->SetAudioPaused(paused);
+	for (Car* rival : m_Rivals)
+		if (rival) rival->SetAudioPaused(paused);
+
+	SoundManager* sounds = SoundManager::GetInstance();
+	if (m_RaceCueVoice >= 0)
+		sounds->SetPaused(m_RaceCueFile, m_RaceCueVoice, paused);
+	if (m_RaceBgmVoice >= 0)
+		sounds->SetPaused(RaceBgmSound, m_RaceBgmVoice, paused);
+}
+
+void GameScene::OpenPause(bool replayEnded)
+{
+	m_ReplayEnded.store(replayEnded);
+	m_CanReplay.store(Car::HasReplayData());
+	m_PauseStickY = PauseStickDirection(InputManager::GetInstance()->GetAxisLeft().Y, 0);
+	m_PauseItem.store(replayEnded ? PauseReplay : PauseResume);
+	SetGameAudioPaused(true);
+	if (!replayEnded && m_SoundEnabled) SoundManager::GetInstance()->PlayUISound(UISound::Confirm);
+}
+
+void GameScene::ClosePause()
+{
+	if (m_ReplayEnded.load()) return;
+	m_PauseItem.store(-1);
+	SetGameAudioPaused(false);
+	if (m_SoundEnabled) SoundManager::GetInstance()->PlayUISound(UISound::Confirm);
+}
+
+bool GameScene::StartReplay()
+{
+	if (!Car::HasReplayData()) return false;
+	GameScene* scene = GameManager::GetInstance()->FadeScene<GameScene>(m_Selection);
+	if (!scene) return false;
+	scene->m_Replay = true;
+	return true;
+}
+
+void GameScene::UpdatePauseMenu(InputManager* input, bool keyboard, bool focused)
+{
+	const int stickY = PauseStickDirection(input->GetAxisLeft().Y, m_PauseStickY);
+	const bool up = focused && (input->GetButtonTrigger(8) || (stickY > 0 && m_PauseStickY <= 0)
+		|| (keyboard && (input->GetKeyTrigger(VK_UP) || input->GetKeyTrigger('W'))));
+	const bool down = focused && (input->GetButtonTrigger(9) || (stickY < 0 && m_PauseStickY >= 0)
+		|| (keyboard && (input->GetKeyTrigger(VK_DOWN) || input->GetKeyTrigger('S'))));
+	m_PauseStickY = stickY;
+	if (!focused || m_PauseTransition) return;
+
+	const bool resume = input->GetButtonTrigger(7) || input->GetButtonTrigger(1)
+		|| (keyboard && (input->GetKeyTrigger('P') || input->GetKeyTrigger(VK_F4)));
+	if (resume)
+	{
+		ClosePause();
+		return;
+	}
+
+	auto enabled = [&](int item)
+	{
+		return (item != PauseResume || !m_ReplayEnded.load()) && (item != PauseReplay || m_CanReplay.load());
+	};
+	int item = m_PauseItem.load();
+	if (up || down)
+	{
+		const int direction = up ? -1 : 1;
+		do
+			item = (item + direction + PauseItemCount) % PauseItemCount;
+		while (!enabled(item));
+		if (item != m_PauseItem.load() && m_SoundEnabled)
+			SoundManager::GetInstance()->PlayUISound(UISound::Move);
+		m_PauseItem.store(item);
+	}
+
+	bool select = input->GetButtonTrigger(0) || (keyboard && (input->GetKeyTrigger(VK_RETURN) || input->GetKeyTrigger(VK_SPACE)));
+	POINT cursor{};
+	if (input->GetGameLeftClick(cursor))
+	{
+		RECT client{};
+		if (GetClientRect(GetWindow(), &client))
+		{
+			const PauseLayout layout = MakePauseLayout(static_cast<float>(client.right), static_cast<float>(client.bottom));
+			if (layout.Scale > 0.0f)
+			{
+				const float x = (cursor.x - layout.X) / layout.Scale;
+				const float y = (cursor.y - layout.Y) / layout.Scale;
+				for (int row = 0; row < PauseItemCount; ++row)
+				{
+					const float top = layout.RowTop(row);
+					if (x >= 14.0f && x <= PauseWidth - 14.0f && y >= top && y <= top + PauseRowHeight && enabled(row))
+					{
+						item = row;
+						m_PauseItem.store(item);
+						select = true;
+						break;
+					}
+				}
+			}
+		}
+	}
+	if (!select || !enabled(item)) return;
+
+	GameManager* manager = GameManager::GetInstance();
+	switch (item)
+	{
+	case PauseResume: ClosePause(); break;
+	case PauseRestart: m_PauseTransition = manager->FadeScene<GameScene>(m_Selection) != nullptr; break;
+	case PauseReplay: m_PauseTransition = StartReplay(); break;
+	case PauseExit: m_PauseTransition = manager->FadeScene<CarSelectScene>(m_Selection) != nullptr; break;
+	}
+	if (m_PauseTransition && m_SoundEnabled)
+		SoundManager::GetInstance()->PlayUISound(UISound::Confirm);
 }
 
 
@@ -258,6 +488,7 @@ void GameScene::Load()
 	m_CarCamera->SetLoacation(m_Field);
 	m_Map.Load(*m_Field->GetModel());
 	UpdateMap();
+	StartRaceSequence();
 }
 
 void GameScene::UpdateMap()
@@ -446,6 +677,26 @@ void GameScene::ResolveVehicleCollisions()
 void GameScene::Update()
 {
 	//Scene::Update();
+	InputManager* inputManager = InputManager::GetInstance();
+	const bool focused = GetForegroundWindow() == GetWindow();
+	const bool keyboard = focused && !inputManager->IsUIKeyboardCaptured();
+	if (IsPaused())
+	{
+		UpdatePauseMenu(inputManager, keyboard, focused);
+		return;
+	}
+	if (m_Replay && m_Car->IsReplayFinished())
+	{
+		OpenPause(true);
+		return;
+	}
+	if (focused && (inputManager->GetButtonTrigger(7)
+		|| (keyboard && (inputManager->GetKeyTrigger('P') || inputManager->GetKeyTrigger(VK_F4)
+			|| inputManager->GetKeyTrigger(VK_RETURN)))))
+	{
+		OpenPause();
+		return;
+	}
 
 	if (InputManager::GetInstance()->GetKeyTrigger(VK_F1))
 	{
@@ -477,14 +728,24 @@ void GameScene::Update()
 
 	float dt = 1.0f / 60.0f / 10.0f;
 
-	const Vector3 before = m_Car->GetPosition();
-	UpdateTraffic(dt);
-	UpdateSlipstreams();
-	m_Car->Update(true, true, dt);
-	UpdateRivals(dt);
-	ResolveVehicleCollisions();
-	m_Timer.Update(m_Field->GetModel()->GetRacingLine(), before, m_Car->GetPosition(), dt);
-	UpdateMap();
+	if (UpdateRaceStart(dt))
+	{
+		const Vector3 before = m_Car->GetPosition();
+		UpdateTraffic(dt);
+		UpdateSlipstreams();
+		m_Car->Update(true, true, dt);
+		UpdateRivals(dt);
+		ResolveVehicleCollisions();
+		m_Timer.Update(m_Field->GetModel()->GetRacingLine(), before, m_Car->GetPosition(), dt);
+		UpdateMap();
+	}
+	else if (m_StartIndicator.load() > 0)
+	{
+		m_Car->UpdateGridRev(dt);
+		if (m_RivalsEnabled)
+			for (Car* rival : m_Rivals)
+				if (rival) rival->UpdateGridRev(dt);
+	}
 
 
 
@@ -510,22 +771,9 @@ void GameScene::Update()
 
 
 
-	InputManager* inputManager = InputManager::GetInstance();
-	GameManager* gameManager = GameManager::GetInstance();
-
 	if (inputManager->GetButtonTrigger(6) || inputManager->GetKeyTrigger(VK_F3))
-	{
-		GameScene* scene = gameManager->FadeScene<GameScene>(m_Selection);
-		if (scene)
-		{
-			scene->m_Replay = true;
-		}
-	}
+		StartReplay();
 	
-	if (inputManager->GetButtonTrigger(7) || inputManager->GetKeyTrigger(VK_F4) || inputManager->GetKeyTrigger(VK_RETURN))
-	{
-		gameManager->FadeScene<CarSelectScene>(m_Selection);
-	}
 	
 
 }
@@ -726,76 +974,116 @@ void GameScene::DrawShrink()
 
 }
 
+void GameScene::DrawPauseMenu(int item) const
+{
+	UI& ui = UI::Get();
+	const PauseLayout layout = MakePauseLayout(static_cast<float>(ui.GetWidth()), static_cast<float>(ui.GetHeight()));
+	const float scale = layout.Scale;
+	if (scale <= 0.0f) return;
+
+	ui.Rect({ 0, 0 }, { static_cast<float>(ui.GetWidth()), static_cast<float>(ui.GetHeight()) }, UI::Color(0, 0, 0, 128));
+	ui.Rect(layout.Point(0, 0), layout.Point(PauseWidth, PauseHeight), UITheme::Panel(), 10.0f * scale);
+	ui.TextInRect(layout.Point(16, 8), layout.Point(284, 42), 22.0f * scale, UITheme::AccentText(),
+		m_ReplayEnded.load() ? "REPLAY ENDED" : "PAUSED", UI::TextAlignment::Left);
+
+	const char* labels[] = { "Resume", "Restart", "Replay", "Exit" };
+	for (int row = 0; row < PauseItemCount; ++row)
+	{
+		const float top = layout.RowTop(row);
+		const bool enabled = (row != PauseResume || !m_ReplayEnded.load()) && (row != PauseReplay || m_CanReplay.load());
+		const bool selected = row == item;
+		const Vector2 min = layout.Point(14, top);
+		const Vector2 max = layout.Point(PauseWidth - 14, top + PauseRowHeight);
+		ui.Rect(min, max, selected ? UITheme::Active() : UITheme::Button(), 5.0f * scale);
+		if (selected) ui.RectOutline(min, max, UITheme::Accent(), 5.0f * scale, 1.5f * scale);
+		ui.TextInRect(layout.Point(26, top), layout.Point(PauseWidth - 26, top + PauseRowHeight),
+			18.0f * scale, enabled ? UITheme::Text() : UITheme::MutedText(), labels[row], UI::TextAlignment::Left);
+	}
+
+	ui.TextInRect(layout.Point(14, 228), layout.Point(PauseWidth - 14, 256), 12.0f * scale, UITheme::MutedText(),
+		m_ReplayEnded.load() ? "A / ENTER: Select" : "A / ENTER: Select    START / B: Resume");
+}
+
+void GameScene::DrawRaceStart() const
+{
+	const int indicator = m_StartIndicator.load();
+	if (indicator < 0 || indicator > 3)
+		return;
+
+	UI& ui = UI::Get();
+	const float width = static_cast<float>(ui.GetWidth());
+	const float height = static_cast<float>(ui.GetHeight());
+	const float scale = fminf(1.5f, fminf(width / 1280.0f, height / 720.0f));
+	if (scale <= 0.0f)
+		return;
+
+	const float x = width * 0.5f, y = height * 0.5f;
+	const Vector2 min{ x - 125.0f * scale, y - 56.0f * scale };
+	const Vector2 max{ x + 125.0f * scale, y + 56.0f * scale };
+	const char* labels[] = { "START", "1", "2", "3" };
+	ui.Rect(min, max, UITheme::Panel(), 10.0f * scale);
+	ui.RectOutline(min, max, UITheme::Accent(), 10.0f * scale, 1.5f * scale);
+	ui.TextInRect(min, max, (indicator == 0 ? 52.0f : 64.0f) * scale,
+		indicator == 0 ? UITheme::AccentText() : UITheme::Text(), labels[indicator]);
+}
+
 void GameScene::DrawUI()
 {
+	const int pauseItem = m_PauseItem.load();
+	if (pauseItem >= 0)
+	{
+		DrawPauseMenu(pauseItem);
+		return;
+	}
+
 	Scene::DrawUI();
 	if (m_MapVisible.load())
-		m_Map.Draw(m_Car ? m_Car->GetNumberTexture() : nullptr);
+		m_Map.Draw();
+
+	UI& ui = UI::Get();
+	const float scale = fminf(1.5f, fminf(ui.GetWidth() / 1280.0f, ui.GetHeight() / 720.0f));
+	if (scale <= 0.0f) return;
 
 	if (m_Field->GetModel()->GetRacingLine().size() > 32)
 	{
-		auto* hud = ImGui::GetForegroundDrawList();
-		const float x = ImGui::GetIO().DisplaySize.x - 238.0f;
-		const ImU32 white = IM_COL32(245, 248, 252, 255);
-		const ImU32 mint = IM_COL32(95, 240, 181, 255);
-		hud->AddRectFilled({ x, 18 }, { x + 220, 156 }, IM_COL32(9, 16, 25, 215), 8);
-		char text[64];
-		if (m_Field->IsTsukuba())
-			sprintf_s(text, "LAP %02d       TARGET  1:00.000", m_Timer.Lap);
-		else
-			sprintf_s(text, "LAP %02d", m_Timer.Lap);
-		hud->AddText({ x + 14, 30 }, mint, text);
-		auto timeRow = [&](double seconds, const char* label, float y, float size)
+		const float x = ui.GetWidth() - 216.0f * scale;
+		auto point = [&](float dx, float dy) -> Vector2 { return { x + dx * scale, (18.0f + dy) * scale }; };
+		ui.Rect(point(0, 0), point(198, 122), UITheme::Panel(), 8 * scale);
+
+		char text[64]{};
+		sprintf_s(text, "LAP %02d", m_Timer.Lap);
+		ui.TextInRect(point(11, 4), point(98, 23), 13 * scale, UITheme::AccentText(), text, UI::TextAlignment::Left);
+		ui.TextInRect(point(105, 4), point(187, 23), 13 * scale, UITheme::MutedText(), "TIME", UI::TextAlignment::Right);
+
+		ui.Rect(point(9, 26), point(189, 62), UITheme::Active(), 5 * scale);
+		ui.RectOutline(point(9, 26), point(189, 62), UITheme::Accent(), 5 * scale, scale);
+
+		auto formatTime = [&](double seconds, bool available)
 		{
-			const int ms = (int)lround(seconds * 1000);
-			if (seconds > 0 || !label[0])
-				sprintf_s(text, "%s%d:%02d.%03d", label, ms / 60000, ms / 1000 % 60, ms % 1000);
+			const int ms = static_cast<int>(lround(seconds * 1000));
+			if (available)
+				sprintf_s(text, "%d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000);
 			else
-				sprintf_s(text, "%s-:--.---", label);
-			hud->AddText(ImGui::GetFont(), size, { x + 14, y },
-				m_Field->IsTsukuba() && seconds > 0 && seconds <= LapTimer::Target && label[0] ? mint : white, text);
+				sprintf_s(text, "-:--.---");
 		};
-		timeRow(m_Timer.Current, "", 49, 35);
-		timeRow(m_Timer.Last, "LAST   ", 94, 19);
-		timeRow(m_Timer.Best, "BEST   ", 120, 19);
+		formatTime(m_Timer.Current, true);
+		ui.TextInRect(point(15, 26), point(183, 62), 25 * scale, UITheme::Text(), text);
+
+		ui.Rect(point(9, 66), point(189, 115), UITheme::Row(), 5 * scale);
+		ui.Line(point(18, 90), point(180, 90), UITheme::Button(), scale);
+		auto timeRow = [&](double seconds, const char* label, float top, float bottom)
+		{
+			ui.TextInRect(point(18, top), point(82, bottom), 13 * scale,
+				UITheme::MutedText(), label, UI::TextAlignment::Left);
+			formatTime(seconds, seconds > 0);
+			const Vector4 color = m_Field->IsTsukuba() && seconds > 0 && seconds <= LapTimer::Target
+				? UITheme::AccentText() : UITheme::Text();
+			ui.TextInRect(point(85, top), point(180, bottom), 15 * scale, color, text, UI::TextAlignment::Right);
+		};
+		timeRow(m_Timer.Last, "LAST", 66, 90);
+		timeRow(m_Timer.Best, "BEST", 91, 115);
 	}
-
-	ImGui::Begin("Control");
-
-	ImGui::Text("[Game Pad]");
-	ImGui::Text("RStickUp or RT : Throttle");
-	ImGui::Text("RStickDown or LT : Brake");
-	ImGui::Text("LStick : Steering");
-	ImGui::Text("RB or A : ShiftUp");
-	ImGui::Text("LB or B : ShiftDown");
-	ImGui::Text("D-Pad Up/Down : ChangeCamera");
-
-	ImGui::Separator();
-
-	ImGui::Text("[Keyboard]");
-	ImGui::Text("ArrawUp : Throttle");
-	ImGui::Text("ArrawDown : Brake");
-	ImGui::Text("ArrawLeftRight : Steering");
-	ImGui::Text("X : ShiftUp");
-	ImGui::Text("Z : ShiftDown");
-	ImGui::Text("W/S : ChangeCamera");
-	if (m_Field->IsTsukuba())
-		ImGui::Text("F6 : Course views (parked, chase camera)");
-
-	ImGui::Separator();
-
-	ImGui::Text("Enter : Next Sceen");
-	ImGui::Text("F3 : Replay");
-	ImGui::Text("F5 : AutoPlay (%s, line %s)", m_Car->IsAutoPlay() ? "ON" : "OFF",
-		m_Field->GetModel()->GetRacingLine().size() > 32 ? "ready" : "missing");
-	const int cameraViewMode = m_CarCamera->GetViewMode();
-	const bool racingLineVisible = m_RacingLineVisible && (cameraViewMode == 0 || cameraViewMode == 1);
-	ImGui::Text("F7 : Racing line (%s)", racingLineVisible ? "ON" : "OFF");
-	if (m_Rivals[0])
-		ImGui::Text("F8 : AI rivals (%s)", m_RivalsEnabled ? "ON" : "OFF");
-
-	ImGui::End();
-
+	DrawRaceStart();
 }
 
 
